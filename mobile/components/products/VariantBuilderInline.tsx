@@ -582,7 +582,8 @@ export default function VariantBuilderInline({
                     <Text style={styles.colorGroupSectionLabel}>{group.label}</Text>
                     <View style={styles.colorGroupSectionLine} />
                   </View>
-                  <View style={styles.colorGridRow}>
+                  {/* cada grupo de cor numa fileira só, que rola para o lado com setas (padrão HScroll), em vez de quebrar em várias linhas */}
+                  <HScroll horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.colorGridRow} testID={`color-row-${group.label}`}>
                     {group.colors.map((c: ColorOption) => {
                       const isSelected = selectedColors.includes(c.value);
                       const useDarkIcon = needsDarkCheck(c.hex);
@@ -618,7 +619,7 @@ export default function VariantBuilderInline({
                         </TouchableOpacity>
                       );
                     })}
-                  </View>
+                  </HScroll>
                 </View>
               ))}
             </View>
@@ -1331,8 +1332,9 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   colorGridRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     gap: 4,
+    paddingRight: 8,
   },
   selectedColorPills: {
     flexDirection: 'row',
