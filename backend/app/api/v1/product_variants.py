@@ -142,6 +142,32 @@ async def create_bulk_variants(
 
 
 @router.get(
+    "/sizes",
+    response_model=List[str],
+    summary="Tamanhos que a loja já usa",
+)
+async def list_store_sizes(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant_id),
+):
+    """Todos os tamanhos das variações ativas da loja (ex.: P, M, 38, 30 ML), em ordem natural. O app mostra como opção na hora de
+    cadastrar: um tamanho digitado uma vez ("300 ML") passa a aparecer sempre, em qualquer aparelho, sem precisar digitar de novo."""
+    from sqlalchemy import select
+
+    from app.models.product import Product
+    from app.models.product_variant import ProductVariant
+
+    rows = (await db.execute(
+        select(ProductVariant.size).join(Product, Product.id == ProductVariant.product_id).where(
+            ProductVariant.tenant_id == tenant_id, ProductVariant.is_active == True, Product.is_active == True,  # noqa: E712
+            ProductVariant.size.is_not(None), ProductVariant.size != "",
+        ).distinct()
+    )).scalars().all()
+    return sort_sizes(rows)
+
+
+@router.get(
     "/{variant_id}",
     response_model=ProductVariantWithProductResponse,
     summary="Buscar variante por ID",

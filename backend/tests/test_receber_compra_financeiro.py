@@ -190,3 +190,20 @@ async def test_resultado_traz_os_produtos_que_nasceram_para_subir_a_foto(test_cl
     assert nasceu[0]["id"] in [i["product_id"] for i in r.json()["items"]]
     r2 = await test_client.post(REC, headers=h, json=corpo)               # reenvio: não nasce nada de novo
     assert r2.json()["replay"] is True and r2.json().get("new_products", []) == []
+
+
+async def test_tamanhos_da_loja_vem_das_variacoes_e_ficam_para_a_proxima(test_client, async_session, test_user):
+    """Um tamanho digitado uma vez ("300 ML") passa a ser opção para sempre: a lista sai das variações da loja, normalizada e em ordem."""
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    antes = (await test_client.get("/api/v1/product-variants/sizes", headers=h)).json()
+    assert "300 ML" not in antes
+    corpo = {"client_request_id": str(uuid.uuid4()), "entry_date": date.today().isoformat(), "supplier": {"name": "Fornecedora Perfumes"},
+             "items": [{"new_product": {"name": f"Perfume Tam {uuid.uuid4().hex[:5]}", "category_id": cat, "base_price": "99"}, "unit_cost": "40",
+                        "lines": [{"size": "300ml", "quantity": 1}, {"size": "30 ml", "quantity": 2}, {"size": "100 ML", "quantity": 1}]}]}
+    r = await test_client.post(REC, headers=h, json=corpo)
+    assert r.status_code == 201, r.text
+    depois = (await test_client.get("/api/v1/product-variants/sizes", headers=h)).json()
+    assert {"30 ML", "100 ML", "300 ML"} <= set(depois)
+    assert depois.index("30 ML") < depois.index("100 ML") < depois.index("300 ML")        # pelo volume, não pelo texto
+    assert len(depois) == len(set(depois))                                                 # sem repetir

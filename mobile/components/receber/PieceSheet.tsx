@@ -49,6 +49,10 @@ interface Props {
   onPickSupplier: () => void;
   /** cria a categoria no servidor e devolve ela (só administrador e gerente podem; o erro vem escrito em português) */
   onCreateCategory?: (name: string) => Promise<{ id: number; name: string }>;
+  /** tamanhos que a loja já usa (do servidor) e os digitados nesta compra: viram opção, sem digitar de novo */
+  knownSizeOptions?: string[];
+  /** o tamanho digitado em "Outro tamanho" (já limpo): quem chama guarda para as próximas peças desta compra */
+  onNewSize?: (size: string) => void;
   /** `notice`: o que saiu da peça por estar com 0 peça (a tela mostra o aviso depois de fechar a folha). */
   onSave: (item: ReceiveItem, notice?: string) => void;
   onDelete?: (key: string) => void;
@@ -62,7 +66,7 @@ interface Props {
 const newKey = () => `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const DEFAULT_SIZE_VALUES = DEFAULT_SIZES.map((s) => s.value);
 
-export default function PieceSheet({ model, categories, supplier, onPickSupplier, onCreateCategory, onSave, onDelete, onDismiss, onAddOtherSupplier, conflict }: Props) {
+export default function PieceSheet({ model, categories, supplier, onPickSupplier, onCreateCategory, knownSizeOptions, onNewSize, onSave, onDelete, onDismiss, onAddOtherSupplier, conflict }: Props) {
   const brand = useBrandingColors();
   const [name, setName] = useState('');
   const [categoryId, setCategoryId] = useState<number | null>(null);
@@ -173,9 +177,10 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
 
   // tamanhos oferecidos nos chips: os do cadastro de produto mais os do próprio produto e os digitados
   const sizeOptions = useMemo<SizeOption[]>(() => {
-    const extras = [...new Set([...extraSizes, ...sizesSel.filter((s) => !DEFAULT_SIZE_VALUES.includes(s))])];
+    const extras = [...new Set([...(knownSizeOptions ?? []), ...extraSizes, ...sizesSel.filter((s) => !DEFAULT_SIZE_VALUES.includes(s))])]
+      .filter((s) => !DEFAULT_SIZE_VALUES.includes(s));
     return [...DEFAULT_SIZES, ...sortSizes(extras).map((v) => ({ label: v, value: v }))];
-  }, [extraSizes, sizesSel]);
+  }, [extraSizes, sizesSel, knownSizeOptions]);
 
   const cells = useMemo(() => visibleCells(colorsSel, colorSizes, sizesSel), [colorsSel, colorSizes, sizesSel]);
   const q = useMemo(() => (hasVariants ? visibleQuantities(cells, vq) : { '': { '': single } }), [hasVariants, cells, vq, single]);
@@ -217,6 +222,7 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
   const addCustomSize = (raw: string) => {
     const v = cleanSize(raw);
     if (!v) return;
+    onNewSize?.(v);
     setExtraSizes((cur) => (cur.includes(v) || DEFAULT_SIZE_VALUES.includes(v) ? cur : [...cur, v]));
     setSizesSel((cur) => (cur.includes(v) ? cur : [...cur, v]));
     setColorSizes((cur) => {

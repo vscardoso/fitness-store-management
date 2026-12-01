@@ -25,6 +25,7 @@ import SupplierSheet from '@/components/receber/SupplierSheet';
 import BottomSheet from '@/components/ui/BottomSheet';
 import ProgressOverlay from '@/components/ui/ProgressOverlay';
 import { createCategory } from '@/services/categoryService';
+import { getStoreSizes } from '@/services/sizeService';
 import { uploadProductImageWithFallback } from '@/services/uploadService';
 import { SCAN_PHASE_TEXT, scanPercent, type ScanPhase } from '@/utils/scanProgress';
 import { shrinkImageForScan } from '@/utils/shrinkImage';
@@ -92,6 +93,7 @@ function ReceberCompra() {
   const [discountText, setDiscountText] = useState<Record<string, string>>({});
   const [pay, setPay] = useState<PurchasePayment>(NO_PURCHASE_PAYMENT);   // de onde saiu o dinheiro (Financeiro); fica na tela, não no rascunho
   const [scanSheet, setScanSheet] = useState(false);
+  const [sessionSizes, setSessionSizes] = useState<string[]>([]);       // tamanhos digitados nesta compra (vão para o banco quando a compra for lançada)
   const [scanning, setScanning] = useState(false);
   const [scanPhase, setScanPhase] = useState<ScanPhase>('prepare');
   const [scanUpload, setScanUpload] = useState(0);
@@ -142,6 +144,8 @@ function ReceberCompra() {
     () => [...boughtRaw].sort((a, b) => (b.purchase_count - a.purchase_count) || String(b.last_purchase_date).localeCompare(String(a.last_purchase_date))).slice(0, 20),
     [boughtRaw],
   );
+  const { data: storeSizes = [] } = useQuery({ queryKey: ['store-sizes'], queryFn: getStoreSizes, staleTime: 60_000 });
+  const sizeOptions = useMemo(() => [...new Set([...storeSizes, ...sessionSizes])], [storeSizes, sessionSizes]);
   const { data: categoriesRaw = [] } = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const categories = useMemo(() => categoriesRaw.filter((c) => c.is_active !== false), [categoriesRaw]);
   const { data: found = [], isFetching } = useQuery({
@@ -387,6 +391,7 @@ function ReceberCompra() {
       if (photoFails.length) showToast(`A foto de ${photoFails.join(', ')} não subiu. Mande em Produtos, Fotos.`);
       await clearReceiveDraft(tenantId);
       queryClient.invalidateQueries();
+      queryClient.invalidateQueries({ queryKey: ['store-sizes'] });
       // o servidor já pôs uma etiqueta por peça na fila, na mesma transação da compra
       setLabelNote(res.replay ? '' : `${res.labels_queued ?? res.total_pieces} etiquetas já estão na fila de impressão.`);
       setResult(res);
@@ -725,6 +730,8 @@ function ReceberCompra() {
 
       <PieceSheet
         onCreateCategory={onCreateCategory}
+        knownSizeOptions={sizeOptions}
+        onNewSize={(sz) => setSessionSizes((cur) => (cur.includes(sz) ? cur : [...cur, sz]))}
         model={model}
         categories={categories}
         supplier={pieceSupplier ?? draft.supplier}
