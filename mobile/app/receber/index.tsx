@@ -27,6 +27,7 @@ import ProgressOverlay from '@/components/ui/ProgressOverlay';
 import { createCategory } from '@/services/categoryService';
 import { getStoreSizes } from '@/services/sizeService';
 import { getStockEntries } from '@/services/stockEntryService';
+import { getFinanceOverview } from '@/services/financeService';
 import { uploadProductImageWithFallback } from '@/services/uploadService';
 import { SCAN_PHASE_TEXT, scanPercent, type ScanPhase } from '@/utils/scanProgress';
 import { shrinkImageForScan } from '@/utils/shrinkImage';
@@ -96,6 +97,8 @@ function ReceberCompra() {
   const [scanSheet, setScanSheet] = useState(false);
   const [target, setTarget] = useState<StockEntry | null>(null);        // entrada que já existe: as peças entram nela, sem abrir outra
   const [entrySheet, setEntrySheet] = useState(false);
+  const [cashFirst, setCashFirst] = useState(true);            // entrada paga por banco: a gaveta paga primeiro o que for novo
+  const autoPicked = useRef(false);
   const [sessionSizes, setSessionSizes] = useState<string[]>([]);       // tamanhos digitados nesta compra (vão para o banco quando a compra for lançada)
   const [scanning, setScanning] = useState(false);
   const [scanPhase, setScanPhase] = useState<ScanPhase>('prepare');
@@ -157,6 +160,20 @@ function ReceberCompra() {
       .map((e) => ({ e, same: !!mine && norm(e.supplier_name) === mine }))
       .sort((a, b) => Number(b.same) - Number(a.same) || String(b.e.entry_date).localeCompare(String(a.e.entry_date)) || b.e.id - a.e.id);
   }, [recentEntries, draft?.supplier.name]);
+  // Uma entrada por dia: se já existe a de HOJE, a compra entra nela por padrão (um toque em "Compra nova" desfaz)
+  useEffect(() => {
+    if (step !== 'review' || autoPicked.current || target || !entryChoices.length || !draft) return;
+    const today = dateToIso(new Date());
+    const todays = entryChoices.filter((c) => String(c.e.entry_date).slice(0, 10) === today);
+    if (!todays.length || draft.date !== today) return;
+    autoPicked.current = true;
+    setTarget(todays[0].e);                  // as do mesmo fornecedor vêm primeiro; depois a mais recente
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, entryChoices, draft?.date]);
+  const { data: finance } = useQuery({ queryKey: ['finance'], queryFn: getFinanceOverview });
+  const targetAcc = target?.paid_account_id ? finance?.accounts.find((a) => a.id === target.paid_account_id) : undefined;
+  const gavetaAcc = finance?.accounts.find((a) => a.kind === 'cash');
+  const canCashFirst = !!target && targetAcc?.kind === 'bank' && !!gavetaAcc;
   const suggested = entryChoices.find((c) => c.same && c.e.entry_date >= dateToIso(new Date(Date.now() - 2 * 86400000)));
   const { data: storeSizes = [] } = useQuery({ queryKey: ['store-sizes'], queryFn: getStoreSizes, staleTime: 60_000 });
   const sizeOptions = useMemo(() => [...new Set([...storeSizes, ...sessionSizes])], [storeSizes, sessionSizes]);
@@ -387,7 +404,7 @@ function ReceberCompra() {
     mutationFn: () => {
       const base = buildPayload(draft!);
       // entrada que já existe: data, tipo e a conta que pagou são os dela (desconto de fornecedor e "pago com" não vão no pedido)
-      if (target) { const { entry_date: _d, supplier_discounts: _s, ...rest } = base as Record<string, unknown>; return receivePurchase({ ...rest, entry_id: target.id }); }
+      if (target) { const { entry_date: _d, supplier_discounts: _s, ...rest } = base as Record<string, unknown>; return receivePurchase({ ...rest, entry_id: target.id, ...(canCashFirst && cashFirst ? { paid_with_cash: true } : {}) }); }
       return receivePurchase({ ...base, ...paymentFields(pay) });
     },
     onSuccess: async (res) => {
@@ -443,6 +460,7 @@ function ReceberCompra() {
     setDiscountText({});
     setPay(NO_PURCHASE_PAYMENT);
     setTarget(null);
+    autoPicked.current = false;
     setDraft(emptyDraft(draft?.supplier ?? { name: '' }, dateToIso(new Date())));
     setDateText(todayBr());
     setStep('home');
@@ -539,8 +557,22 @@ function ReceberCompra() {
             )}
             {!!target && (
               <Text style={styles.muted} testID="target-note">
-                {target.entry_code} · {String(target.entry_date).slice(0, 10).split('-').reverse().join('/')} · {target.supplier_name} · {formatCurrency(Number(target.total_cost))}. As peças entram nessa entrada, e o dinheiro continua saindo da conta dela.
+                {target.entry_code} · {String(target.entry_date).slice(0, 10).split('-').reverse().join('/')} · {target.supplier_name} · {formatCurrency(Number(target.total_cost))}. As peças entram nessa entrada{canCashFirst ? '.' : ', e o dinheiro continua saindo da conta dela.'}
               </Text>
+            )}
+            {canCashFirst && !!gavetaAcc && !!targetAcc && (
+              <View style={{ gap: 8 }} testID="cash-first">
+                <Text style={styles.cardTitle}>Quem paga as peças novas</Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flex: 1 }}><AppButton variant={cashFirst ? 'primary' : 'outlined'} size="md" fullWidth label="Gaveta primeiro" onPress={() => setCashFirst(true)} /></View>
+                  <View style={{ flex: 1 }}><AppButton variant={cashFirst ? 'outlined' : 'primary'} size="md" fullWidth label={`Só ${targetAcc.name}`} onPress={() => setCashFirst(false)} /></View>
+                </View>
+                <Text style={styles.muted}>
+                  {cashFirst
+                    ? `Sai ${formatCurrency(Math.min(Math.max(0, gavetaAcc.balance), t.value))} da Gaveta (ela tem ${formatCurrency(gavetaAcc.balance)}) e ${formatCurrency(Math.max(0, t.value - Math.max(0, gavetaAcc.balance)))} de ${targetAcc.name}.`
+                    : `Sai ${formatCurrency(t.value)} de ${targetAcc.name}.`}
+                </Text>
+              </View>
             )}
           </View>
 

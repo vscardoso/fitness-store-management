@@ -270,3 +270,30 @@ async def test_entrada_existente_paga_pela_gaveta_nao_deixa_a_gaveta_negativa(te
     async_session.expire_all()
     assert (await async_session.execute(select(func.count()).select_from(EntryItem))).scalar() == itens_antes      # nada ficou gravado
     assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 50.0
+
+
+async def test_entrada_existente_com_gaveta_primeiro_paga_o_valor_novo_pela_gaveta_e_o_resto_pelo_banco(test_client, async_session, test_user):
+    """Entrada paga pelo banco; o 2º perfume entra nela e a gaveta (R$ 150) paga primeiro o que for novo."""
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    r1 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume GP1 {uuid.uuid4().hex[:4]}", "20", 2, paid_account_id=nu))   # 40 do banco
+    entry_id = r1.json()["entry_id"]
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 960.0 and (await _saldo(test_client, h, "Gaveta"))["balance"] == 150.0
+    r2 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume GP2 {uuid.uuid4().hex[:4]}", "25", 3, entry_id=entry_id, paid_with_cash=True))   # +75
+    assert r2.status_code == 201, r2.text
+    assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 75.0       # a gaveta pagou os 75 novos
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 960.0       # o banco não pagou de novo
+    # a gaveta só tem 75: outra peça de 100 paga 75 pela gaveta e 25 pelo banco
+    r3 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume GP3 {uuid.uuid4().hex[:4]}", "50", 2, entry_id=entry_id, paid_with_cash=True))
+    assert r3.status_code == 201, r3.text
+    assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 0.0
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 960.0 - 25.0
+    assert (await test_client.get(f"{FIN}/closings/{date.today().year}/{date.today().month}", headers=h)).json()["check_ok"] is True
+
+
+async def test_gaveta_primeiro_em_entrada_sem_conta_e_recusado(test_client, async_session, test_user):
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    r1 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume SC1 {uuid.uuid4().hex[:4]}", "20", 1))        # sem conta
+    r2 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume SC2 {uuid.uuid4().hex[:4]}", "20", 1, entry_id=r1.json()["entry_id"], paid_with_cash=True))
+    assert r2.status_code == 400 and "ainda não tem conta" in r2.text, r2.text

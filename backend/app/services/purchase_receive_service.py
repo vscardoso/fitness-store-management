@@ -212,7 +212,7 @@ class PurchaseReceiveService(StockEntryService):
                 target_entry_id = int(target_entry_id)
             except (TypeError, ValueError):
                 raise InvalidEntryData("Entrada inválida")
-            if payload.get("paid_account_id") or payload.get("paid_outside") or payload.get("paid_with_cash"):
+            if payload.get("paid_account_id") or payload.get("paid_outside"):
                 raise InvalidEntryData("Lançando numa entrada que já existe, o dinheiro continua saindo da conta dela: mude em Financeiro se precisar")
             if payload.get("supplier_discounts"):
                 raise InvalidEntryData("Desconto de fornecedor numa entrada que já existe: ajuste na própria entrada")
@@ -226,7 +226,7 @@ class PurchaseReceiveService(StockEntryService):
                 raise InvalidEntryData("Conta de pagamento inválida")
         paid_outside = bool(payload.get("paid_outside"))
         paid_with_cash = bool(payload.get("paid_with_cash"))
-        if paid_with_cash and not paid_account_id:
+        if paid_with_cash and not paid_account_id and not target_entry_id:
             raise InvalidEntryData("Para pagar com a gaveta e o resto de um banco, escolha o banco.")
         return {"items": clean_items, "entry_type": entry_type, "entry_date": entry_date, "supplier": default_supplier,
                 "target_entry_id": target_entry_id, "paid_account_id": paid_account_id, "paid_outside": paid_outside, "paid_with_cash": paid_with_cash,
@@ -303,7 +303,7 @@ class PurchaseReceiveService(StockEntryService):
                 await _Fin(self.db).ensure_open_month(tenant_id, target.entry_date)        # mês fechado não recebe lançamento
                 plan["entry_type"] = getattr(target.entry_type, "value", target.entry_type)
                 plan["entry_date"] = target.entry_date
-                if target.paid_account_id:
+                if target.paid_account_id or plan["paid_with_cash"]:
                     await _Fin(self.db)._store(tenant_id, lock=True)                          # duas compras seguidas não gastam o mesmo saldo
 
             # De onde sai o dinheiro: conferido ANTES de criar produto, fornecedor ou entrada (mesma regra da entrada normal).
@@ -424,6 +424,23 @@ class PurchaseReceiveService(StockEntryService):
 
             if plan["freight"] > 0:
                 await self._add_entry_costs(entry, [{"description": "Frete da compra", "amount": plan["freight"]}], tenant_id)
+            if target is not None and plan["paid_with_cash"]:
+                if not target.paid_account_id:
+                    raise InvalidEntryData("Esta entrada ainda não tem conta de pagamento: escolha de onde saiu o dinheiro em Financeiro, Compras sem conta")
+                from app.services.finance_service import FinanceService as _Fin3
+                _f3 = _Fin3(self.db)
+                acc3 = await _f3._account(tenant_id, target.paid_account_id)
+                if acc3.kind != "bank":
+                    raise InvalidEntryData("Gaveta primeiro só vale quando a entrada foi paga por um banco")
+                cash3 = await _f3.cash_available(tenant_id)
+                take3 = Decimal(min(cash3, total)).quantize(Decimal("0.01"))
+                if take3 > 0:
+                    target.paid_cash_amount = (Decimal(str(target.paid_cash_amount or 0)) + take3).quantize(Decimal("0.01"))
+                    self.db.add(target)
+                await self.db.flush()
+                cash_acc3 = await _f3._cash_account(tenant_id)
+                if cash_acc3 is not None:
+                    await _f3._refuse_negative_cash(tenant_id, {cash_acc3.id})
             if target is not None and target.paid_account_id:
                 # o valor da entrada subiu: a conta que pagou ela não pode ficar sem saldo (gaveta e maquininha nunca ficam negativas)
                 from app.services.finance_service import FinanceService as _Fin2
