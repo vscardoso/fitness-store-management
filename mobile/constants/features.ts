@@ -14,8 +14,8 @@ const DEFAULTS = {
   pixIntegrado: false,
   /** Meu Perfil: a tela não existe, só mostrava "em breve". */
   meuPerfil: false,
-  /** Receber compra: tela única para lançar a mercadoria que chegou (produto novo ou cadastrado, vários fornecedores, grade de cores e tamanhos). Em teste no SIT; ainda não substitui o cadastro e a entrada de hoje. */
-  receberCompra: false,
+  /** Receber compra: tela única para lançar a mercadoria que chegou (produto novo ou cadastrado, vários fornecedores, grade de cores e tamanhos). No ar desde 01/12/2026: "Novo produto" e "Nova entrada" abrem esta tela. Ainda não leva a conta do Financeiro (a compra cai em "Compras sem conta"). */
+  receberCompra: true,
 } as const;
 
 export type FeatureKey = keyof typeof DEFAULTS;
