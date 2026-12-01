@@ -605,6 +605,7 @@ export default function VariantBuilderInline({
                               styles.colorSwatch,
                               { backgroundColor: c.hex || Colors.light.border },
                               !c.hex && styles.colorSwatchFallback,
+                              useDarkIcon && styles.colorSwatchLight,
                             ]}>
                               {isSelected && (
                                 <Ionicons
@@ -757,15 +758,15 @@ export default function VariantBuilderInline({
 
                     {/* Quantidade de todos os tamanhos desta cor de uma vez (cada tamanho ainda pode ser ajustado) */}
                     <View style={styles.qtyAllRow}>
-                      <Text style={styles.qtyAllLabel}>Todos os tamanhos desta cor</Text>
+                      <Text style={styles.qtyAllLabel}>Mesma quantidade em todos os tamanhos</Text>
                       <View style={styles.qtyStepper}>
                         <TouchableOpacity style={styles.qtyStepBtn} onPress={() => stepQtyAll(color, sizes, -1)} accessibilityLabel={`Diminuir um em todos os tamanhos de ${color}`}>
-                          <Ionicons name="remove" size={16} color={brandingColors.primary} />
+                          <Ionicons name="remove" size={18} color={brandingColors.primary} />
                         </TouchableOpacity>
                         <RNTextInput
                           style={styles.qtyAllInput}
                           keyboardType="number-pad"
-                          placeholder="varia"
+                          placeholder=""
                           placeholderTextColor={Colors.light.textTertiary}
                           maxLength={4}
                           returnKeyType="done"
@@ -775,7 +776,7 @@ export default function VariantBuilderInline({
                           accessibilityLabel={`Mesma quantidade em todos os tamanhos de ${color}`}
                         />
                         <TouchableOpacity style={styles.qtyStepBtn} onPress={() => stepQtyAll(color, sizes, 1)} accessibilityLabel={`Aumentar um em todos os tamanhos de ${color}`}>
-                          <Ionicons name="add" size={16} color={brandingColors.primary} />
+                          <Ionicons name="add" size={18} color={brandingColors.primary} />
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -822,7 +823,7 @@ export default function VariantBuilderInline({
                             {/* Quantidade a lançar: - campo + (cada variação tem a sua) */}
                             <View style={styles.qtyStepper}>
                               <TouchableOpacity style={styles.qtyStepBtn} onPress={() => stepQty(color, size, -1)} accessibilityLabel={`Diminuir quantidade ${color} ${size}`}>
-                                <Ionicons name="remove" size={14} color={brandingColors.primary} />
+                                <Ionicons name="remove" size={18} color={brandingColors.primary} />
                               </TouchableOpacity>
                               <RNTextInput
                                 style={[styles.variantCardQty, qtyOf(color, size) > 0 && { borderColor: brandingColors.primary, color: brandingColors.primary }]}
@@ -837,7 +838,7 @@ export default function VariantBuilderInline({
                                 accessibilityLabel={`Quantidade ${color} ${size}`}
                               />
                               <TouchableOpacity style={styles.qtyStepBtn} onPress={() => stepQty(color, size, 1)} accessibilityLabel={`Aumentar quantidade ${color} ${size}`}>
-                                <Ionicons name="add" size={14} color={brandingColors.primary} />
+                                <Ionicons name="add" size={18} color={brandingColors.primary} />
                               </TouchableOpacity>
                             </View>
                             {/* Indicador de preço personalizado */}
@@ -1253,12 +1254,12 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   colorSwatchWrapper: {
     alignItems: 'center',
-    width: 58,
+    width: 68,
     marginBottom: 4,
   },
   colorSwatchName: {
     fontSize: 12,
-    lineHeight: 12,
+    lineHeight: 15,
     textAlign: 'center',
     color: Colors.light.textSecondary,
     marginTop: 1,
@@ -1294,6 +1295,8 @@ const createStyles = (brand: string) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // cor clara (branco, off-white, zebra...): contorno para não sumir no fundo branco
+  colorSwatchLight: { borderWidth: 1, borderColor: Colors.light.textTertiary },
   colorSwatchFallback: {
     backgroundColor: Colors.light.backgroundSecondary,
     borderWidth: 1,
@@ -1537,19 +1540,20 @@ const createStyles = (brand: string) => StyleSheet.create({
     color: Colors.light.warning,
   },
 
-  qtyStepper: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 6 },
+  qtyStepper: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
+  // 40x44: área de toque mínima (antes 22x32, fácil errar a peça)
   qtyStepBtn: {
-    width: 22, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
+    width: 40, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
     backgroundColor: Colors.light.background, borderWidth: 1, borderColor: Colors.light.border,
   },
   qtyAllRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 },
   qtyAllLabel: { fontSize: 12, color: Colors.light.textSecondary, flex: 1 },
   qtyAllInput: {
-    width: 56, height: 32, borderRadius: 8, borderWidth: 1.5, borderColor: Colors.light.border,
+    width: 56, height: 44, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.light.border,
     backgroundColor: Colors.light.card, textAlign: 'center', fontSize: 14, fontWeight: '700', color: Colors.light.text, paddingVertical: 0,
   },
   variantCardQty: {
-    width: 38, height: 32, borderRadius: 8, borderWidth: 1.5, borderColor: Colors.light.border,
+    width: 44, height: 44, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.light.border,
     backgroundColor: Colors.light.background, textAlign: 'center', fontSize: 14, fontWeight: '700', color: Colors.light.text, paddingVertical: 0,
   },
   qtyTotal: { marginTop: 12, fontSize: 13, fontWeight: '700', color: Colors.light.text },

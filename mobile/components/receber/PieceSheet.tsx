@@ -259,7 +259,7 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
       title={isNew ? 'Peça nova' : (model?.name ?? '')}
       subtitle={isNew
         ? 'Será cadastrada junto com esta compra'
-        : `Já cadastrada${model?.lastCost ? ` · último custo ${formatCurrency(model.lastCost)}` : ''}${model?.basePrice ? ` · preço ${formatCurrency(model.basePrice)}` : ''}`}
+        : [model?.lastCost ? `Último custo ${formatCurrency(model.lastCost)}` : '', model?.basePrice ? `preço ${formatCurrency(model.basePrice)}` : ''].filter(Boolean).join(' · ') || 'Peça já cadastrada'}
       icon={isNew ? 'sparkles-outline' : 'shirt-outline'}
       tall
       actions={[
@@ -412,7 +412,7 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
           {isNew && costNum > 0 && priceNum > 0 && (
             <Text style={styles.muted}>Você vende por {(priceNum / costNum).toFixed(1).replace('.', ',')} vezes o custo · lucro de {formatCurrency(priceNum - costNum)} por peça</Text>
           )}
-          <Text style={[styles.hint, !!problem && { color: Colors.light.error }]}>{hint}</Text>
+          <Text style={[styles.hint, (dupe || loneBlank) && { color: Colors.light.error }]}>{hint}</Text>
         </View>
       )}
     </BottomSheet>

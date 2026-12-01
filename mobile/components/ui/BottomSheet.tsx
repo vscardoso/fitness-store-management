@@ -196,8 +196,8 @@ export default function BottomSheet({
                 )}
                 <View style={styles.headerText}>
                   <Text style={styles.headerTitle}>{title}</Text>
-                  {subtitle && (
-                    <Text style={styles.headerSubtitle} numberOfLines={1}>{subtitle}</Text>
+                  {!!subtitle && (
+                    <Text style={styles.headerSubtitle} numberOfLines={2}>{subtitle}</Text>
                   )}
                 </View>
               </View>

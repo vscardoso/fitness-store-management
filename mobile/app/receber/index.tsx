@@ -74,7 +74,9 @@ function ReceberCompra() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const brand = useBrandingColors();
-  const desktop = useDesktopContentStyle();
+  // formulário: no notebook fica numa coluna de até 760 px (a largura toda, 1.100+ px, espalhava a busca e as listas)
+  const wide = useDesktopContentStyle();
+  const desktop = wide ? { ...wide, maxWidth: 760 } : undefined;
   const { user } = useAuth();
   const tenantId = user?.tenant_id;
 
@@ -572,7 +574,7 @@ function ReceberCompra() {
               <View style={{ gap: 8 }} testID="cash-first">
                 <Text style={styles.cardTitle}>Quem paga as peças novas</Text>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <View style={{ flex: 1 }}><AppButton variant={cashFirst ? 'primary' : 'outlined'} size="md" fullWidth label="Gaveta primeiro" onPress={() => setCashFirst(true)} /></View>
+                  <View style={{ flex: 1 }}><AppButton variant={cashFirst ? 'primary' : 'outlined'} size="md" fullWidth label={`${targetAcc.name} + Caixa`} onPress={() => setCashFirst(true)} /></View>
                   <View style={{ flex: 1 }}><AppButton variant={cashFirst ? 'outlined' : 'primary'} size="md" fullWidth label={`Só ${targetAcc.name}`} onPress={() => setCashFirst(false)} /></View>
                 </View>
                 <Text style={styles.muted}>
@@ -605,13 +607,13 @@ function ReceberCompra() {
           </View>
 
           <View style={styles.card}>
-            <TextInput mode="outlined" label="Despesas da compra: frete, embalagem... (opcional)" value={freightText} keyboardType="decimal-pad"
+            <TextInput mode="outlined" label="Frete e outras despesas (opcional)" value={freightText} keyboardType="decimal-pad"
               left={<TextInput.Affix text="R$" />} activeOutlineColor={brand.primary}
               onChangeText={(v) => { const m = moneyInput(v); setFreightText(m); setDraft((d) => (d ? { ...d, freight: parseMoneyBr(m) ?? 0 } : d)); }} />
             <Text style={styles.muted}>
               {draft.freight > 0 || discountTotal(draft) > 0
                 ? `O custo real de cada peça ${extra >= 0 ? 'sobe' : 'cai'} ${formatCurrency(Math.abs(extra))} (rateado nas ${t.pieces} peças).`
-                : 'Sem despesas nem desconto, o custo fica como digitado.'}
+                : 'Frete, embalagem, passagem: entram no custo de cada peça. Sem despesas nem desconto, o custo fica como digitado.'}
             </Text>
           </View>
 
@@ -775,11 +777,11 @@ function ReceberCompra() {
           </View>
         )}
 
-        {!draft.items.length ? (
+        {!draft.items.length ? (query.trim() ? null : (
           <View style={styles.card}><Text style={[styles.cardText, { textAlign: 'center', color: Colors.light.textSecondary }]}>
             {bought.length > 0 ? 'Nada lançado ainda. Toque numa peça acima ou digite o nome.' : 'Nada lançado ainda. Digite o nome da primeira peça que chegou.'}
           </Text></View>
-        ) : (
+        )) : (
           <View style={styles.card}>
             <View style={styles.rowBetween}>
               <Text style={styles.cardTitle}>Nesta compra</Text>
@@ -802,10 +804,12 @@ function ReceberCompra() {
       </ScrollView>
 
       <View style={styles.bar}>
-        <AppButton variant="primary" size="lg" fullWidth disabled={!draft.items.length}
-          label={draft.items.length ? `Concluir compra · ${t.pieces} peças · ${formatCurrency(t.value)}` : 'Concluir compra'}
-          onPress={() => { setSubmitError(''); setStep('review'); }} />
-        <Text style={styles.hint}>Salvo sozinho como rascunho neste aparelho.</Text>
+        <View style={desktop}>
+          <AppButton variant="primary" size="lg" fullWidth disabled={!draft.items.length}
+            label={draft.items.length ? `Concluir compra · ${t.pieces} peças · ${formatCurrency(t.value)}` : 'Concluir compra'}
+            onPress={() => { setSubmitError(''); setStep('review'); }} />
+          <Text style={styles.hint}>Salvo sozinho como rascunho neste aparelho.</Text>
+        </View>
       </View>
 
       {!!toast && (

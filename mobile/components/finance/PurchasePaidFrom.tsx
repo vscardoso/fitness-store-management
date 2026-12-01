@@ -5,13 +5,27 @@
  * que a mercadoria custou (peças x custo menos desconto). Frete e outras despesas têm o próprio "Pago com".
  */
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Chip, Text } from 'react-native-paper';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from 'react-native-paper';
+import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { getFinanceOverview } from '@/services/financeService';
 import { formatCurrency } from '@/utils/format';
 import { Colors, theme } from '@/constants/Colors';
 import { splitPurchase } from '@/utils/purchaseSplit';
+import { useBrandingColors } from '@/store/brandingStore';
+
+/** Uma opção da escolha (só uma marcada): marcada = borda e fundo da loja + visto; tocar de novo NÃO desmarca. */
+function Choice({ on, label, a11y, onPress }: { on: boolean; label: string; a11y?: string; onPress: () => void }) {
+  const brand = useBrandingColors();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={a11y ?? label}
+      style={({ pressed }) => [styles.choice, on && { borderColor: brand.primary, backgroundColor: brand.primary + '14' }, pressed && { opacity: 0.75 }]}>
+      <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={on ? brand.primary : Colors.light.textTertiary} />
+      <Text style={[styles.choiceText, on && { color: brand.primary, fontWeight: theme.fontWeight.bold }]}>{label}</Text>
+    </Pressable>
+  );
+}
 
 export interface PurchasePayment {
   accountId: number | null;
@@ -55,41 +69,23 @@ export default function PurchasePaidFrom({ value, onChange, amount, entryDate }:
         {accounts.map((a) => {
           const on = value.accountId === a.id && !value.outside && !value.withCash;
           return (
-            <Chip
-              key={a.id}
-              selected={on}
-              mode={on ? 'flat' : 'outlined'}
-              onPress={() => pick(on ? NO_PURCHASE_PAYMENT : { accountId: a.id, outside: false, withCash: false })}
-              style={styles.chip}
-              accessibilityLabel={`Pago com ${a.name}, saldo ${formatCurrency(a.balance)}`}
-            >
-              {`${a.name} · ${formatCurrency(a.balance)}`}
-            </Chip>
+            <Choice key={a.id} on={on} label={`${a.name} · ${formatCurrency(a.balance)}`}
+              a11y={`Pago com ${a.name}, saldo ${formatCurrency(a.balance)}`}
+              onPress={() => pick({ accountId: a.id, outside: false, withCash: false })} />
           );
         })}
-        {cash && cash.balance > 0 && accounts.filter((a) => a.kind === 'bank').map((b) => {
+        {cash && accounts.filter((a) => a.kind === 'bank').map((b) => {
           const on = value.accountId === b.id && !!value.withCash && !value.outside;
           return (
-            <Chip
-              key={`cash-${b.id}`}
-              selected={on}
-              mode={on ? 'flat' : 'outlined'}
-              onPress={() => pick(on ? NO_PURCHASE_PAYMENT : { accountId: b.id, outside: false, withCash: true })}
-              style={styles.chip}
-              accessibilityLabel={`Pago com a gaveta e o resto de ${b.name}`}
-            >
-              {`Gaveta + ${b.name}`}
-            </Chip>
+            <Choice key={`cash-${b.id}`} on={on} label={`${b.name} + Caixa (gaveta)`} a11y={`Pago com o dinheiro do caixa e o resto de ${b.name}`}
+              onPress={() => pick({ accountId: b.id, outside: false, withCash: true })} />
           );
         })}
-        <Chip
-          selected={value.outside}
-          mode={value.outside ? 'flat' : 'outlined'}
-          onPress={() => pick(value.outside ? NO_PURCHASE_PAYMENT : { accountId: null, outside: true, withCash: false })}
-          style={styles.chip}
-        >
-          Não saiu das contas do app
-        </Chip>
+        <Choice on={value.outside} label="Não saiu das contas do app"
+          onPress={() => pick({ accountId: null, outside: true, withCash: false })} />
+        <Choice on={!value.outside && !value.accountId} label="Escolher depois"
+          a11y="Escolher a conta depois: a compra fica em Compras sem conta"
+          onPress={() => pick(NO_PURCHASE_PAYMENT)} />
       </View>
       {beforeStart ? (
         <Text style={styles.help}>
@@ -104,7 +100,7 @@ export default function PurchasePaidFrom({ value, onChange, amount, entryDate }:
         </Text>
       ) : tooMuch ? (
         <Text style={[styles.help, { color: Colors.light.error }]}>
-          {`A gaveta tem ${formatCurrency(chosen!.balance)} e esta compra custa ${formatCurrency(amount)}. Escolha "Gaveta + banco" (a gaveta paga o que tiver e o banco paga o resto) ou só o banco.`}
+          {`A gaveta tem ${formatCurrency(chosen!.balance)} e esta compra custa ${formatCurrency(amount)}. Escolha "banco + Caixa (gaveta)" (a gaveta paga o que tiver e o banco paga o resto) ou só o banco.`}
         </Text>
       ) : chosen ? (
         <Text style={styles.help}>
@@ -126,6 +122,8 @@ const styles = StyleSheet.create({
   wrap: { marginBottom: theme.spacing.md },
   label: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold, color: Colors.light.text, marginBottom: theme.spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm },
-  chip: { marginRight: 0 },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 12, borderRadius: 10,
+    borderWidth: 1.5, borderColor: Colors.light.border, backgroundColor: Colors.light.card },
+  choiceText: { fontSize: theme.fontSize.sm, color: Colors.light.text },
   help: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary, marginTop: theme.spacing.sm },
 });
