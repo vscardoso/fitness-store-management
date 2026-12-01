@@ -23,6 +23,7 @@ import FAB from '@/components/FAB';
 import { getAllGroupedProducts, getGroupedProducts } from '@/services/productService';
 import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
+import AppButton from '@/components/ui/AppButton';
 import type { ProductGrouped } from '@/types';
 import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 import { useIsDesktop } from '@/hooks/useLayout';
@@ -339,16 +340,15 @@ function MobileProductsScreen() {
             )}
           </View>
           {/* Ler a etiqueta: botão de verdade (48 px, cor da loja), fora do campo de busca; antes era um glifo cinza de 18 px dentro dele */}
-          <TouchableOpacity
-            style={[styles.scanBtn, { backgroundColor: brandingColors.primary }]}
+          <AppButton
+            label="Ler a etiqueta com a câmera"
+            icon="scan"
+            iconOnly
+            variant="primary"
+            size="lg"
             onPress={() => setScanOpen(true)}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Ler a etiqueta com a câmera"
-            testID="products-scan-button"
-          >
-            <Ionicons name="scan" size={26} color={Colors.light.onPrimary} />
-          </TouchableOpacity>
+            style={styles.scanBtn}
+          />
           </View>
           <CameraScanSheet
             visible={scanOpen}
@@ -533,11 +533,6 @@ const styles = StyleSheet.create({
     gap: theme.spacing.sm,
   },
   scanBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: theme.borderRadius.xl,
-    alignItems: 'center',
-    justifyContent: 'center',
     flexShrink: 0,
     ...theme.shadows.sm,
   },
