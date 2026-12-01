@@ -29,7 +29,6 @@ import { useIsDesktop } from '@/hooks/useLayout';
 import DesktopProductsTable from '@/components/products/DesktopProductsTable';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import CameraScanSheet from '@/components/scan/CameraScanSheet';
-import AppButton from '@/components/ui/AppButton';
 import { normalizeScan } from '@/utils/scanLogic';
 
 const PAGE_SIZE = 40;
@@ -323,7 +322,8 @@ function MobileProductsScreen() {
           ]}
         >
         <View style={styles.topSection}>
-          <View style={styles.searchbarWrapper}>
+          <View style={styles.searchRow}>
+          <View style={[styles.searchbarWrapper, { flex: 1 }]}>
             <Ionicons name="search-outline" size={18} color={Colors.light.textTertiary} style={styles.searchIcon} />
             <TextInput
               placeholder="Buscar por nome, código ou marca..."
@@ -337,15 +337,18 @@ function MobileProductsScreen() {
                 <Ionicons name="close-circle" size={18} color={Colors.light.textTertiary} />
               </TouchableOpacity>
             )}
-            <AppButton
-              label="Ler o QR da etiqueta com a câmera"
-              icon="qr-code-outline"
-              iconOnly
-              variant="ghost"
-              size="sm"
-              onPress={() => setScanOpen(true)}
-              style={styles.scanIcon}
-            />
+          </View>
+          {/* Ler a etiqueta: botão de verdade (48 px, cor da loja), fora do campo de busca; antes era um glifo cinza de 18 px dentro dele */}
+          <TouchableOpacity
+            style={[styles.scanBtn, { backgroundColor: brandingColors.primary }]}
+            onPress={() => setScanOpen(true)}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Ler a etiqueta com a câmera"
+            testID="products-scan-button"
+          >
+            <Ionicons name="scan" size={26} color={Colors.light.onPrimary} />
+          </TouchableOpacity>
           </View>
           <CameraScanSheet
             visible={scanOpen}
@@ -524,9 +527,19 @@ const styles = StyleSheet.create({
   searchIcon: {
     flexShrink: 0,
   },
-  scanIcon: {
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  scanBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: theme.borderRadius.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
     flexShrink: 0,
-    marginRight: -6,
+    ...theme.shadows.sm,
   },
   searchbar: {
     flex: 1,
