@@ -3,6 +3,7 @@
 from typing import Optional, List
 from datetime import datetime, date
 from decimal import Decimal
+import re
 from pydantic import BaseModel, Field, field_validator, field_serializer, computed_field, model_validator
 
 from app.models.stock_entry import EntryType, EntryStatus
@@ -169,6 +170,18 @@ class StockEntryUpdate(BaseModel):
 class StockEntryResponse(StockEntryBase):
     """Schema for stock entry response with metrics."""
     id: int
+    # Sem limite na RESPOSTA e sem as marcas internas "[compra:<id>]" (Receber compra grava uma por lançamento para não
+    # lançar duas vezes). Com ~20 lançamentos na mesma entrada a observação passava de 1000 letras e a lista de
+    # entradas inteira dava erro 500 (loja real, 01/12/2026).
+    notes: Optional[str] = Field(None, description="Observações")
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _sem_marcas_internas(cls, v):
+        if not isinstance(v, str):
+            return v
+        limpo = re.sub(r"\s*\[compra:[A-Za-z0-9\-]{8,64}\]\s*", " ", v).strip()
+        return limpo or None
     total_cost: Decimal = Field(..., description="Custo total da entrada (só a mercadoria)")
     extra_costs_total: float = Field(default=0.0, description="Despesas do lote, rateadas nas peças")
     total_invested: Optional[float] = Field(default=None, description="Total gasto no lote: mercadoria + despesas do lote")
