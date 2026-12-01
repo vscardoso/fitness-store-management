@@ -474,3 +474,31 @@ def test_folha_termica_10x15_traz_6_etiquetas_de_47x42_por_pagina():
     import pytest
     with pytest.raises(ValueError):
         build_pdf([d], "sheet", 7, 47, 42)
+
+
+def test_margem_da_etiqueta_nao_encosta_na_borda():
+    """Foto da etiqueta impressa de 01/12/2026: com 3,6 mm o texto, o QR e os traços ficavam colados na borda (a impressora desloca
+    ~1 mm e o corte arredondado come os cantos). Os traços entre as faixas começam e terminam na margem lateral."""
+    import io
+    import re
+    from decimal import Decimal
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen import canvas
+    from app.services.label_pdf_service import LabelData, draw_label, label_padding_mm
+
+    assert label_padding_mm(60, 50) == (5.6, 2.8)
+    for w, h in ((60, 50), (50, 60), (65, 55), (50, 40)):
+        pad, vpad = label_padding_mm(w, h)
+        assert pad >= 4.4 and vpad >= 2.2, (w, h, pad, vpad)
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(60 * mm, 50 * mm), pageCompression=0)
+    draw_label(c, 0, 0, 60 * mm, 50 * mm, LabelData("Conjunto Ciclista Aberto", "Roxo", "G", Decimal("169.90"), "#028-3", "PV#028-3"))
+    c.showPage()
+    c.save()
+    texto = buf.getvalue().decode("latin-1")
+    linhas = re.findall(r"([\d.]+) (?P<y>[\d.]+) m\s+([\d.]+) (?P=y) l", texto)     # traço horizontal: "x1 y m x2 y l"
+    linhas = [x for x in linhas if float(x[2]) - float(x[0]) > 100]     # só os traços largos (o quadrado do tamanho tem trechos curtos)
+    assert len(linhas) == 3, linhas
+    pt = 72 / 25.4
+    for x1, _y, x2 in linhas:
+        assert float(x1) >= 5.5 * pt - 0.5 and float(x2) <= (60 - 5.5) * pt + 0.5, (x1, x2)

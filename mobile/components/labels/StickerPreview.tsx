@@ -42,7 +42,7 @@ export default function StickerPreview({
   const k = stickerScale(widthMm, heightMm);   // letras e QR acompanham a medida, como no PDF
   const unit = heightMm / ZONES.reduce((a, b) => a + b, 0);
   const zone = ZONES.map((z) => z * unit * s);
-  const pad = Math.max(2, 3 * k) * s;
+  const pad = Math.max(3.5, 5.6 * k) * s;   // mesma margem lateral do PDF (label_pdf_service.draw_label)
   const fs = (pt: number) => pt * k * PT * s;
   const qrSize = Math.min(17 * k, ZONES[3] * unit - 2) * s;
   const size = (data.size || 'U').toUpperCase();

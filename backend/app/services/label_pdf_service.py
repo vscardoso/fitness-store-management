@@ -47,6 +47,13 @@ def scale_for(width_mm: float, height_mm: float) -> float:
     return max(0.6, min(1.6, min(width_mm, height_mm) / 50))
 
 
+def label_padding_mm(width_mm: float, height_mm: float) -> tuple[float, float]:
+    """Margem de segurança (lateral, vertical) em mm: 60x50 -> (5.6, 2.8). Travada por teste: a impressora desloca ~1 mm e o corte
+    arredondado do adesivo come os cantos, então menos que isso volta a encostar texto, QR e traços na borda."""
+    k = scale_for(width_mm, height_mm)
+    return max(3.5, 5.6 * k), max(2.2, 2.8 * k)
+
+
 def a4_grid(width_mm: float, height_mm: float) -> tuple[int, int]:
     """Quantas etiquetas cabem na folha A4 (colunas, linhas), com pelo menos A4_GAP_MM entre elas:
     47x42 -> 4x6 = 24; 50x45 -> 3x6 = 18; 60x50 -> 3x5 = 15; 50x60 -> 3x4 = 12; 65x55 -> 3x5 = 15."""
@@ -107,10 +114,10 @@ def _ellipsize(text: str, font: str, size: float, max_w: float) -> str:
 def draw_label(c: canvas.Canvas, x: float, y: float, w: float, h: float, d: LabelData) -> None:
     """Desenha uma etiqueta com o canto inferior esquerdo em (x, y)."""
     k = scale_for(w / mm, h / mm)
-    # margem: foto da etiqueta impressa (11/11/2026) mostrou texto e QR colados na borda do adesivo (a impressora e o corte
-    # comem ~1 mm); lateral maior e uma folga em cima e embaixo, que antes não existia
-    pad = max(2.5, 3.6 * k) * mm
-    vpad = max(1.6, 2.0 * k) * mm
+    # margem: a foto da etiqueta impressa (11/11/2026) mostrou texto e QR colados na borda; a de 01/12/2026, ainda apertada
+    # com 3,6 mm: a impressora desloca ~1 mm para um lado, o corte arredondado do adesivo come os cantos e o traço de baixo
+    # chegava a 1,2 mm da borda direita. Agora 5,6 mm nas laterais (60x50) e 2,8 mm em cima e embaixo
+    pad, vpad = (v * mm for v in label_padding_mm(w / mm, h / mm))
     inner_w = w - 2 * pad
     unit = (h - 2 * vpad) / sum(ZONES)
     tops = []
