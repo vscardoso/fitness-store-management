@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect, useMemo } from 'react';
+import AppButton from '@/components/ui/AppButton';
 import {
   View,
   StyleSheet,
@@ -239,7 +240,6 @@ export default function EditProductScreen() {
   // Produto tem variantes configuradas?
   const hasVariants = (variants ?? []).length > 0;
   const hasMultipleVariants = (variants ?? []).length > 1;
-  const hasSales = product?.has_sales ?? false;
 
   /**
    * Validar campos obrigatórios
@@ -802,30 +802,23 @@ export default function EditProductScreen() {
                   <View style={styles.priceCardHeader}>
                     <Ionicons name="pricetag" size={18} color={Colors.light.success} />
                     <Text style={styles.priceCardLabel}>Venda</Text>
-                    {hasSales && (
-                      <Ionicons name="lock-closed" size={14} color={Colors.light.textSecondary} style={{ marginLeft: 4 }} />
-                    )}
                   </View>
                   <Text style={styles.inputLabel}>Preço de Venda *</Text>
-                  <View style={[styles.currencyInputWrapper, errors.salePrice ? styles.inputError : null, hasSales && { backgroundColor: Colors.light.backgroundSecondary }]}>
+                  <View style={[styles.currencyInputWrapper, errors.salePrice ? styles.inputError : null]}>
                     <Text style={styles.currencyPrefix}>R$</Text>
                     <TextInput
                       value={formatPriceDisplay(salePrice)}
                       onChangeText={(text) => {
-                        if (hasSales) return;
                         setSalePrice(formatPriceInput(text));
                         setErrors({ ...errors, salePrice: '' });
                       }}
-                      style={[styles.currencyInput, hasSales && { color: Colors.light.textSecondary }]}
+                      style={styles.currencyInput}
                       keyboardType="numeric"
                       placeholder="0,00"
                       placeholderTextColor={Colors.light.textTertiary}
-                      editable={!hasSales}
                     />
                   </View>
-                  {hasSales
-                    ? <Text style={styles.lockedHelperText}>Bloqueado — produto com vendas registradas</Text>
-                    : errors.salePrice ? <Text style={styles.errorHelperText}>{errors.salePrice}</Text> : null}
+                  {errors.salePrice ? <Text style={styles.errorHelperText}>{errors.salePrice}</Text> : null}
                 </View>
               </View>
           </View>
@@ -966,26 +959,37 @@ export default function EditProductScreen() {
                         <View style={styles.variantInputHalf}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                             <Text style={styles.inputLabel}>Preço de Venda</Text>
-                            {hasSales && <Ionicons name="lock-closed" size={11} color={Colors.light.textSecondary} />}
                           </View>
-                          <View style={[styles.currencyInputWrapper, hasSales && { backgroundColor: Colors.light.backgroundSecondary }]}>
+                          <View style={styles.currencyInputWrapper}>
                             <Text style={styles.currencyPrefix}>R$</Text>
                             <TextInput
                               value={formatPriceDisplay(edit.price)}
                               onChangeText={text => {
-                                if (hasSales) return;
                                 setVariantEdits(prev => ({
                                   ...prev,
                                   [variant.id]: { ...prev[variant.id], price: formatPriceInput(text) },
                                 }));
                               }}
-                              style={[styles.currencyInput, hasSales && { color: Colors.light.textSecondary }]}
+                              style={styles.currencyInput}
                               keyboardType="numeric"
                               placeholder="0,00"
                               placeholderTextColor={Colors.light.textTertiary}
-                              editable={!hasSales}
                             />
                           </View>
+                          {/* preço diferente das outras: um toque põe este preço em todas as variações */}
+                          {(variants ?? []).length > 1 && (variants ?? []).some((o) => o.id !== variant.id
+                            && Math.abs((parseFloat((variantEdits[o.id]?.price ?? String(o.price ?? 0)).replace(',', '.')) || 0) - (parseFloat(edit.price.replace(',', '.')) || 0)) > 0.001) && (
+                            <AppButton variant="text" size="sm" icon="copy-outline" label="Usar em todas" style={{ alignSelf: 'flex-start' }}
+                              onPress={() => setVariantEdits((prev) => {
+                                const next = { ...prev };
+                                for (const o of variants ?? []) {
+                                  const base = next[o.id] ?? { size: o.size || 'ÚNICO', color: o.color ?? '', sku: o.sku,
+                                    price: (Number(o.price) || 0).toFixed(2), cost_price: (Number((o as any).cost_price) || 0).toFixed(2) };
+                                  next[o.id] = { ...base, price: edit.price };
+                                }
+                                return next;
+                              })} />
+                          )}
                         </View>
                       </View>
                     </View>
@@ -1257,12 +1261,6 @@ const createStyles = (brand: string) => StyleSheet.create({
   inputError: {
     borderColor: Colors.light.error,
     borderWidth: 1.5,
-  },
-  lockedHelperText: {
-    marginTop: 4,
-    color: Colors.light.textSecondary,
-    fontSize: theme.fontSize.xs,
-    fontStyle: 'italic',
   },
   errorHelperText: {
     marginTop: 4,
