@@ -207,3 +207,66 @@ async def test_tamanhos_da_loja_vem_das_variacoes_e_ficam_para_a_proxima(test_cl
     assert {"30 ML", "100 ML", "300 ML"} <= set(depois)
     assert depois.index("30 ML") < depois.index("100 ML") < depois.index("300 ML")        # pelo volume, não pelo texto
     assert len(depois) == len(set(depois))                                                 # sem repetir
+
+
+def _uma_peca(cat, nome, custo="20", qtd=2, **extra):
+    corpo = {"client_request_id": str(uuid.uuid4()), "entry_date": date.today().isoformat(), "supplier": {"name": "Arabe"},
+             "items": [{"new_product": {"name": nome, "category_id": cat, "base_price": "80"}, "unit_cost": custo,
+                        "lines": [{"color": "Preto", "size": "30 ML", "quantity": qtd}]}]}
+    corpo.update(extra)
+    return corpo
+
+
+async def test_lancar_numa_entrada_que_ja_existe_nao_abre_outra_e_a_conta_acompanha(test_client, async_session, test_user):
+    """O 2º perfume da mesma viagem entra na MESMA entrada: um só código, total e itens somados, etiquetas ligadas a ela, e o saldo
+    da conta que pagou a entrada cai pelo valor que entrou (calculado pela entrada, sem lançar nada à parte)."""
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    r1 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume Um {uuid.uuid4().hex[:4]}", "20", 2, paid_account_id=nu))   # 40
+    assert r1.status_code == 201, r1.text
+    entry_id = r1.json()["entry_id"]
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 40.0
+    n_entradas = (await async_session.execute(select(func.count()).select_from(StockEntry))).scalar()
+
+    r2 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume Dois {uuid.uuid4().hex[:4]}", "25", 3, entry_id=entry_id))   # +75
+    assert r2.status_code == 201, r2.text
+    assert r2.json()["entry_id"] == entry_id and r2.json()["entry_code"] == r1.json()["entry_code"]
+    assert r2.json()["total_cost"] == 40.0 + 75.0 and len(r2.json()["items"]) == 2 and r2.json()["total_pieces"] == 5
+    async_session.expire_all()
+    assert (await async_session.execute(select(func.count()).select_from(StockEntry))).scalar() == n_entradas      # NÃO abriu outra entrada
+    itens = (await async_session.execute(select(EntryItem.entry_id, EntryItem.quantity_received, EntryItem.unit_cost).where(EntryItem.entry_id == entry_id))).all()
+    assert sorted((int(q), float(c)) for _, q, c in itens) == [(2, 20.0), (3, 25.0)]
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 115.0                                      # a mesma conta pagou o total
+    assert entry_id not in [e["id"] for e in (await _pend(test_client, h))["entries"]]                       # continua com conta, não vira "sem conta"
+
+    # reenvio do MESMO pedido (resposta perdida): não soma de novo
+    corpo = _uma_peca(cat, f"Perfume Tres {uuid.uuid4().hex[:4]}", "10", 1, entry_id=entry_id)
+    a = await test_client.post(REC, headers=h, json=corpo)
+    b = await test_client.post(REC, headers=h, json=corpo)
+    assert a.status_code == 201 and b.status_code == 201 and b.json()["replay"] is True
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 125.0
+
+
+async def test_entrada_existente_recusa_dinheiro_no_pedido_entrada_de_outro_tipo_e_entrada_que_nao_existe(test_client, async_session, test_user):
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    r1 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume A {uuid.uuid4().hex[:4]}", "20", 1))
+    entry_id = r1.json()["entry_id"]
+    r = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume B {uuid.uuid4().hex[:4]}", entry_id=entry_id, paid_account_id=nu))
+    assert r.status_code == 400 and "continua saindo da conta dela" in r.text, r.text
+    r = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume C {uuid.uuid4().hex[:4]}", entry_id=99999999))
+    assert r.status_code == 400 and "não encontrada" in r.text, r.text
+
+
+async def test_entrada_existente_paga_pela_gaveta_nao_deixa_a_gaveta_negativa(test_client, async_session, test_user):
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)     # gaveta R$ 150
+    cat = await _cat(test_client, h)
+    r1 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume G1 {uuid.uuid4().hex[:4]}", "50", 2, paid_account_id=gaveta))   # 100 da gaveta
+    assert r1.status_code == 201, r1.text
+    entry_id = r1.json()["entry_id"]
+    itens_antes = (await async_session.execute(select(func.count()).select_from(EntryItem))).scalar()
+    r2 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume G2 {uuid.uuid4().hex[:4]}", "50", 2, entry_id=entry_id))     # +100: a gaveta só tem 50
+    assert r2.status_code == 400, r2.text
+    async_session.expire_all()
+    assert (await async_session.execute(select(func.count()).select_from(EntryItem))).scalar() == itens_antes      # nada ficou gravado
+    assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 50.0

@@ -26,6 +26,7 @@ import BottomSheet from '@/components/ui/BottomSheet';
 import ProgressOverlay from '@/components/ui/ProgressOverlay';
 import { createCategory } from '@/services/categoryService';
 import { getStoreSizes } from '@/services/sizeService';
+import { getStockEntries } from '@/services/stockEntryService';
 import { uploadProductImageWithFallback } from '@/services/uploadService';
 import { SCAN_PHASE_TEXT, scanPercent, type ScanPhase } from '@/utils/scanProgress';
 import { shrinkImageForScan } from '@/utils/shrinkImage';
@@ -53,7 +54,7 @@ import {
   buildPayload, paymentFields, discountTotal, emptyDraft, extraPerPiece, groupsBySupplier, itemPieces, matchesName, norm, removeItem, similarByTypo,
   supplierKey, totals, upsertItem, type ReceiveDraft, type ReceiveItem, type SupplierRef,
 } from '@/utils/receivePurchase';
-import type { ProductGrouped, SupplierProduct } from '@/types';
+import type { ProductGrouped, StockEntry, SupplierProduct } from '@/types';
 
 type Step = 'home' | 'review' | 'done';
 type Picker = { target: 'purchase' | 'piece'; after?: (s: SupplierRef) => void } | null;
@@ -93,6 +94,8 @@ function ReceberCompra() {
   const [discountText, setDiscountText] = useState<Record<string, string>>({});
   const [pay, setPay] = useState<PurchasePayment>(NO_PURCHASE_PAYMENT);   // de onde saiu o dinheiro (Financeiro); fica na tela, não no rascunho
   const [scanSheet, setScanSheet] = useState(false);
+  const [target, setTarget] = useState<StockEntry | null>(null);        // entrada que já existe: as peças entram nela, sem abrir outra
+  const [entrySheet, setEntrySheet] = useState(false);
   const [sessionSizes, setSessionSizes] = useState<string[]>([]);       // tamanhos digitados nesta compra (vão para o banco quando a compra for lançada)
   const [scanning, setScanning] = useState(false);
   const [scanPhase, setScanPhase] = useState<ScanPhase>('prepare');
@@ -144,6 +147,17 @@ function ReceberCompra() {
     () => [...boughtRaw].sort((a, b) => (b.purchase_count - a.purchase_count) || String(b.last_purchase_date).localeCompare(String(a.last_purchase_date))).slice(0, 20),
     [boughtRaw],
   );
+  const { data: recentEntries = [] } = useQuery({
+    queryKey: ['receber-entradas'], queryFn: () => getStockEntries({ limit: 30 }), enabled: step === 'review', staleTime: 30_000,
+  });
+  const entryChoices = useMemo(() => {
+    const mine = norm(draft?.supplier.name);
+    return recentEntries
+      .filter((e) => e.is_active !== false && (e.entry_type === 'local' || e.entry_type === 'online'))
+      .map((e) => ({ e, same: !!mine && norm(e.supplier_name) === mine }))
+      .sort((a, b) => Number(b.same) - Number(a.same) || String(b.e.entry_date).localeCompare(String(a.e.entry_date)) || b.e.id - a.e.id);
+  }, [recentEntries, draft?.supplier.name]);
+  const suggested = entryChoices.find((c) => c.same && c.e.entry_date >= dateToIso(new Date(Date.now() - 2 * 86400000)));
   const { data: storeSizes = [] } = useQuery({ queryKey: ['store-sizes'], queryFn: getStoreSizes, staleTime: 60_000 });
   const sizeOptions = useMemo(() => [...new Set([...storeSizes, ...sessionSizes])], [storeSizes, sessionSizes]);
   const { data: categoriesRaw = [] } = useQuery({ queryKey: ['categories'], queryFn: getCategories });
@@ -370,7 +384,12 @@ function ReceberCompra() {
 
   // ── concluir
   const submit = useMutation({
-    mutationFn: () => receivePurchase({ ...buildPayload(draft!), ...paymentFields(pay) }),
+    mutationFn: () => {
+      const base = buildPayload(draft!);
+      // entrada que já existe: data, tipo e a conta que pagou são os dela (desconto de fornecedor e "pago com" não vão no pedido)
+      if (target) { const { entry_date: _d, supplier_discounts: _s, ...rest } = base as Record<string, unknown>; return receivePurchase({ ...rest, entry_id: target.id }); }
+      return receivePurchase({ ...base, ...paymentFields(pay) });
+    },
     onSuccess: async (res) => {
       setSubmitError('');
       // fotos das peças novas: a compra já está gravada; cada foto sobe para o produto que nasceu com ela (trava a tela com o andamento)
@@ -423,6 +442,7 @@ function ReceberCompra() {
     setFreightText('');
     setDiscountText({});
     setPay(NO_PURCHASE_PAYMENT);
+    setTarget(null);
     setDraft(emptyDraft(draft?.supplier ?? { name: '' }, dateToIso(new Date())));
     setDateText(todayBr());
     setStep('home');
@@ -436,6 +456,27 @@ function ReceberCompra() {
   const hits = debounced.length >= 2 ? found : [];
   const typo = !hits.length ? similarByTypo(debounced, near) : [];
   const showResults = debounced.length >= 2;
+
+  const entrySheetNode = (
+      <BottomSheet visible={entrySheet} onDismiss={() => setEntrySheet(false)} title="Em qual entrada?" icon="layers-outline" tall
+        subtitle={`Entradas de compra recentes${draft?.supplier.name ? `, as de ${draft.supplier.name} primeiro` : ''}`}>
+        <View style={{ gap: 8 }} testID="entry-choices">
+          {entryChoices.length === 0 && <Text style={styles.muted}>Nenhuma entrada de compra recente.</Text>}
+          {entryChoices.map(({ e, same }) => (
+            <TouchableOpacity key={e.id} style={styles.hit} accessibilityRole="button" accessibilityLabel={`Entrada ${e.entry_code}`}
+              onPress={() => { setTarget(e); setEntrySheet(false); }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.name} numberOfLines={1}>{e.entry_code}</Text>
+                <Text style={styles.muted} numberOfLines={1}>
+                  {String(e.entry_date).slice(0, 10).split('-').reverse().join('/')} · {e.supplier_name} · {formatCurrency(Number(e.total_cost))}{same ? ' · mesmo fornecedor' : ''}
+                </Text>
+              </View>
+              {target?.id === e.id ? <Ionicons name="checkmark-circle" size={22} color={brand.primary} /> : <Ionicons name="chevron-forward" size={18} color={Colors.light.textTertiary} />}
+            </TouchableOpacity>
+          ))}
+        </View>
+      </BottomSheet>
+  );
 
   // ════════════════════════════ tela final ════════════════════════════
   if (step === 'done' && result) {
@@ -476,6 +517,33 @@ function ReceberCompra() {
             <Text style={styles.muted}>Mercadoria, pelo custo de cada peça</Text>
           </View>
 
+          <View style={styles.card} testID="launch-into">
+            <Text style={styles.cardTitle}>Lançar em</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <AppButton variant={target ? 'outlined' : 'primary'} size="md" fullWidth label="Compra nova" onPress={() => setTarget(null)} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <AppButton variant={target ? 'primary' : 'outlined'} size="md" fullWidth label="Entrada que já existe" onPress={() => setEntrySheet(true)} />
+              </View>
+            </View>
+            {!target && !!suggested && (
+              <TouchableOpacity style={styles.hit} onPress={() => setTarget(suggested.e)} accessibilityRole="button" testID="suggest-entry"
+                accessibilityLabel={`Juntar na entrada ${suggested.e.entry_code}`}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name} numberOfLines={2}>Juntar na entrada {suggested.e.entry_code}?</Text>
+                  <Text style={styles.muted}>Mesmo fornecedor, de {String(suggested.e.entry_date).slice(0, 10).split('-').reverse().join('/')}: as peças entram nela, sem abrir outra entrada.</Text>
+                </View>
+                <Ionicons name="git-merge-outline" size={22} color={brand.primary} />
+              </TouchableOpacity>
+            )}
+            {!!target && (
+              <Text style={styles.muted} testID="target-note">
+                {target.entry_code} · {String(target.entry_date).slice(0, 10).split('-').reverse().join('/')} · {target.supplier_name} · {formatCurrency(Number(target.total_cost))}. As peças entram nessa entrada, e o dinheiro continua saindo da conta dela.
+              </Text>
+            )}
+          </View>
+
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Por fornecedor</Text>
             {groups.map((g) => (
@@ -485,13 +553,13 @@ function ReceberCompra() {
                   <Text style={styles.name}>{formatCurrency(g.value)}</Text>
                 </View>
                 <Text style={styles.muted}>{g.pieces} peças</Text>
-                <TextInput mode="outlined" dense label="Desconto deste fornecedor (opcional)" value={discountText[g.key] ?? ''} keyboardType="decimal-pad"
+                {!target && <TextInput mode="outlined" dense label="Desconto deste fornecedor (opcional)" value={discountText[g.key] ?? ''} keyboardType="decimal-pad"
                   left={<TextInput.Affix text="R$" />} activeOutlineColor={brand.primary}
                   onChangeText={(v) => {
                     const m = moneyInput(v);
                     setDiscountText((cur) => ({ ...cur, [g.key]: m }));
                     setDraft((d) => (d ? { ...d, discounts: { ...d.discounts, [g.key]: parseMoneyBr(m) ?? 0 } } : d));
-                  }} />
+                  }} />}
               </View>
             ))}
           </View>
@@ -507,9 +575,9 @@ function ReceberCompra() {
             </Text>
           </View>
 
-          <PurchasePaidFrom value={pay} onChange={setPay} amount={Math.max(0, t.value - discountTotal(draft))} entryDate={draft.date} />
+          {!target && <PurchasePaidFrom value={pay} onChange={setPay} amount={Math.max(0, t.value - discountTotal(draft))} entryDate={draft.date} />}
 
-          <View style={styles.card}>
+          {!target && <View style={styles.card}>
             <Text style={styles.cardTitle}>Dados da compra</Text>
             <TextInput mode="outlined" dense label="Nome da entrada (opcional)" value={draft.entryCode ?? ''} autoCapitalize="characters"
               placeholder={`COMPRA-${draft.date.replace(/-/g, '')}`} activeOutlineColor={brand.primary}
@@ -530,7 +598,7 @@ function ReceberCompra() {
             </View>
             <TextInput mode="outlined" dense label="Observação (opcional)" value={draft.notes ?? ''} multiline activeOutlineColor={brand.primary}
               onChangeText={(v) => setDraft((d) => (d ? { ...d, notes: v } : d))} />
-          </View>
+          </View>}
 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Etiquetas</Text>
@@ -545,6 +613,7 @@ function ReceberCompra() {
           <AppButton variant="primary" size="lg" fullWidth label="Lançar no estoque" loading={submit.isPending} onPress={tryLaunch} />
           <Text style={styles.hint}>Nada entra no estoque antes deste botão. Se der erro, nada fica gravado e você pode tentar de novo.</Text>
         </ScrollView>
+        {entrySheetNode}
       </View>
     );
   }
@@ -718,6 +787,8 @@ function ReceberCompra() {
           <Text style={styles.muted}>Fotografe a peça inteira, com boa luz. A quantidade de cada tamanho você digita na próxima tela.</Text>
         </View>
       </BottomSheet>
+
+      {entrySheetNode}
 
       <ProgressOverlay
         visible={scanning || !!photoJob}

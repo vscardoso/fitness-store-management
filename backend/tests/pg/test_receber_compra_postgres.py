@@ -195,3 +195,33 @@ async def test_quatro_vendedoras_cadastrando_ao_mesmo_tempo_nao_se_atrapalham(ma
         assert all(r["total_pieces"] == 5 and r["total_cost"] == 200.0 for r in rs)
         sizes = (await s.execute(text("select distinct size from product_variants where product_id in (select id from products where name like 'Perfume Simultaneo %') order by size"))).scalars().all()
         assert sizes == ["30 ML", "50 ML"], sizes
+
+
+async def test_tres_pessoas_lancando_na_mesma_entrada_ao_mesmo_tempo_somam_certo(maker):
+    """Três pessoas acrescentam peças na MESMA entrada juntas: o total da entrada é a soma real dos itens (nada some) e todas passam."""
+    from app.models.entry_item import EntryItem
+    from app.models.stock_entry import StockEntry
+    from app.models.user import User
+    from app.services.purchase_receive_service import PurchaseReceiveService
+
+    def corpo(i, entry_id=None):
+        c = {"client_request_id": str(uuid.uuid4()), "entry_date": date.today().isoformat(), "supplier": {"name": "Fornecedora Mesma Entrada"},
+             "items": [{"new_product": {"name": f"Perfume Mesma Entrada {i}", "category_id": 1, "base_price": "90"}, "unit_cost": "10",
+                        "lines": [{"size": "50 ML", "quantity": i + 1}]}]}
+        if entry_id:
+            c["entry_id"] = entry_id
+        return c
+
+    async def uma(i, entry_id=None):
+        async with maker() as s:
+            return await PurchaseReceiveService(s).receive(corpo(i, entry_id), await s.get(User, 1), tenant_id=1)
+
+    base = await uma(0)                                              # 1 peça a R$ 10
+    rs = await asyncio.gather(*(uma(i, base["entry_id"]) for i in (1, 2, 3)), return_exceptions=True)   # +2, +3, +4 peças
+    erros = [r for r in rs if not isinstance(r, dict)]
+    assert not erros, erros
+    async with maker() as s:
+        e = (await s.execute(select(StockEntry).where(StockEntry.id == base["entry_id"]))).scalar_one()
+        itens = (await s.execute(select(func.count(), func.coalesce(func.sum(EntryItem.quantity_received), 0)).where(EntryItem.entry_id == e.id, EntryItem.is_active == True))).one()  # noqa: E712
+        assert int(itens[0]) == 4 and int(itens[1]) == 1 + 2 + 3 + 4, tuple(itens)
+        assert Decimal(str(e.total_cost)) == Decimal("100.00"), e.total_cost          # 10 peças x R$ 10: nenhuma atualização se perdeu

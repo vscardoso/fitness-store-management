@@ -93,7 +93,7 @@ class PurchaseReceiveService(StockEntryService):
         if entry_type not in ("local", "online", "donation"):
             raise InvalidEntryData("Tipo de entrada inválido para uma compra")
 
-        raw_date = payload.get("entry_date")
+        raw_date = payload.get("entry_date") if not payload.get("entry_id") else None
         if raw_date:
             try:
                 entry_date = raw_date if isinstance(raw_date, date) else datetime.strptime(str(raw_date)[:10], "%Y-%m-%d").date()
@@ -204,6 +204,18 @@ class PurchaseReceiveService(StockEntryService):
         request_id = str(payload.get("client_request_id") or "").strip()
         if request_id and not re.fullmatch(r"[A-Za-z0-9\-]{8,64}", request_id):
             raise InvalidEntryData("Identificador da compra inválido")
+        target_entry_id = payload.get("entry_id")
+        if target_entry_id in ("", 0, False):
+            target_entry_id = None
+        if target_entry_id is not None:
+            try:
+                target_entry_id = int(target_entry_id)
+            except (TypeError, ValueError):
+                raise InvalidEntryData("Entrada inválida")
+            if payload.get("paid_account_id") or payload.get("paid_outside") or payload.get("paid_with_cash"):
+                raise InvalidEntryData("Lançando numa entrada que já existe, o dinheiro continua saindo da conta dela: mude em Financeiro se precisar")
+            if payload.get("supplier_discounts"):
+                raise InvalidEntryData("Desconto de fornecedor numa entrada que já existe: ajuste na própria entrada")
         paid_account_id = payload.get("paid_account_id")
         if paid_account_id in ("", 0, False):
             paid_account_id = None
@@ -217,7 +229,7 @@ class PurchaseReceiveService(StockEntryService):
         if paid_with_cash and not paid_account_id:
             raise InvalidEntryData("Para pagar com a gaveta e o resto de um banco, escolha o banco.")
         return {"items": clean_items, "entry_type": entry_type, "entry_date": entry_date, "supplier": default_supplier,
-                "paid_account_id": paid_account_id, "paid_outside": paid_outside, "paid_with_cash": paid_with_cash,
+                "target_entry_id": target_entry_id, "paid_account_id": paid_account_id, "paid_outside": paid_outside, "paid_with_cash": paid_with_cash,
                 "freight": freight, "discounts": discounts, "request_id": request_id,
                 "entry_code": (payload.get("entry_code") or "").strip(), "notes": (payload.get("notes") or "").strip() or None,
                 "payment_method": payload.get("payment_method") or None}
@@ -276,6 +288,24 @@ class PurchaseReceiveService(StockEntryService):
 
             default_supplier = await supplier_of(plan["supplier"], required=True)
 
+            # ENTRADA QUE JÁ EXISTE (mesma viagem de compras): as peças novas entram nela, sem abrir outra entrada. A data, o tipo e a
+            # conta de onde saiu o dinheiro são os dela; o saldo da conta acompanha sozinho porque ele é calculado pelo valor da entrada.
+            target = None
+            if plan["target_entry_id"]:
+                target = (await self.db.execute(select(StockEntry).where(
+                    StockEntry.id == plan["target_entry_id"], StockEntry.tenant_id == tenant_id,
+                    StockEntry.is_active == True).with_for_update())).scalar_one_or_none()  # noqa: E712
+                if target is None:
+                    raise InvalidEntryData("Entrada não encontrada nesta loja")
+                if getattr(target.entry_type, "value", target.entry_type) not in ("local", "online"):
+                    raise InvalidEntryData("Só compra (local ou online) recebe mais peças por aqui")
+                from app.services.finance_service import FinanceService as _Fin
+                await _Fin(self.db).ensure_open_month(tenant_id, target.entry_date)        # mês fechado não recebe lançamento
+                plan["entry_type"] = getattr(target.entry_type, "value", target.entry_type)
+                plan["entry_date"] = target.entry_date
+                if target.paid_account_id:
+                    await _Fin(self.db)._store(tenant_id, lock=True)                          # duas compras seguidas não gastam o mesmo saldo
+
             # De onde sai o dinheiro: conferido ANTES de criar produto, fornecedor ou entrada (mesma regra da entrada normal).
             # Com conta, a loja inteira fica travada até o fim, para duas compras seguidas não gastarem o mesmo saldo.
             fin = None
@@ -290,18 +320,24 @@ class PurchaseReceiveService(StockEntryService):
                 entry_date=plan["entry_date"], discount=discount_plan, base=goods_plan, tenant_id=tenant_id,
                 with_cash=plan["paid_with_cash"])
 
-            base_code = plan["entry_code"] or f"COMPRA-{plan['entry_date']:%Y%m%d}"
-            unique_code = await self._generate_unique_entry_code(base_code, tenant_id=tenant_id)
-            notes = " ".join(x for x in (plan["notes"], marker) if x) or None
-            data = StockEntryCreate(
-                entry_code=unique_code, entry_date=plan["entry_date"], entry_type=plan["entry_type"],
-                supplier_id=default_supplier.id, supplier_name=default_supplier.name,
-                payment_method=plan["payment_method"], notes=notes,
-            ).model_dump(exclude_unset=True)
-            data["total_cost"] = Decimal("0.00")
-            data.update(paid)
-            # BaseRepository.create só dá flush; o create do repositório de entradas faria COMMIT no meio da compra
-            entry = await BaseRepository.create(self.entry_repo, self.db, data, tenant_id=tenant_id)
+            if target is not None:
+                entry = target
+                entry.notes = " ".join(x for x in (entry.notes, marker) if x) or None       # a marca da compra impede lançar duas vezes no reenvio
+                self.db.add(entry)
+                await self.db.flush()
+            else:
+                base_code = plan["entry_code"] or f"COMPRA-{plan['entry_date']:%Y%m%d}"
+                unique_code = await self._generate_unique_entry_code(base_code, tenant_id=tenant_id)
+                notes = " ".join(x for x in (plan["notes"], marker) if x) or None
+                data = StockEntryCreate(
+                    entry_code=unique_code, entry_date=plan["entry_date"], entry_type=plan["entry_type"],
+                    supplier_id=default_supplier.id, supplier_name=default_supplier.name,
+                    payment_method=plan["payment_method"], notes=notes,
+                ).model_dump(exclude_unset=True)
+                data["total_cost"] = Decimal("0.00")
+                data.update(paid)
+                # BaseRepository.create só dá flush; o create do repositório de entradas faria COMMIT no meio da compra
+                entry = await BaseRepository.create(self.entry_repo, self.db, data, tenant_id=tenant_id)
 
             total = Decimal("0.00")
             acc: Dict[Any, Any] = {}
@@ -370,7 +406,11 @@ class PurchaseReceiveService(StockEntryService):
                     acc[(supplier.id, product.id)] = (q0 + ln["quantity"], t0 + Decimal(ln["quantity"]) * it["unit_cost"])
                     total += Decimal(ln["quantity"]) * it["unit_cost"]
 
-            entry.total_cost = total
+            if target is not None:
+                await self.db.flush()
+                await self._resync_entry_total(entry)          # soma REAL dos itens (os que já estavam mais os novos)
+            else:
+                entry.total_cost = total
             await self.db.flush()
             await self.db.refresh(entry, attribute_names=["entry_items"])   # a relação foi carregada VAZIA na criação da entrada
             await self._apply_supplier_links(acc, entry.entry_date, tenant_id)
@@ -384,6 +424,11 @@ class PurchaseReceiveService(StockEntryService):
 
             if plan["freight"] > 0:
                 await self._add_entry_costs(entry, [{"description": "Frete da compra", "amount": plan["freight"]}], tenant_id)
+            if target is not None and target.paid_account_id:
+                # o valor da entrada subiu: a conta que pagou ela não pode ficar sem saldo (gaveta e maquininha nunca ficam negativas)
+                from app.services.finance_service import FinanceService as _Fin2
+                await self.db.flush()
+                await _Fin2(self.db)._refuse_negative_cash(tenant_id, {target.paid_account_id})
             if plan["discounts"]:
                 resolved = []
                 for d in plan["discounts"]:
