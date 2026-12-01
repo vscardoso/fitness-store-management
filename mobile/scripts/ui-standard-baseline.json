@@ -618,7 +618,7 @@
  "components/FAB.tsx": {
   "paperButton": 0,
   "staticPrimary": 0,
-  "hexColors": 10,
+  "hexColors": 0,
   "handButton": 1,
   "oddWeight": 0
  },

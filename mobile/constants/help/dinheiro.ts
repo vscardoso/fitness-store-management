@@ -132,17 +132,17 @@ export const DINHEIRO: HelpEntry[] = [
     purpose: 'Confere se o dinheiro do mês bate: quanto deveria ter em cada conta e quanto tem de verdade.',
     steps: [
       'Escolha o mês nas setas do topo. O app abre no mês terminado que ainda não foi fechado.',
-      'No cartão do topo, “O dinheiro bate?” mostra na hora se sobrou, faltou ou bateu certinho.',
-      'Em “Conte o dinheiro”, conte a gaveta e olhe o extrato de cada banco. Corrija só o valor que for diferente.',
+      'Em “Conte o dinheiro”, conte a gaveta e olhe o extrato de cada banco. Digite quanto tem ou toque em “Confere” se estiver igual.',
+      'Enquanto faltar conta, o cartão do topo diz quantas faltam conferir. Com todas conferidas, mostra se sobrou, faltou ou bateu certinho.',
       'Se a diferença passar de R$ 50,00, escreva a observação.',
       'Toque em “Fechar o mês” e confirme.',
       'Para ver a conta completa (o que entrou e o que saiu), abra “Como chegamos ao que deveria ter”.',
     ],
     parts: [
-      { label: 'O dinheiro bate?', text: 'quanto sobrou ou faltou (a diferença do caixa), a contagem de cada conta e o botão de fechar.' },
+      { label: 'Cartão do topo', text: 'quanto sobrou ou faltou (a diferença do caixa), a contagem de cada conta e o botão de fechar.' },
       { label: 'Como chegamos ao que deveria ter', text: 'começo do mês + entrou - saiu, com o saldo de cada conta no primeiro dia (ou no dia da implantação) e todo dinheiro que mexeu nas contas, por tipo.' },
-      { label: 'Ainda vai entrar e sair', text: 'fiado a receber, empréstimos e despesas a pagar.' },
-      { label: 'Resultado do mês e Estoque hoje', text: 'quanto vendeu, quanto sobrou de lucro e quanto vale o estoque.' },
+      { label: 'Falta receber e pagar', text: 'fiado a receber, empréstimos e despesas a pagar.' },
+      { label: 'Resultado do mês e Estoque hoje', text: 'quanto vendeu e quanto sobrou de lucro; o estoque aparece só no mês atual.' },
     ],
     goodToKnow: [
       'Ao fechar, o que você contou vira o saldo de cada conta: a diferença fica gravada como ajuste do fechamento.',
