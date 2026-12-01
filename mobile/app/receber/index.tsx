@@ -429,7 +429,8 @@ function ReceberCompra() {
       queryClient.invalidateQueries();
       queryClient.invalidateQueries({ queryKey: ['store-sizes'] });
       // o servidor já pôs uma etiqueta por peça na fila, na mesma transação da compra
-      setLabelNote(res.replay ? '' : `${res.labels_queued ?? res.total_pieces} etiquetas já estão na fila de impressão.`);
+      const queued = res.labels_queued ?? res.added_pieces ?? res.total_pieces;
+      setLabelNote(res.replay ? '' : `${queued} etiqueta${queued === 1 ? '' : 's'} desta compra ${queued === 1 ? 'já está' : 'já estão'} na fila de impressão.`);
       setResult(res);
       setStep('done');
     },
@@ -498,6 +499,10 @@ function ReceberCompra() {
 
   // ════════════════════════════ tela final ════════════════════════════
   if (step === 'done' && result) {
+    // o que ESTA compra trouxe; servidor antigo sem os campos novos cai no total da entrada
+    const pieces = result.added_pieces ?? result.total_pieces;
+    const prods = result.added_products ?? result.products;
+    const cost = result.added_cost ?? result.total_cost;
     return (
       <View style={styles.container}>
         <PageHeader title="Compra lançada" subtitle={result.entry_code} showBackButton backFallback="/(tabs)/more" />
@@ -506,12 +511,15 @@ function ReceberCompra() {
             <View style={[styles.okIcon, { backgroundColor: Colors.light.successLight }]}>
               <Ionicons name="checkmark" size={34} color={Colors.light.success} />
             </View>
-            <Text style={styles.big}>{result.total_pieces} peças no estoque</Text>
-            <Text style={styles.muted}>{result.products} produto{result.products === 1 ? '' : 's'} · {formatCurrency(result.total_cost)} de mercadoria</Text>
+            <Text style={styles.big}>{pieces} peça{pieces === 1 ? '' : 's'} {result.added_to_existing ? 'lançada' + (pieces === 1 ? '' : 's') : 'no estoque'}</Text>
+            <Text style={styles.muted}>{prods} produto{prods === 1 ? '' : 's'} · {formatCurrency(cost)} de mercadoria</Text>
+            {!!result.added_to_existing && (
+              <Text style={styles.muted}>A entrada agora tem {result.total_pieces} peças ({formatCurrency(result.total_cost)}).</Text>
+            )}
             {result.replay && <Text style={styles.muted}>Esta compra já tinha sido lançada: nada foi duplicado.</Text>}
           </View>
           {!!labelNote && <View style={styles.card}><Text style={styles.cardText}>{labelNote}</Text></View>}
-          <AppButton variant="primary" size="lg" fullWidth icon="print-outline" label={`Imprimir etiquetas (${result.total_pieces})`} onPress={() => router.push('/etiquetas/fila' as any)} />
+          <AppButton variant="primary" size="lg" fullWidth icon="print-outline" label={`Imprimir etiquetas (${result.labels_queued ?? pieces})`} onPress={() => router.push('/etiquetas/fila' as any)} />
           <AppButton variant="outlined" size="md" fullWidth label="Ver a compra" onPress={() => router.push(`/entries/${result.entry_id}` as any)} />
           <AppButton variant="outlined" size="md" fullWidth label="Receber outra compra" onPress={restart} />
         </ScrollView>

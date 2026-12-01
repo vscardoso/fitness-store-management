@@ -476,6 +476,10 @@ class PurchaseReceiveService(StockEntryService):
             except label_queue_service.QueueError as e:
                 raise InvalidEntryData(f"Não consegui pôr as etiquetas na fila: {e}")
             entry_id = entry.id
+            # o que ESTA compra trouxe (numa entrada que já existia, o total da entrada inclui o que veio antes)
+            added = {"added_pieces": sum(ln["quantity"] for it in plan["items"] for ln in it["lines"]),
+                     "added_products": len(set(product_ids)), "added_cost": float(total.quantize(Decimal("0.01"))),
+                     "added_to_existing": target is not None}
             # produtos que NASCERAM nesta compra (o app sobe a foto de cada um depois de lançar)
             created_products = [{"id": p.id, "name": p.name} for p in new_products.values()]
             await self.db.commit()
@@ -485,4 +489,5 @@ class PurchaseReceiveService(StockEntryService):
         out = await self._result(entry_id, tenant_id)
         out["labels_queued"] = labels_queued
         out["new_products"] = created_products
+        out.update(added)
         return out

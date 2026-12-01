@@ -30,6 +30,11 @@ export interface ReceivePurchaseResult {
   labels_queued?: number;
   /** produtos que nasceram nesta compra (a foto de cada um sobe depois) */
   new_products?: { id: number; name: string }[];
+  /** só o que ESTA compra trouxe (numa entrada que já existia, total_pieces é a entrada inteira) */
+  added_pieces?: number;
+  added_products?: number;
+  added_cost?: number;
+  added_to_existing?: boolean;
 }
 
 export const receivePurchase = async (payload: Record<string, unknown>): Promise<ReceivePurchaseResult> =>

@@ -288,3 +288,23 @@ async def test_dados_da_compra_nome_data_tipo_e_observacao(test_client, async_se
     r3 = await test_client.post(f"{API}/receive", headers=h, json=_compra(cat, pid, vid, entry_date=(date.today() + timedelta(days=2)).isoformat()))
     assert r3.status_code == 400, r3.text
     assert await _estado(async_session, t_id) == antes
+
+
+async def test_compra_em_entrada_existente_devolve_so_o_que_ela_trouxe(test_client, async_session, test_user):
+    """Caso real (01/12/2026): 2 peças lançadas numa entrada com 145; a tela dizia 147 peças e Imprimir etiquetas (147)."""
+    t_id, token, cat = await _loja_api(async_session, test_user)
+    h = {"Authorization": f"Bearer {token}"}
+    pid, vid = await _produto_existente(test_client, async_session, h, cat, f"Top Base {next(_n)}")
+    r1 = await test_client.post(f"{API}/receive", headers=h, json=_compra(cat, pid, vid))
+    assert r1.status_code == 201, r1.text
+    j1 = r1.json()
+    assert j1["added_pieces"] == j1["total_pieces"] == 8 and j1["added_to_existing"] is False
+    r2 = await test_client.post(f"{API}/receive", headers=h, json={
+        "client_request_id": str(uuid.uuid4()), "entry_id": j1["entry_id"], "supplier": {"name": "Fornecedor A"},
+        "items": [{"product_id": pid, "unit_cost": "22", "lines": [{"variant_id": vid, "quantity": 2}]}]})
+    assert r2.status_code == 201, r2.text
+    j2 = r2.json()
+    assert j2["entry_id"] == j1["entry_id"] and j2["added_to_existing"] is True
+    assert j2["added_pieces"] == 2 and j2["labels_queued"] == 2 and j2["added_products"] == 1
+    assert j2["added_cost"] == 44.0
+    assert j2["total_pieces"] == 10                                                                    # a entrada inteira continua disponível
