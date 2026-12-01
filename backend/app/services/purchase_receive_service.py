@@ -414,10 +414,13 @@ class PurchaseReceiveService(StockEntryService):
             except label_queue_service.QueueError as e:
                 raise InvalidEntryData(f"Não consegui pôr as etiquetas na fila: {e}")
             entry_id = entry.id
+            # produtos que NASCERAM nesta compra (o app sobe a foto de cada um depois de lançar)
+            created_products = [{"id": p.id, "name": p.name} for p in new_products.values()]
             await self.db.commit()
         except Exception:
             await self.db.rollback()
             raise
         out = await self._result(entry_id, tenant_id)
         out["labels_queued"] = labels_queued
+        out["new_products"] = created_products
         return out

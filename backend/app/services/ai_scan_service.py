@@ -221,7 +221,7 @@ Responda APENAS com o JSON, sem texto adicional."""
         # Cada modelo tem 14s: um modelo pendurado não pode gastar os 55s inteiros e impedir o próximo da lista
         client = genai.Client(
             api_key=settings.GEMINI_API_KEY,
-            http_options=types.HttpOptions(timeout=14_000),
+            http_options=types.HttpOptions(timeout=10_000),   # 14 s por modelo deixava o 1º scan do dia com mais de 20 s quando o principal caía
         )
         # A cota do plano grátis é por modelo: se um estourar (429), estiver sobrecarregado (503)
         # ou for aposentado (404), tenta o próximo da lista.

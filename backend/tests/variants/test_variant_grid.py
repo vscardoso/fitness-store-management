@@ -90,3 +90,11 @@ def test_tamanhos_compostos_e_unico():
     assert sort_sizes(["G", "GG", "G/GG", "P", "M/G", "ÚNICO", "P/M", "M", "38", "PP"]) == [
         "ÚNICO", "PP", "P", "P/M", "M", "M/G", "G", "G/GG", "GG", "38",
     ]
+
+
+def test_tamanho_em_volume_perfume_normaliza_e_ordena_pelo_numero():
+    """Perfume vende em ML: "30ml", "30 ml" e "30 ML" são o mesmo tamanho, e a ordem é pelo volume (não pelo texto)."""
+    from app.utils.variant_grid import normalize_size, sort_sizes
+    assert [normalize_size(x) for x in ("30ml", "30 ml", " 100  ML ", "1,5 l", "50ML")] == ["30 ML", "30 ML", "100 ML", "1,5 L", "50 ML"]
+    assert sort_sizes(["100 ML", "30 ML", "50 ML", "200 ML", "1 L", "P"]) == ["P", "30 ML", "50 ML", "100 ML", "200 ML", "1 L"]
+    assert normalize_size("P/M") == "P/M" and normalize_size("38") == "38"      # o resto continua igual

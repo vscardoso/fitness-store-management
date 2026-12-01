@@ -38,6 +38,8 @@ export interface ReceiveItem {
   /** só na tela: o que o produto cadastrado já tem (para reabrir a grade ao editar) */
   variants?: VariantInfo[];
   categoryName?: string;
+  /** foto da peça nova (só no aparelho): sobe para o produto depois que a compra é lançada */
+  photoUri?: string;
 }
 
 export interface ReceiveDraft {
@@ -107,6 +109,7 @@ export function similarByTypo<T extends { name: string }>(query: string, list: T
 export const COLORS = ['Preto', 'Branco', 'Rosa', 'Cinza', 'Azul', 'Vermelho', 'Verde', 'Bege', 'Marrom', 'Lilás'];
 export const SIZES_APPAREL = ['P', 'M', 'G', 'GG'];
 export const SIZES_SHOE = ['35', '36', '37', '38', '39', '40'];
+export const SIZES_PERFUME = ['30 ML', '50 ML', '100 ML'];
 
 const SIZE_ORDER = ['UNICO', 'PP', 'P', 'P/M', 'M', 'M/G', 'G', 'G/GG', 'GG', 'XG', 'XGG'];
 export function sortSizes(sizes: string[]): string[] {
@@ -114,6 +117,8 @@ export function sortSizes(sizes: string[]): string[] {
     if (s === '') return -1;   // "Único" (sem tamanho) vem primeiro
     const i = SIZE_ORDER.indexOf(s.toUpperCase());
     if (i >= 0) return i;
+    const vol = /^(\d+(?:[.,]\d+)?)\s*(ML|L)$/i.exec(s);   // perfume: 30 ML antes de 100 ML (pelo número, não pelo texto)
+    if (vol) return 300 + (parseFloat(vol[1].replace(',', '.')) * (vol[2].toUpperCase() === 'L' ? 1000 : 1)) / 1000;
     const n = Number(s);
     return Number.isFinite(n) ? 100 + n : 1000;
   };
@@ -121,7 +126,9 @@ export function sortSizes(sizes: string[]): string[] {
 }
 
 export const isShoeCategory = (name?: string | null) => /cal[cç]ad|t[eê]nis|sand[aá]lia|sapat/i.test(name ?? '');
-export const defaultSizesFor = (categoryName?: string | null) => (isShoeCategory(categoryName) ? SIZES_SHOE : SIZES_APPAREL);
+export const isPerfumeCategory = (name?: string | null) => /perfum|col[oô]nia|fragr[aâ]ncia|splash|body\s*mist|deo/i.test(name ?? '');
+export const defaultSizesFor = (categoryName?: string | null) =>
+  (isPerfumeCategory(categoryName) ? SIZES_PERFUME : isShoeCategory(categoryName) ? SIZES_SHOE : SIZES_APPAREL);
 
 /** Grades fechadas (caixa que vem do fornecedor): uma quantidade por tamanho, na ordem dos tamanhos. */
 export function gradePresets(sizes: string[]): { label: string; per: number[] }[] {
@@ -167,7 +174,11 @@ export function gridOfProduct(variants: VariantInfo[], categoryName?: string | n
 }
 
 /** Tamanho digitado à mão: sem espaço sobrando e em maiúsculas (xg -> XG, 44 -> 44). */
-export const cleanSize = (raw: string): string => raw.trim().replace(/\s+/g, ' ').toUpperCase();
+export const cleanSize = (raw: string): string => {
+  const t = raw.trim().replace(/\s+/g, ' ').toUpperCase();
+  const vol = /^(\d+(?:[.,]\d+)?)\s*(ML|L)$/.exec(t);      // "30ml" e "30 ml" são o mesmo tamanho: "30 ML"
+  return vol ? `${vol[1]} ${vol[2]}` : t;
+};
 
 /** Quantidades da grade viram linhas do envio: peça que já existe leva o id da variação, a nova leva cor e tamanho. */
 export function quantitiesToLines(q: Quantities, variants: VariantInfo[] = []): ReceiveLine[] {
@@ -268,6 +279,7 @@ const KEYWORD_TO_CATEGORY: [RegExp, string[]][] = [
   [/\btop\b/i, ['top']],
   [/macac|jardineira/i, ['macac']],
   [/vestido/i, ['vestido']],
+  [/perfum|col[oô]nia|fragr[aâ]ncia|splash|body\s*mist|deo/i, ['perfum', 'colon', 'fragranc']],
 ];
 
 export function suggestCategory<C extends { id: number; name: string }>(productName: string, categories: C[]): C | null {

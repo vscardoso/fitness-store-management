@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   visibleCells, visibleQuantities, quantitiesToFlat, zeroLeftovers, zeroNotice,
   addGrade, buildPayload, paymentFields, cleanSize, colorTotal, discountTotal, emptyDraft, extraPerPiece, gradePresets, gridOfProduct, groupsBySupplier,
-  itemPieces, linesToQuantities, matchesName, quantitiesToLines, quantitiesTotal, removeItem, setQuantity, sheetProblem,
+  itemPieces, linesToQuantities, defaultSizesFor, isPerfumeCategory, matchesName, quantitiesToLines, quantitiesTotal, removeItem, setQuantity, sheetProblem,
   similarByTypo, sortSizes, suggestCategory, totals, upsertItem, supplierKey, type ReceiveItem,
 } from '../utils/receivePurchase.ts';
 
@@ -209,5 +209,24 @@ t('de onde saiu o dinheiro: sem conta não manda nada, com conta manda o id, por
   assert.deepEqual(paymentFields({ accountId: 7, outside: true }), { paid_outside: true });
   assert.deepEqual(paymentFields({ accountId: 7, outside: false, withCash: true }), { paid_account_id: 7, paid_with_cash: true });
   assert.deepEqual(paymentFields({ accountId: null, outside: false, withCash: true }), {});
+});
+t('perfume: categoria de perfume traz 30, 50 e 100 ML; ml ordena pelo número e "30ml" vira "30 ML"', () => {
+  assert.equal(isPerfumeCategory('Perfumes'), true);
+  assert.equal(isPerfumeCategory('Colônia'), true);
+  assert.equal(isPerfumeCategory('Camisetas'), false);
+  assert.deepEqual(defaultSizesFor('Perfumes'), ['30 ML', '50 ML', '100 ML']);
+  assert.deepEqual(defaultSizesFor('Calçados'), ['35', '36', '37', '38', '39', '40']);
+  assert.deepEqual(defaultSizesFor('Camisetas'), ['P', 'M', 'G', 'GG']);
+  assert.deepEqual(sortSizes(['100 ML', '30 ML', '50 ML', 'P', '1 L', '200 ML']), ['P', '30 ML', '50 ML', '100 ML', '200 ML', '1 L']);
+  assert.equal(cleanSize('30ml'), '30 ML');
+  assert.equal(cleanSize(' 100  ml '), '100 ML');
+  assert.equal(cleanSize('xg'), 'XG');
+});
+t('categoria sugerida: nome com perfume ou splash acha a categoria Perfumes', () => {
+  const cats = [{ id: 1, name: 'Camisetas' }, { id: 2, name: 'Perfumes' }];
+  assert.equal(suggestCategory('Perfume Teste Manual', cats)?.id, 2);
+  assert.equal(suggestCategory('Body Splash Isabelle', cats)?.id, 2);
+  assert.equal(suggestCategory('Camiseta Dry Fit', cats)?.id, 1);
+  assert.equal(suggestCategory('Perfume Teste', [{ id: 1, name: 'Camisetas' }]), null);
 });
 console.log(`${n} testes ok`);

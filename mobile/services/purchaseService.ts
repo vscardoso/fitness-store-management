@@ -28,6 +28,8 @@ export interface ReceivePurchaseResult {
   replay: boolean;
   /** etiquetas que o servidor pôs na fila de impressão junto com a compra (uma por peça) */
   labels_queued?: number;
+  /** produtos que nasceram nesta compra (a foto de cada um sobe depois) */
+  new_products?: { id: number; name: string }[];
 }
 
 export const receivePurchase = async (payload: Record<string, unknown>): Promise<ReceivePurchaseResult> =>

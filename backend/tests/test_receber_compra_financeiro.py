@@ -176,3 +176,17 @@ async def test_fifo_da_compra_ate_a_venda_e_o_dinheiro_entra_na_conta(test_clien
     assert custo == Decimal("70")                                             # duas peças a R$ 20 e uma a R$ 30, pelas camadas
     assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 150.0 + 240.0       # a venda em dinheiro entra na gaveta
     assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 100.0      # e as compras seguem pagas pelo banco
+
+
+async def test_resultado_traz_os_produtos_que_nasceram_para_subir_a_foto(test_client, async_session, test_user):
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    corpo = _compra(cat, p.id, va.id)
+    nome = corpo["items"][1]["new_product"]["name"]
+    r = await test_client.post(REC, headers=h, json=corpo)
+    assert r.status_code == 201, r.text
+    nasceu = r.json()["new_products"]
+    assert [x["name"] for x in nasceu] == [nome] and isinstance(nasceu[0]["id"], int)
+    assert nasceu[0]["id"] in [i["product_id"] for i in r.json()["items"]]
+    r2 = await test_client.post(REC, headers=h, json=corpo)               # reenvio: não nasce nada de novo
+    assert r2.json()["replay"] is True and r2.json().get("new_products", []) == []

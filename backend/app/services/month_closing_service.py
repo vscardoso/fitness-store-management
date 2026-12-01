@@ -146,6 +146,9 @@ class MonthClosingService:
             Payable.tenant_id == tenant_id, Payable.is_active == True, Payable.status == PAYABLE_PAID,  # noqa: E712
             Payable.counts_as_expense == False, Payable.paid_on >= start, Payable.paid_on < end,  # noqa: E712
         ))).scalar())
+        # mercadoria paga com o dinheiro de uma conta (entrada com "de onde saiu") também é saída do mês: sem ela a conta de
+        # começo + entrou - saiu não fechava (caso real, loja 2, novembro de 2026: faltavam R$ 7.988,00 de compra)
+        purchases = _q(purchases + tot("purchases_paid"))
         refunds = tot("refunds")
 
         total_in = _q(sum((Decimal(str(x["amount"])) for x in sales_lines), D0) + fiado_received

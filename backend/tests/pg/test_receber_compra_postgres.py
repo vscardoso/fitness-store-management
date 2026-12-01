@@ -161,3 +161,37 @@ async def test_compra_e_transferencia_ao_mesmo_tempo_nao_deixam_a_gaveta_negativ
             assert Decimal(str(g["balance"])) >= 0, f"rodada {rodada}: gaveta ficou em {g['balance']} ({[str(r)[:60] for r in rs]})"
             assert sum(isinstance(r, dict) for r in rs) == 1, f"rodada {rodada}: as duas passaram ou nenhuma: {[str(r)[:60] for r in rs]}"
         # volta ao padrão para a próxima rodada: devolve o que a transferência levou, se levou
+
+
+async def test_quatro_vendedoras_cadastrando_ao_mesmo_tempo_nao_se_atrapalham(maker):
+    """Quatro pessoas lançam compras ao mesmo tempo, com o MESMO fornecedor novo, o mesmo dia (mesmo código de entrada) e produtos
+    novos diferentes: todas passam, nenhuma sobra pela metade, só existe UM cadastro do fornecedor e cada entrada tem código próprio."""
+    from app.models.entry_item import EntryItem
+    from app.models.product import Product
+    from app.models.stock_entry import StockEntry
+    from app.models.supplier import Supplier
+    from app.models.user import User
+    from app.services.purchase_receive_service import PurchaseReceiveService
+
+    def corpo(i):
+        return {"client_request_id": str(uuid.uuid4()), "entry_date": date.today().isoformat(), "supplier": {"name": "Fornecedora Nova SP"},
+                "items": [{"new_product": {"name": f"Perfume Simultaneo {i}", "category_id": 1, "base_price": "120"}, "unit_cost": "40",
+                           "lines": [{"size": "30 ML", "quantity": 2}, {"size": "50 ML", "quantity": 3}]}]}
+
+    async def uma(i):
+        async with maker() as s:
+            return await PurchaseReceiveService(s).receive(corpo(i), await s.get(User, 1), tenant_id=1)
+
+    rs = await asyncio.gather(*(uma(i) for i in range(4)), return_exceptions=True)
+    erros = [r for r in rs if not isinstance(r, dict)]
+    assert not erros, erros
+    codigos = [r["entry_code"] for r in rs]
+    assert len(set(codigos)) == 4, codigos                                        # nenhum código de entrada repetido
+    async with maker() as s:
+        forn = (await s.execute(select(func.count()).select_from(Supplier).where(Supplier.tenant_id == 1, Supplier.name == "Fornecedora Nova SP"))).scalar()
+        prods = (await s.execute(select(func.count()).select_from(Product).where(Product.tenant_id == 1, Product.name.like("Perfume Simultaneo %")))).scalar()
+        itens = (await s.execute(select(func.coalesce(func.sum(EntryItem.quantity_received), 0)).select_from(EntryItem).join(Product, Product.id == EntryItem.product_id).where(Product.name.like("Perfume Simultaneo %")))).scalar()
+        assert forn == 1 and prods == 4 and int(itens) == 4 * 5, (forn, prods, itens)
+        assert all(r["total_pieces"] == 5 and r["total_cost"] == 200.0 for r in rs)
+        sizes = (await s.execute(text("select distinct size from product_variants where product_id in (select id from products where name like 'Perfume Simultaneo %') order by size"))).scalars().all()
+        assert sizes == ["30 ML", "50 ML"], sizes

@@ -9,7 +9,8 @@
  * Nada vai ao servidor aqui: "Adicionar à compra" só põe a peça no rascunho. O erro aparece embaixo do próprio campo.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput as RNTextInput, TouchableOpacity, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, TextInput as RNTextInput, TouchableOpacity, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { TextInput } from 'react-native-paper';
 
@@ -38,7 +39,7 @@ export interface PieceModel {
   /** editando uma peça que já está na compra */
   item?: ReceiveItem;
   /** sugestão do Scanner IA (peça nova): categoria e cor já escolhidas, a pessoa confere */
-  preset?: { categoryId?: number; color?: string; fromAi?: boolean };
+  preset?: { categoryId?: number; color?: string; size?: string; photoUri?: string; fromAi?: boolean };
 }
 
 interface Props {
@@ -46,6 +47,8 @@ interface Props {
   categories: { id: number; name: string }[];
   supplier: SupplierRef;
   onPickSupplier: () => void;
+  /** cria a categoria no servidor e devolve ela (só administrador e gerente podem; o erro vem escrito em português) */
+  onCreateCategory?: (name: string) => Promise<{ id: number; name: string }>;
   /** `notice`: o que saiu da peça por estar com 0 peça (a tela mostra o aviso depois de fechar a folha). */
   onSave: (item: ReceiveItem, notice?: string) => void;
   onDelete?: (key: string) => void;
@@ -59,7 +62,7 @@ interface Props {
 const newKey = () => `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const DEFAULT_SIZE_VALUES = DEFAULT_SIZES.map((s) => s.value);
 
-export default function PieceSheet({ model, categories, supplier, onPickSupplier, onSave, onDelete, onDismiss, onAddOtherSupplier, conflict }: Props) {
+export default function PieceSheet({ model, categories, supplier, onPickSupplier, onCreateCategory, onSave, onDelete, onDismiss, onAddOtherSupplier, conflict }: Props) {
   const brand = useBrandingColors();
   const [name, setName] = useState('');
   const [categoryId, setCategoryId] = useState<number | null>(null);
@@ -75,6 +78,11 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
   const [vq, setVq] = useState<Record<string, number>>({});
   const [extraSizes, setExtraSizes] = useState<string[]>([]);
   const [single, setSingle] = useState(0);
+  const [photoUri, setPhotoUri] = useState<string | undefined>(undefined);
+  const [newCatOpen, setNewCatOpen] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatError, setNewCatError] = useState('');
+  const [newCatBusy, setNewCatBusy] = useState(false);
 
   useEffect(() => {
     if (!model) return;
@@ -87,6 +95,8 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
     setCategoryId(cat?.id ?? null);
     setSuggestedId(isNewModel && !it ? (cat?.id ?? null) : null);
     setCatTouched(!!it);
+    setPhotoUri(it?.photoUri ?? (isNewModel && !it ? model.preset?.photoUri : undefined));
+    setNewCatOpen(false); setNewCatName(''); setNewCatError('');
     setCost(toMoneyField(it?.unitCost ?? model.lastCost ?? 0));
     setPrice(toMoneyField(it?.newProduct?.basePrice ?? it?.price ?? model.basePrice ?? 0));
 
@@ -99,7 +109,8 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
 
     setHasVariants(!soloPiece);
     setSingle(soloPiece ? (q['']?.[''] ?? 0) : 0);
-    const sizesBase = it ? sortSizes(lineSizes.length ? lineSizes : knownSizes) : (isNewModel ? defaultSizesFor(cat?.name) : knownSizes);
+    const aiSize = isNewModel && !it ? model.preset?.size : undefined;       // volume lido na embalagem (perfume)
+    const sizesBase = it ? sortSizes(lineSizes.length ? lineSizes : knownSizes) : (aiSize ? [aiSize] : (isNewModel ? defaultSizesFor(cat?.name) : knownSizes));
     setSizesSel(sizesBase);
     const aiColor = isNewModel && !it ? model.preset?.color : undefined;
     setColorsSel(aiColor ? [aiColor] : lineColors);
@@ -118,6 +129,47 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
 
   const isNew = model?.kind === 'new';
   const category = categories.find((c) => c.id === categoryId);
+
+  // Trocou de categoria (ou o nome sugeriu outra): se ninguém digitou quantidade e os tamanhos ainda são os da categoria
+  // anterior, passam a ser os da nova (perfume: 30, 50 e 100 ML em vez de P, M, G, GG)
+  const switchCategory = (next: { id: number; name: string } | null, touched: boolean) => {
+    const before = defaultSizesFor(category?.name);
+    const after = defaultSizesFor(next?.name);
+    setCategoryId(next?.id ?? null);
+    if (touched) setCatTouched(true);
+    const untouched = Object.keys(vq).length === 0 && sizesSel.length === before.length && sizesSel.every((s) => before.includes(s));
+    if (isNew && untouched && after.join('|') !== before.join('|')) {
+      setSizesSel(after);
+      setColorSizes((cur) => Object.fromEntries(Object.keys(cur).map((c) => [c, [...after]])));
+      setExtraSizes((cur) => [...new Set([...cur, ...after.filter((s) => !DEFAULT_SIZE_VALUES.includes(s))])]);
+    }
+  };
+
+  const createCategory = async () => {
+    const nm = newCatName.trim().replace(/\s+/g, ' ');
+    if (nm.length < 2) { setNewCatError('Escreva o nome da categoria.'); return; }
+    if (!onCreateCategory) return;
+    const dup = categories.find((c) => c.name.trim().toLowerCase() === nm.toLowerCase());
+    if (dup) { switchCategory(dup, true); setNewCatOpen(false); setNewCatName(''); return; }
+    setNewCatBusy(true); setNewCatError('');
+    try {
+      const created = await onCreateCategory(nm);
+      switchCategory(created, true);
+      setNewCatOpen(false); setNewCatName('');
+    } catch (e: any) {
+      setNewCatError(String(e?.message || 'Não consegui criar a categoria. Tente de novo.'));
+    } finally {
+      setNewCatBusy(false);
+    }
+  };
+
+  const takePhoto = async (source: 'camera' | 'gallery') => {
+    try {
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.8 };
+      const picked = source === 'camera' && Platform.OS !== 'web' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+      if (!picked.canceled && picked.assets?.[0]) setPhotoUri(picked.assets[0].uri);
+    } catch { /* sem permissão ou cancelou: a foto é opcional */ }
+  };
 
   // tamanhos oferecidos nos chips: os do cadastro de produto mais os do próprio produto e os digitados
   const sizeOptions = useMemo<SizeOption[]>(() => {
@@ -187,6 +239,7 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
       lines,
       variants: model.variants,
       categoryName: category?.name ?? model.categoryName,
+      photoUri: isNew ? photoUri : undefined,
       addedBy: model.item?.addedBy ?? 'Você',
     }, notice || undefined);
   };
@@ -225,7 +278,7 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
                   setName(t);
                   if (!catTouched) {
                     const s = suggestCategory(t, categories);
-                    setCategoryId(s?.id ?? null);
+                    switchCategory(s ?? null, false);
                     setSuggestedId(s?.id ?? null);
                   }
                 }} />
@@ -234,12 +287,42 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
                 <View style={styles.chips}>
                   {categories.map((c) => (
                     <TouchableOpacity key={c.id} style={[styles.chip, c.id === categoryId && { borderColor: brand.primary, backgroundColor: brand.primary + '14' }]}
-                      onPress={() => { setCategoryId(c.id); setCatTouched(true); }} accessibilityRole="radio" accessibilityState={{ selected: c.id === categoryId }}>
+                      onPress={() => switchCategory(c, true)} accessibilityRole="radio" accessibilityState={{ selected: c.id === categoryId }}>
                       <Text style={[styles.chipText, c.id === categoryId && { color: brand.primary }]}>
                         {c.name}{c.id === suggestedId && !catTouched ? '  · sugerida' : ''}
                       </Text>
                     </TouchableOpacity>
                   ))}
+                  {!!onCreateCategory && (
+                    <TouchableOpacity style={[styles.chip, { borderColor: brand.primary, borderStyle: 'dashed' }]} onPress={() => { setNewCatOpen((v) => !v); setNewCatError(''); }}
+                      accessibilityRole="button" accessibilityLabel="Criar uma categoria nova" testID="new-category-chip">
+                      <Text style={[styles.chipText, { color: brand.primary }]}>+ Nova categoria</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+                {newCatOpen && (
+                  <View style={styles.newCat} testID="new-category-box">
+                    <TextInput mode="outlined" dense label="Nome da categoria nova (ex.: Perfumes)" value={newCatName} activeOutlineColor={brand.primary}
+                      autoCapitalize="sentences" onChangeText={(t) => { setNewCatName(t); setNewCatError(''); }} onSubmitEditing={createCategory} />
+                    {!!newCatError && <Text style={styles.error}>{newCatError}</Text>}
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <View style={{ flex: 1 }}><AppButton variant="outlined" size="md" fullWidth label="Cancelar" onPress={() => { setNewCatOpen(false); setNewCatError(''); }} /></View>
+                      <View style={{ flex: 1 }}><AppButton variant="primary" size="md" fullWidth label="Criar categoria" loading={newCatBusy} disabled={newCatBusy} onPress={createCategory} /></View>
+                    </View>
+                  </View>
+                )}
+              </View>
+
+              <View style={styles.photoRow} testID="piece-photo">
+                {photoUri ? <Image source={{ uri: photoUri }} style={styles.photoThumb} accessibilityLabel="Foto da peça" /> : (
+                  <View style={[styles.photoThumb, styles.photoEmpty]}><Ionicons name="camera-outline" size={26} color={Colors.light.textTertiary} /></View>
+                )}
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text style={styles.label}>Foto da peça{photoUri ? '' : ' (opcional)'}</Text>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <View style={{ flex: 1 }}><AppButton variant="outlined" size="sm" fullWidth icon="camera-outline" label={photoUri ? 'Trocar foto' : 'Tirar foto'} onPress={() => takePhoto('camera')} /></View>
+                    <View style={{ flex: 1 }}><AppButton variant="outlined" size="sm" fullWidth icon="images-outline" label="Galeria" onPress={() => takePhoto('gallery')} /></View>
+                  </View>
                 </View>
               </View>
             </>
@@ -339,6 +422,10 @@ const styles = StyleSheet.create({
   chip: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderWidth: 1.5, borderColor: Colors.light.border, borderRadius: 999, backgroundColor: Colors.light.card },
   chipText: { fontSize: 13, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
   pair: { flexDirection: 'row', gap: 10 },
+  newCat: { gap: 8, marginTop: 10 },
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  photoThumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: Colors.light.backgroundSecondary },
+  photoEmpty: { alignItems: 'center', justifyContent: 'center' },
   error: { fontSize: 12, fontWeight: theme.fontWeight.bold, color: Colors.light.error, marginTop: 4 },
   hint: { fontSize: 13, fontWeight: theme.fontWeight.semibold, color: Colors.light.textSecondary, textAlign: 'center' },
   singleBox: { gap: 6 },

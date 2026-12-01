@@ -12,7 +12,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, TextInput as RNTextInput, TouchableOpacity, View } from 'react-native';
 import { TextInput } from 'react-native-paper';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -23,6 +23,11 @@ import AppButton from '@/components/ui/AppButton';
 import PieceSheet, { type PieceModel } from '@/components/receber/PieceSheet';
 import SupplierSheet from '@/components/receber/SupplierSheet';
 import BottomSheet from '@/components/ui/BottomSheet';
+import ProgressOverlay from '@/components/ui/ProgressOverlay';
+import { createCategory } from '@/services/categoryService';
+import { uploadProductImageWithFallback } from '@/services/uploadService';
+import { SCAN_PHASE_TEXT, scanPercent, type ScanPhase } from '@/utils/scanProgress';
+import { shrinkImageForScan } from '@/utils/shrinkImage';
 import { scanProductImage } from '@/services/aiService';
 import { requestCameraPermissionFriendly, requestGalleryPermissionFriendly } from '@/utils/permissions';
 import { confidentDuplicate, presetFromScan, type ScanPreset } from '@/utils/scanPreset';
@@ -88,6 +93,12 @@ function ReceberCompra() {
   const [pay, setPay] = useState<PurchasePayment>(NO_PURCHASE_PAYMENT);   // de onde saiu o dinheiro (Financeiro); fica na tela, não no rascunho
   const [scanSheet, setScanSheet] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [scanPhase, setScanPhase] = useState<ScanPhase>('prepare');
+  const [scanUpload, setScanUpload] = useState(0);
+  const [scanSecs, setScanSecs] = useState(0);
+  const [photoJob, setPhotoJob] = useState<{ done: number; total: number } | null>(null);   // enviando as fotos dos produtos novos
+  const openedScan = useRef(false);
+  const params = useLocalSearchParams<{ scan?: string }>();
   const [aiPreset, setAiPreset] = useState<ScanPreset | null>(null);      // o que o Scanner IA sugeriu para a peça nova
   const [aiDup, setAiDup] = useState<{ product_id: number; product_name: string; preset: ScanPreset } | null>(null);
   const [dateText, setDateText] = useState('');       // data da compra em DD/MM/AAAA (a tela "Concluir compra" deixa mudar)
@@ -153,6 +164,19 @@ function ReceberCompra() {
     for (const l of localSuppliers) if (!out.some((s) => supplierKey(s) === supplierKey(l) || norm(s.name) === norm(l.name))) out.push(l);
     return out;
   }, [serverSuppliers, localSuppliers]);
+
+  // nova categoria dentro do cadastro: cria no servidor e já entra na lista da folha (só administrador e gerente; a frase vem pronta)
+  const onCreateCategory = async (name: string) => {
+    try {
+      const created = await createCategory({ name } as any);
+      queryClient.setQueryData(['categories'], (old: any) => [...(Array.isArray(old) ? old : []), created]);
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      return { id: created.id, name: created.name };
+    } catch (e: any) {
+      const status = e?.status ?? e?.response?.status;
+      throw new Error(status === 403 ? 'Só administrador ou gerente cria categoria nova. Escolha uma da lista ou peça a quem administra.' : (parseApiError(e) || 'Não consegui criar a categoria. Tente de novo.'));
+    }
+  };
 
   const catName = (id?: number | null) => categories.find((c) => c.id === id)?.name;
 
@@ -241,7 +265,7 @@ function ReceberCompra() {
       setPieceSupplier(s);
       setModel({
         kind: 'new', name, variants: [], lastCost: ai?.cost, basePrice: ai?.price,
-        preset: ai ? { categoryId: ai.categoryId, color: ai.color, fromAi: true } : undefined,
+        preset: ai ? { categoryId: ai.categoryId, color: ai.color, size: ai.size, photoUri: ai.photoUri, fromAi: true } : undefined,
       });
     });
   };
@@ -254,26 +278,61 @@ function ReceberCompra() {
         const ok = source === 'camera' ? await requestCameraPermissionFriendly() : await requestGalleryPermissionFriendly();
         if (!ok) return;
       }
-      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.8 };
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6 };
       const picked = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
       if (picked.canceled || !picked.assets?.[0]) return;
-      setScanning(true);
-      const out = await scanProductImage(picked.assets[0].uri, { checkDuplicates: true, suggestPrice: true });
-      if (!out.success || !out.data) { showToast(out.error || 'Não consegui ler a foto. Digite o nome da peça.'); return; }
-      const preset = presetFromScan(out.data, DEFAULT_COLORS.map((c) => c.value));
-      if (!preset.name) { showToast('A IA não reconheceu a peça. Digite o nome dela.'); return; }
-      setAiPreset(preset);
-      setQuery('');
-      const dup = confidentDuplicate(out.data);
-      if (dup) { setAiDup({ product_id: dup.product_id, product_name: dup.product_name, preset }); return; }
-      setAiDup(null);
-      openNew(preset.name, preset);
+      // a tela fica travada com o andamento: foto menor (mais rápido), envio medido de verdade, análise subindo devagar
+      setScanning(true); setScanPhase('prepare'); setScanUpload(0); setScanSecs(0);
+      const started = Date.now();
+      let analyzingSince = 0;
+      const tick = setInterval(() => {
+        setScanSecs(Math.round((Date.now() - started) / 1000));
+        // se o navegador não informar o andamento do envio, depois de 6 s a barra passa para "lendo" sozinha (não fica parada em 5%)
+        if (!analyzingSince && Date.now() - started > 6000) { analyzingSince = Date.now(); setScanPhase('analyze'); }
+      }, 400);
+      try {
+        const photo = picked.assets[0].uri;
+        const small = await shrinkImageForScan(photo);
+        setScanPhase('upload');
+        const out = await scanProductImage(small, {
+          checkDuplicates: true, suggestPrice: true,
+          onUploadProgress: (loaded, total) => {
+            if (total > 0) setScanUpload(Math.min(1, loaded / total));
+            if (total > 0 && loaded >= total && !analyzingSince) { analyzingSince = Date.now(); setScanPhase('analyze'); }
+          },
+        });
+        setScanPhase('done');
+        if (!out.success || !out.data) { showToast(out.error || 'Não consegui ler a foto. Digite o nome da peça.'); return; }
+        await finishScan(out.data, photo);
+      } finally {
+        clearInterval(tick);
+      }
     } catch {
       showToast('Não consegui escanear agora. Digite o nome da peça.');
     } finally {
       setScanning(false);
     }
   };
+  const finishScan = async (data: Parameters<typeof presetFromScan>[0], photo: string) => {
+    {
+      const preset = presetFromScan(data, DEFAULT_COLORS.map((c) => c.value), photo);
+      if (!preset.name) { showToast('A IA não reconheceu a peça. Digite o nome dela.'); return; }
+      setAiPreset(preset);
+      setQuery('');
+      const dup = confidentDuplicate(data);
+      if (dup) { setAiDup({ product_id: dup.product_id, product_name: dup.product_name, preset }); return; }
+      setAiDup(null);
+      openNew(preset.name, preset);
+    }
+  };
+  useEffect(() => {
+    if (params.scan === '1' && draft && !openedScan.current) {
+      openedScan.current = true;
+      ensureSupplier(() => setScanSheet(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.scan, draft]);
+
   const aiSameAsExisting = async () => {
     if (!aiDup) return;
     const sp = { product_id: aiDup.product_id, product_name: aiDup.product_name } as SupplierProduct;
@@ -310,6 +369,22 @@ function ReceberCompra() {
     mutationFn: () => receivePurchase({ ...buildPayload(draft!), ...paymentFields(pay) }),
     onSuccess: async (res) => {
       setSubmitError('');
+      // fotos das peças novas: a compra já está gravada; cada foto sobe para o produto que nasceu com ela (trava a tela com o andamento)
+      const withPhoto = (draft?.items ?? []).filter((i) => !i.productId && i.photoUri);
+      let photoFails: string[] = [];
+      if (withPhoto.length && res.new_products?.length) {
+        setPhotoJob({ done: 0, total: withPhoto.length });
+        for (let k = 0; k < withPhoto.length; k++) {
+          const it = withPhoto[k];
+          const prod = res.new_products.find((p) => norm(p.name) === norm(it.name));
+          try {
+            if (prod) await uploadProductImageWithFallback(prod.id, it.photoUri!); else photoFails.push(it.name);
+          } catch { photoFails.push(it.name); }
+          setPhotoJob({ done: k + 1, total: withPhoto.length });
+        }
+        setPhotoJob(null);
+      }
+      if (photoFails.length) showToast(`A foto de ${photoFails.join(', ')} não subiu. Mande em Produtos, Fotos.`);
       await clearReceiveDraft(tenantId);
       queryClient.invalidateQueries();
       // o servidor já pôs uma etiqueta por peça na fila, na mesma transação da compra
@@ -639,7 +714,17 @@ function ReceberCompra() {
         </View>
       </BottomSheet>
 
+      <ProgressOverlay
+        visible={scanning || !!photoJob}
+        title={photoJob ? 'Enviando as fotos' : 'Lendo a foto da peça'}
+        phase={photoJob ? `Foto ${Math.min(photoJob.done + 1, photoJob.total)} de ${photoJob.total}` : SCAN_PHASE_TEXT[scanPhase]}
+        progress={photoJob ? photoJob.done / Math.max(1, photoJob.total) : scanPercent(scanPhase, scanUpload, scanPhase === 'analyze' ? scanSecs : 0)}
+        seconds={photoJob ? undefined : scanSecs}
+        hint={photoJob ? 'Fique na tela até terminar.' : 'Fique na tela: a IA leva alguns segundos.'}
+      />
+
       <PieceSheet
+        onCreateCategory={onCreateCategory}
         model={model}
         categories={categories}
         supplier={pieceSupplier ?? draft.supplier}

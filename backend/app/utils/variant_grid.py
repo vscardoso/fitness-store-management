@@ -42,6 +42,10 @@ def normalize_size(value: Optional[str]) -> Optional[str]:
     if not cleaned:
         return None
     key = _strip_accents_upper(cleaned)
+    # Volume (perfume, creme): "30ml" e "30 ml" viram "30 ML"; "1,5 l" vira "1,5 L"
+    vol = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(ML|L)", key)
+    if vol:
+        return f"{vol.group(1)} {vol.group(2)}"
     # Tamanho composto ("p / m", "m-g", "G\GG") vira "P/M", "M/G", "G/GG"; cada parte segue os apelidos (S/M -> P/M)
     parts = [p.strip() for p in re.split(r"\s*[/\\-]\s*", key) if p.strip()]
     if len(parts) > 1:
@@ -80,6 +84,11 @@ def size_sort_key(size: Optional[str]):
     match = re.fullmatch(r"(\d+)(?:[/-](\d+))?", key)
     if match:
         return (1, int(match.group(1)), match.group(2) or "")
+    # volume em ordem de verdade (30 ML antes de 100 ML; 1 L depois de 500 ML), antes dos tamanhos de texto livre
+    vol = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(ML|L)", key)
+    if vol:
+        ml = float(vol.group(1).replace(",", ".")) * (1000 if vol.group(2) == "L" else 1)
+        return (1.5, ml, "")
     return (2, 0, key)
 
 

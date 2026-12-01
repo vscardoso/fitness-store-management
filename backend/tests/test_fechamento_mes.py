@@ -258,3 +258,17 @@ async def test_fechamento_sem_implantacao_e_reabrir_so_o_ultimo(test_client, asy
     assert r.status_code == 409 and "último mês" in r.json()["detail"]
     meses = (await test_client.get(f"{API}/closings", headers=h)).json()["months"]
     assert [m["closed"] for m in meses][-2:] == [True, True]
+
+
+async def test_compra_paga_pela_conta_entra_no_que_saiu_e_a_conta_do_mes_fecha(test_client, async_session, test_user):
+    """Caso real da loja 2 (novembro de 2026): compra de R$ 7.988,00 paga pelo banco aparecia no saldo da conta mas NÃO no "saiu" do
+    fechamento, e a conta começo + entrou - saiu = deveria ter ficava R$ 7.988,00 errada (check_ok falso)."""
+    from tests.test_compra_abate_conta import _corpo, _loja
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    r = await test_client.post("/api/v1/stock-entries/", headers=h, json=_corpo(p, va, qtd=10, custo="8.50", paid_account_id=nu))   # R$ 85,00 do banco
+    assert r.status_code == 201, r.text
+    d = (await test_client.get(f"{API}/closings/{HOJE.year}/{HOJE.month}", headers=h)).json()
+    assert d["left"]["purchases_and_debts"] == 85.0
+    nub = next(a for a in d["accounts"] if a["name"] == "Nubank")
+    assert nub["movements"]["purchases_paid"] == 85.0 and nub["expected"] == 1000.0 - 85.0
+    assert d["check_ok"] is True, (d["start_total"], d["entered"]["total"], d["left"]["total"], d["expected_total"])

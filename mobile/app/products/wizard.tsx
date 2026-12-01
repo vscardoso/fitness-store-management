@@ -49,8 +49,13 @@ import { useDesktopContentStyle } from '@/hooks/useLayout';
  */
 export default function ProductWizardRoute() {
   const routeParams = useLocalSearchParams();
-  const plain = Object.keys(routeParams).filter((k) => k !== 'from').length === 0;
-  if (FEATURES.receberCompra && plain && peekPresetEntry() == null) return <Redirect href={'/receber' as any} />;
+  const keys = Object.keys(routeParams).filter((k) => k !== 'from');
+  const plain = keys.length === 0;
+  const scannerOnly = keys.length === 1 && routeParams.method === 'scanner';   // botão Scanner IA do + e da lista: abre a Receber compra já na leitura da foto
+  if (FEATURES.receberCompra && peekPresetEntry() == null) {
+    if (plain) return <Redirect href={'/receber' as any} />;
+    if (scannerOnly) return <Redirect href={'/receber?scan=1' as any} />;
+  }
   return <ProductWizardScreen />;
 }
 

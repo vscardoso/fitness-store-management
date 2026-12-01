@@ -27,6 +27,10 @@ export interface ScanPreset {
   color?: string;
   cost?: number;
   price?: number;
+  /** volume lido na embalagem (perfume): "300ml" vira "300 ML"; tamanho de roupa a IA erra muito, então só volume entra */
+  size?: string;
+  /** a foto que a pessoa tirou: vira a foto do produto depois de lançar */
+  photoUri?: string;
 }
 
 /** Acha a cor da paleta: nome igual (sem acento nem caixa), ou a palavra inteira dentro do texto da IA ("azul marinho escuro"). */
@@ -45,13 +49,21 @@ const money = (n: unknown): number | undefined => {
   return Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : undefined;
 };
 
-export function presetFromScan(r: ScanLike, palette: string[]): ScanPreset {
+/** "300ml", "50 ML", "1,5 l" -> "300 ML" / "50 ML" / "1,5 L"; qualquer outra coisa (P, M, 38) não é volume. */
+export function volumeOf(text: string | null | undefined): string | undefined {
+  const m = /^(\d+(?:[.,]\d+)?)\s*(ml|l)$/i.exec(String(text ?? '').trim());
+  return m ? `${m[1]} ${m[2].toUpperCase()}` : undefined;
+}
+
+export function presetFromScan(r: ScanLike, palette: string[], photoUri?: string): ScanPreset {
   return {
     name: String(r.name ?? '').replace(/\s+/g, ' ').trim(),
     categoryId: r.suggested_category_id ? Number(r.suggested_category_id) : undefined,
     color: matchColor(r.color, palette),
     cost: money(r.suggested_cost_price),
     price: money(r.suggested_sale_price),
+    size: volumeOf(r.size),
+    photoUri,
   };
 }
 

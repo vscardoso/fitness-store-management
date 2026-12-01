@@ -22,6 +22,8 @@ export const scanProductImage = async (
     context?: string;
     checkDuplicates?: boolean;
     suggestPrice?: boolean;
+    /** quanto da foto já subiu (para a barra de progresso) */
+    onUploadProgress?: (loaded: number, total: number) => void;
   }
 ): Promise<ProductScanResponse> => {
   const formData = new FormData();
@@ -54,6 +56,7 @@ export const scanProductImage = async (
           'Content-Type': 'multipart/form-data',
         },
         timeout: 60000, // 60s para processamento de IA
+        onUploadProgress: options?.onUploadProgress ? (e: { loaded: number; total?: number }) => options.onUploadProgress!(e.loaded, e.total ?? 0) : undefined,
       }
     );
 
