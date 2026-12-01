@@ -16,15 +16,12 @@ import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import { useIsDesktop } from '@/hooks/useLayout';
 import { useKeyboardState } from '@/hooks/useKeyboardInset';
+import { useAuth } from '@/hooks/useAuth';
+import { FEATURES } from '@/constants/features';
+import { isManagerRole } from '@/utils/roles';
+import { quickActionsFor, type QuickActionDef } from '@/utils/quickActions';
 
-interface QuickAction {
-  id: string;
-  title: string;
-  subtitle: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  colors: [string, string];
-  route: string;
-}
+type QuickAction = QuickActionDef & { colors: [string, string] };
 
 /**
  * Floating Action Button (FAB) com 3 modos de operação:
@@ -52,6 +49,7 @@ const ROUTE_LABELS: Record<string, string> = {
   '/looks/builder': 'Novo look',
   '/(tabs)/conditional/create': 'Novo envio',
   '/products/wizard': 'Novo produto',
+  '/receber': 'Receber compra',
 };
 
 export default function FAB({ bottom = 20, directRoute, onPress, label }: FABProps) {
@@ -65,48 +63,15 @@ export default function FAB({ bottom = 20, directRoute, onPress, label }: FABPro
   const [scaleAnim] = useState(new Animated.Value(0));
   const [rotateAnim] = useState(new Animated.Value(0));
 
-  const quickActions: QuickAction[] = [
-    {
-      id: 'ai-scanner',
-      title: 'Scanner IA',
-      subtitle: 'Escanear produto com IA',
-      icon: 'scan',
-      colors: ['#8B5CF6', '#EC4899'],
-      route: '/products/wizard?method=scanner',
-    },
-    {
-      id: 'new-sale',
-      title: 'Nova Venda',
-      subtitle: 'Registrar venda no PDV',
-      icon: 'cart',
-      colors: ['#11998e', '#38ef7d'],
-      route: '/(tabs)/sale',
-    },
-    {
-      id: 'new-customer',
-      title: 'Novo Cliente',
-      subtitle: 'Cadastrar cliente',
-      icon: 'person-add',
-      colors: ['#667eea', '#764ba2'],
-      route: '/customers/add',
-    },
-    {
-      id: 'new-product',
-      title: 'Novo Produto',
-      subtitle: 'Cadastrar com wizard',
-      icon: 'cube',
-      colors: ['#4776e6', '#8e54e9'],
-      route: '/products/wizard',
-    },
-    {
-      id: 'new-entry',
-      title: 'Nova Entrada',
-      subtitle: 'Registrar compra',
-      icon: 'layers',
-      colors: ['#f093fb', '#f5576c'],
-      route: '/entries/add',
-    },
-  ];
+  const { user } = useAuth();
+  const tones: Record<QuickActionDef['tone'], [string, string]> = {
+    success: [Colors.light.success, Colors.light.successDark],
+    brand: brandingColors.gradient as [string, string],
+    info: [Colors.light.info, brandingColors.primary],
+    warning: [Colors.light.warning, Colors.light.warningDark],
+  };
+  const quickActions: QuickAction[] = quickActionsFor({ manager: isManagerRole(user?.role), receberCompra: FEATURES.receberCompra })
+    .map((def) => ({ ...def, colors: tones[def.tone] }));
 
   const openModal = () => {
     setVisible(true);
@@ -263,7 +228,7 @@ export default function FAB({ bottom = 20, directRoute, onPress, label }: FABPro
                       style={styles.actionGradient}
                     >
                       <View style={styles.actionIconContainer}>
-                        <Ionicons name={action.icon} size={32} color={Colors.light.white} />
+                        <Ionicons name={action.icon as keyof typeof Ionicons.glyphMap} size={32} color={Colors.light.white} />
                       </View>
                       <Text style={styles.actionTitle}>{action.title}</Text>
                       <Text style={styles.actionSubtitle}>{action.subtitle}</Text>
