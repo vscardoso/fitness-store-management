@@ -10,9 +10,10 @@
  * Atrás da chave `receberCompra` (constants/features.ts): só existe no ambiente de teste.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput as RNTextInput, TouchableOpacity, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TextInput as RNTextInput, TouchableOpacity, View } from 'react-native';
 import { TextInput } from 'react-native-paper';
 import { useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -21,6 +22,11 @@ import PageHeader from '@/components/layout/PageHeader';
 import AppButton from '@/components/ui/AppButton';
 import PieceSheet, { type PieceModel } from '@/components/receber/PieceSheet';
 import SupplierSheet from '@/components/receber/SupplierSheet';
+import BottomSheet from '@/components/ui/BottomSheet';
+import { scanProductImage } from '@/services/aiService';
+import { requestCameraPermissionFriendly, requestGalleryPermissionFriendly } from '@/utils/permissions';
+import { confidentDuplicate, presetFromScan, type ScanPreset } from '@/utils/scanPreset';
+import { DEFAULT_COLORS } from '@/types/productVariant';
 import PurchasePaidFrom, { NO_PURCHASE_PAYMENT, type PurchasePayment } from '@/components/finance/PurchasePaidFrom';
 import { Colors, theme } from '@/constants/Colors';
 import { useAuth } from '@/hooks/useAuth';
@@ -80,6 +86,10 @@ function ReceberCompra() {
   const [freightText, setFreightText] = useState('');
   const [discountText, setDiscountText] = useState<Record<string, string>>({});
   const [pay, setPay] = useState<PurchasePayment>(NO_PURCHASE_PAYMENT);   // de onde saiu o dinheiro (Financeiro); fica na tela, não no rascunho
+  const [scanSheet, setScanSheet] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [aiPreset, setAiPreset] = useState<ScanPreset | null>(null);      // o que o Scanner IA sugeriu para a peça nova
+  const [aiDup, setAiDup] = useState<{ product_id: number; product_name: string; preset: ScanPreset } | null>(null);
   const [dateText, setDateText] = useState('');       // data da compra em DD/MM/AAAA (a tela "Concluir compra" deixa mudar)
   const [opening, setOpening] = useState<number | null>(null);   // peça do fornecedor que está abrindo
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -222,13 +232,59 @@ function ReceberCompra() {
   };
   const productConflict = (sup: SupplierRef, productId: number | undefined, key: string | undefined) =>
     !!productId && !!draft?.items.some((i) => i.productId === productId && i.key !== key && supplierKey(i.supplier) === supplierKey(sup));
-  const openNew = (name: string) => {
+  const openNew = (name: string, given?: ScanPreset) => {
     const already = draft?.items.find((i) => !i.productId && norm(i.name) === norm(name));
     if (already) return openEdit(already);
+    // sugestão da IA vale só para a peça que ela leu (vem direto de quem acabou de escanear, sem esperar o estado atualizar)
+    const ai = given ?? (aiPreset && norm(aiPreset.name) === norm(name) ? aiPreset : null);
     ensureSupplier((s) => {
       setPieceSupplier(s);
-      setModel({ kind: 'new', name, variants: [] });
+      setModel({
+        kind: 'new', name, variants: [], lastCost: ai?.cost, basePrice: ai?.price,
+        preset: ai ? { categoryId: ai.categoryId, color: ai.color, fromAi: true } : undefined,
+      });
     });
+  };
+
+  // ── Scanner IA: foto da peça -> nome, categoria, cor, custo e preço sugeridos (a pessoa confere); quantidade é digitada
+  const scanFrom = async (source: 'camera' | 'gallery') => {
+    setScanSheet(false);
+    try {
+      if (Platform.OS !== 'web') {
+        const ok = source === 'camera' ? await requestCameraPermissionFriendly() : await requestGalleryPermissionFriendly();
+        if (!ok) return;
+      }
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.8 };
+      const picked = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+      if (picked.canceled || !picked.assets?.[0]) return;
+      setScanning(true);
+      const out = await scanProductImage(picked.assets[0].uri, { checkDuplicates: true, suggestPrice: true });
+      if (!out.success || !out.data) { showToast(out.error || 'Não consegui ler a foto. Digite o nome da peça.'); return; }
+      const preset = presetFromScan(out.data, DEFAULT_COLORS.map((c) => c.value));
+      if (!preset.name) { showToast('A IA não reconheceu a peça. Digite o nome dela.'); return; }
+      setAiPreset(preset);
+      setQuery('');
+      const dup = confidentDuplicate(out.data);
+      if (dup) { setAiDup({ product_id: dup.product_id, product_name: dup.product_name, preset }); return; }
+      setAiDup(null);
+      openNew(preset.name, preset);
+    } catch {
+      showToast('Não consegui escanear agora. Digite o nome da peça.');
+    } finally {
+      setScanning(false);
+    }
+  };
+  const aiSameAsExisting = async () => {
+    if (!aiDup) return;
+    const sp = { product_id: aiDup.product_id, product_name: aiDup.product_name } as SupplierProduct;
+    setAiDup(null);
+    await openBought(sp);
+  };
+  const aiIsAnother = () => {
+    if (!aiDup) return;
+    const preset = aiDup.preset;
+    setAiDup(null);
+    openNew(preset.name, preset);
   };
 
   const saveItem = (item: ReceiveItem, notice?: string) => {
@@ -446,7 +502,21 @@ function ReceberCompra() {
               </TouchableOpacity>
             )}
           </View>
+          <View style={{ marginTop: 8 }}>
+            <AppButton variant="outlined" size="md" fullWidth icon="scan-outline" label={scanning ? 'Lendo a foto...' : 'Escanear peça com IA'}
+              loading={scanning} disabled={scanning} onPress={() => ensureSupplier(() => setScanSheet(true))} />
+          </View>
         </View>
+
+        {!!aiDup && (
+          <View style={[styles.card, { backgroundColor: Colors.light.warningLight, borderColor: Colors.light.warning }]} testID="ai-duplicate">
+            <Text style={[styles.cardText, { color: Colors.light.warningDark }]}>
+              A IA achou uma peça parecida já cadastrada: <Text style={styles.strong}>{aiDup.product_name}</Text>. É a mesma peça?
+            </Text>
+            <AppButton variant="primary" size="md" fullWidth label="É a mesma: lançar nela" onPress={aiSameAsExisting} />
+            <AppButton variant="outlined" size="md" fullWidth label={`É outra: cadastrar “${aiDup.preset.name}”`} onPress={aiIsAnother} />
+          </View>
+        )}
 
         {showResults && (
           <View style={{ gap: 8 }}>
@@ -559,6 +629,15 @@ function ReceberCompra() {
           )}
         </View>
       )}
+
+      <BottomSheet visible={scanSheet} onDismiss={() => setScanSheet(false)} title="Escanear peça com IA" icon="scan-outline"
+        subtitle="A IA lê a foto e sugere nome, categoria, cor e preço. Você confere antes de lançar.">
+        <View style={{ gap: 10 }}>
+          <AppButton variant="primary" size="lg" fullWidth icon="camera-outline" label="Tirar foto" onPress={() => scanFrom('camera')} />
+          <AppButton variant="outlined" size="lg" fullWidth icon="images-outline" label="Escolher da galeria" onPress={() => scanFrom('gallery')} />
+          <Text style={styles.muted}>Fotografe a peça inteira, com boa luz. A quantidade de cada tamanho você digita na próxima tela.</Text>
+        </View>
+      </BottomSheet>
 
       <PieceSheet
         model={model}

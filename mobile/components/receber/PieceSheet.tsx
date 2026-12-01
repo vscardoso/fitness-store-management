@@ -37,6 +37,8 @@ export interface PieceModel {
   basePrice?: number;
   /** editando uma peça que já está na compra */
   item?: ReceiveItem;
+  /** sugestão do Scanner IA (peça nova): categoria e cor já escolhidas, a pessoa confere */
+  preset?: { categoryId?: number; color?: string; fromAi?: boolean };
 }
 
 interface Props {
@@ -80,6 +82,7 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
     const isNewModel = model.kind === 'new';
     setName(it?.newProduct?.name ?? model.name ?? '');
     const cat = categories.find((c) => c.id === it?.newProduct?.categoryId)
+      ?? (isNewModel && !it ? categories.find((c) => c.id === model.preset?.categoryId) : undefined)
       ?? (isNewModel ? suggestCategory(model.name, categories) : null);
     setCategoryId(cat?.id ?? null);
     setSuggestedId(isNewModel && !it ? (cat?.id ?? null) : null);
@@ -98,12 +101,14 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
     setSingle(soloPiece ? (q['']?.[''] ?? 0) : 0);
     const sizesBase = it ? sortSizes(lineSizes.length ? lineSizes : knownSizes) : (isNewModel ? defaultSizesFor(cat?.name) : knownSizes);
     setSizesSel(sizesBase);
-    setColorsSel(lineColors);
+    const aiColor = isNewModel && !it ? model.preset?.color : undefined;
+    setColorsSel(aiColor ? [aiColor] : lineColors);
     const cs: Record<string, string[]> = {};
     lineColors.forEach((c) => {
       const own = Object.keys(q[c]).map((s) => s || NO_SIZE);
       cs[c] = sortSizes(own.filter((s) => s !== NO_SIZE)).concat(own.includes(NO_SIZE) ? [NO_SIZE] : []);
     });
+    if (aiColor) cs[aiColor] = [...sizesBase];
     setColorSizes(cs);
     setVq(it ? quantitiesToFlat(q) : {});
     setExtraSizes([...new Set([...knownSizes, ...lineSizes, ...sizesBase])].filter((s) => !DEFAULT_SIZE_VALUES.includes(s)));
