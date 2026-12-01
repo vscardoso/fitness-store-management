@@ -1,0 +1,178 @@
+"""Receber compra (POST /stock-entries/receive) e o Financeiro: de onde saiu o dinheiro, FIFO e saldo das contas.
+
+Cada conta aqui é feita à parte, com os números escritos na mão (sem reaproveitar a fórmula do servidor):
+compra de R$ 216,00 em peças (3 x R$ 22 + 5 x R$ 30), desconto de R$ 10 do fornecedor, frete R$ 25,50.
+Sai da conta R$ 206,00 (frete NÃO sai: tem a própria conta); o estoque e o custo FIFO acompanham.
+"""
+import uuid
+from datetime import date
+from types import SimpleNamespace
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import func, select
+
+from app.models.entry_item import EntryItem
+from app.models.stock_entry import StockEntry
+from tests.test_compra_abate_conta import _loja, _saldo
+from tests.test_lot_costs import _limpa_loja_1  # noqa: F401  (fixture autouse)
+from tests.test_troca import _vender
+
+pytestmark = pytest.mark.asyncio
+FIN = "/api/v1/finance"
+REC = "/api/v1/stock-entries/receive"
+
+
+async def _cat(client, h) -> int:
+    r = await client.get("/api/v1/categories/", headers=h)
+    assert r.status_code == 200, r.text
+    return (r.json()["items"] if isinstance(r.json(), dict) else r.json())[0]["id"]
+
+
+def _compra(cat, pid, vid, **extra):
+    """3 peças do produto que já existe (1 da variação existente + 2 Rosa M) a R$ 22 e 5 peças novas de outro fornecedor a R$ 30."""
+    base = {
+        "client_request_id": str(uuid.uuid4()), "entry_date": date.today().isoformat(), "supplier": {"name": "Fornecedor A"},
+        "freight": "25,50", "supplier_discounts": [{"supplier": {"name": "Rua 25"}, "amount": "10"}],
+        "items": [
+            {"product_id": pid, "unit_cost": "22", "lines": [{"variant_id": vid, "quantity": 1}, {"color": "Rosa", "size": "M", "quantity": 2}]},
+            {"new_product": {"name": f"Conjunto Fin {uuid.uuid4().hex[:6]}", "category_id": cat, "base_price": "90"},
+             "supplier": {"name": "Rua 25"}, "unit_cost": "30",
+             "lines": [{"color": "Preto", "size": "P", "quantity": 2}, {"color": "Preto", "size": "M", "quantity": 3}]},
+        ],
+    }
+    base.update(extra)
+    return base
+
+
+async def _pend(client, h):
+    return (await client.get(f"{FIN}/purchases-pending", headers=h)).json()
+
+
+async def _contas(client, h):
+    return (await client.get(f"{FIN}/accounts", headers=h)).json()
+
+
+async def test_compra_paga_do_banco_tira_so_a_mercadoria_menos_o_desconto(test_client, async_session, test_user):
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    pend0 = await _pend(test_client, h)
+    r = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=nu))
+    assert r.status_code == 201, r.text
+    entry_id = r.json()["entry_id"]
+    assert r.json()["total_cost"] == 216.0                                   # 3 x 22 + 5 x 30, antes do desconto
+    n = await _saldo(test_client, h, "Nubank")
+    assert n["breakdown"]["purchases_paid"] == 206.0 and n["balance"] == 1000.0 - 206.0   # 216 - desconto 10; frete fora
+    assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 150.0                    # a outra conta não mexe
+    pend1 = await _pend(test_client, h)
+    assert pend1["count"] == pend0["count"] and entry_id not in [e["id"] for e in pend1["entries"]]   # já tem conta
+    e = (await async_session.execute(select(StockEntry).where(StockEntry.id == entry_id))).scalar_one()
+    assert e.paid_account_id == nu and e.paid_outside is False
+
+
+async def test_mesmo_envio_repetido_nao_cobra_duas_vezes(test_client, async_session, test_user):
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    corpo = _compra(cat, p.id, va.id, paid_account_id=nu)
+    a = await test_client.post(REC, headers=h, json=corpo)
+    b = await test_client.post(REC, headers=h, json=corpo)                   # resposta perdida: o app reenvia o MESMO pedido
+    assert a.status_code == 201 and b.status_code == 201, (a.text, b.text)
+    assert b.json()["replay"] is True and b.json()["entry_id"] == a.json()["entry_id"]
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 206.0       # cobrou uma vez só
+    async_session.expire_all()
+    n = (await async_session.execute(select(func.count()).select_from(StockEntry).where(StockEntry.id == a.json()["entry_id"]))).scalar()
+    assert n == 1
+
+
+async def test_sem_conta_cai_em_compras_sem_conta_e_nao_mexe_no_saldo(test_client, async_session, test_user):
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    pend0 = await _pend(test_client, h)
+    r = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id))
+    assert r.status_code == 201, r.text
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0
+    pend1 = await _pend(test_client, h)
+    assert pend1["count"] == pend0["count"] + 1 and r.json()["entry_id"] in [e["id"] for e in pend1["entries"]]
+    # depois diz de onde saiu: o saldo cai pelo mesmo valor do caminho com conta
+    r2 = await test_client.post(f"{FIN}/purchases-pay", headers=h, json={"entry_ids": [r.json()["entry_id"]], "account_id": nu})
+    assert r2.status_code == 200, r2.text
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 206.0
+
+
+async def test_pago_por_fora_nao_tira_de_conta_e_sai_da_lista(test_client, async_session, test_user):
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    pend0 = await _pend(test_client, h)
+    r = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_outside=True))
+    assert r.status_code == 201, r.text
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0
+    assert (await _pend(test_client, h))["count"] == pend0["count"]
+
+
+async def test_gaveta_sem_saldo_recusa_e_nada_fica_gravado(test_client, async_session, test_user):
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)     # gaveta com R$ 150,00
+    cat = await _cat(test_client, h)
+    antes = (await async_session.execute(select(func.count()).select_from(StockEntry))).scalar()
+    itens_antes = (await async_session.execute(select(func.count()).select_from(EntryItem))).scalar()
+    r = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=gaveta))   # 206 > 150
+    assert r.status_code == 400 and "A gaveta tem R$ 150,00" in r.text and "R$ 206,00" in r.text, r.text
+    async_session.expire_all()
+    assert (await async_session.execute(select(func.count()).select_from(StockEntry))).scalar() == antes
+    assert (await async_session.execute(select(func.count()).select_from(EntryItem))).scalar() == itens_antes
+    assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 150.0
+
+
+async def test_gaveta_primeiro_e_o_resto_do_banco(test_client, async_session, test_user):
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    r = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=nu, paid_with_cash=True))
+    assert r.status_code == 201, r.text
+    # 206 de mercadoria: a gaveta paga os 150 que tem e o banco paga os 56 que faltam
+    assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 0.0
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 56.0
+    e = (await async_session.execute(select(StockEntry).where(StockEntry.id == r.json()["entry_id"]))).scalar_one()
+    assert e.paid_account_id == nu and Decimal(str(e.paid_cash_amount)) == Decimal("150.00")
+
+
+async def test_conta_que_nao_e_banco_ou_gaveta_e_recusada(test_client, async_session, test_user):
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    contas = await _contas(test_client, h)
+    maq = next(a for a in contas["accounts"] if a["kind"] == "card")
+    r = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=maq["id"]))
+    assert r.status_code == 400, r.text
+    r = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=99999999))
+    assert r.status_code in (400, 404), r.text
+
+
+async def test_fifo_da_compra_ate_a_venda_e_o_dinheiro_entra_na_conta(test_client, async_session, test_user):
+    """Duas compras da MESMA peça com custos diferentes (R$ 20 e depois R$ 30); a venda de 3 gasta primeiro a mais antiga."""
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    nome = f"Top FIFO {uuid.uuid4().hex[:6]}"
+
+    def _uma(custo, qtd, ref):
+        return {"client_request_id": str(uuid.uuid4()), "entry_date": date.today().isoformat(), "supplier": {"name": "Fornecedor F"},
+                "paid_account_id": nu,
+                "items": [({"new_product": {"name": nome, "category_id": cat, "base_price": "80"}} if ref is None else {"product_id": ref}) |
+                          {"unit_cost": custo, "lines": [{"color": "Preto", "size": "M", "quantity": qtd}]}]}
+
+    r1 = await test_client.post(REC, headers=h, json=_uma("20", 2, None))
+    assert r1.status_code == 201, r1.text
+    pid, vid = r1.json()["items"][0]["product_id"], r1.json()["items"][0]["variant_id"]
+    r2 = await test_client.post(REC, headers=h, json=_uma("30", 2, pid))
+    assert r2.status_code == 201, r2.text
+    assert r2.json()["items"][0]["variant_id"] == vid                         # mesma peça, nova camada FIFO
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 40.0 - 60.0
+
+    sale_id, _ = await _vender(test_client, h, SimpleNamespace(id=pid), SimpleNamespace(id=vid), 3, "80.00")   # em dinheiro: R$ 240
+    async_session.expire_all()
+    camadas = (await async_session.execute(select(EntryItem.unit_cost, EntryItem.quantity_received, EntryItem.quantity_remaining)
+                                           .where(EntryItem.variant_id == vid).order_by(EntryItem.id))).all()
+    assert [(float(c), int(q), int(rem)) for c, q, rem in camadas] == [(20.0, 2, 0), (30.0, 2, 1)]   # a velha zerou, a nova sobrou 1
+    from app.models.sale import SaleItem
+    fontes = (await async_session.execute(select(SaleItem.sale_sources).where(SaleItem.sale_id == sale_id))).scalars().all()
+    custo = sum(Decimal(str(s["quantity_taken"])) * Decimal(str(s["unit_cost"])) for src in fontes for s in src["sources"])
+    assert custo == Decimal("70")                                             # duas peças a R$ 20 e uma a R$ 30, pelas camadas
+    assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 150.0 + 240.0       # a venda em dinheiro entra na gaveta
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 100.0      # e as compras seguem pagas pelo banco

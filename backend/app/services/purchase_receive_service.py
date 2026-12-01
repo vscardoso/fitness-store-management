@@ -204,7 +204,20 @@ class PurchaseReceiveService(StockEntryService):
         request_id = str(payload.get("client_request_id") or "").strip()
         if request_id and not re.fullmatch(r"[A-Za-z0-9\-]{8,64}", request_id):
             raise InvalidEntryData("Identificador da compra inválido")
+        paid_account_id = payload.get("paid_account_id")
+        if paid_account_id in ("", 0, False):
+            paid_account_id = None
+        if paid_account_id is not None:
+            try:
+                paid_account_id = int(paid_account_id)
+            except (TypeError, ValueError):
+                raise InvalidEntryData("Conta de pagamento inválida")
+        paid_outside = bool(payload.get("paid_outside"))
+        paid_with_cash = bool(payload.get("paid_with_cash"))
+        if paid_with_cash and not paid_account_id:
+            raise InvalidEntryData("Para pagar com a gaveta e o resto de um banco, escolha o banco.")
         return {"items": clean_items, "entry_type": entry_type, "entry_date": entry_date, "supplier": default_supplier,
+                "paid_account_id": paid_account_id, "paid_outside": paid_outside, "paid_with_cash": paid_with_cash,
                 "freight": freight, "discounts": discounts, "request_id": request_id,
                 "entry_code": (payload.get("entry_code") or "").strip(), "notes": (payload.get("notes") or "").strip() or None,
                 "payment_method": payload.get("payment_method") or None}
@@ -263,6 +276,20 @@ class PurchaseReceiveService(StockEntryService):
 
             default_supplier = await supplier_of(plan["supplier"], required=True)
 
+            # De onde sai o dinheiro: conferido ANTES de criar produto, fornecedor ou entrada (mesma regra da entrada normal).
+            # Com conta, a loja inteira fica travada até o fim, para duas compras seguidas não gastarem o mesmo saldo.
+            fin = None
+            if plan["paid_account_id"] and not plan["paid_outside"]:
+                from app.services.finance_service import FinanceService
+                fin = FinanceService(self.db)
+                await fin._store(tenant_id, lock=True)
+            goods_plan = sum((Decimal(ln["quantity"]) * it["unit_cost"] for it in plan["items"] for ln in it["lines"]), Decimal("0"))
+            discount_plan = sum((d["amount"] for d in plan["discounts"]), Decimal("0"))
+            paid = await self._check_entry_payment(
+                account_id=plan["paid_account_id"], outside=plan["paid_outside"], entry_type=plan["entry_type"],
+                entry_date=plan["entry_date"], discount=discount_plan, base=goods_plan, tenant_id=tenant_id,
+                with_cash=plan["paid_with_cash"])
+
             base_code = plan["entry_code"] or f"COMPRA-{plan['entry_date']:%Y%m%d}"
             unique_code = await self._generate_unique_entry_code(base_code, tenant_id=tenant_id)
             notes = " ".join(x for x in (plan["notes"], marker) if x) or None
@@ -272,6 +299,7 @@ class PurchaseReceiveService(StockEntryService):
                 payment_method=plan["payment_method"], notes=notes,
             ).model_dump(exclude_unset=True)
             data["total_cost"] = Decimal("0.00")
+            data.update(paid)
             # BaseRepository.create só dá flush; o create do repositório de entradas faria COMMIT no meio da compra
             entry = await BaseRepository.create(self.entry_repo, self.db, data, tenant_id=tenant_id)
 
@@ -365,6 +393,19 @@ class PurchaseReceiveService(StockEntryService):
                     resolved.append({"supplier_id": s.id, "amount": d["amount"]})
                 await self._set_supplier_discounts(entry.id, resolved, tenant_id)
             await lot_cost_service.recompute_entries(self.db, [entry.id], tenant_id=tenant_id)
+            if fin is not None and paid.get("paid_account_id"):
+                goods = (await lot_cost_service.goods_paid_by_entry(self.db, [entry.id])).get(entry.id, Decimal("0"))
+                if plan["paid_with_cash"]:
+                    cash = await fin.cash_available(tenant_id, [entry.id])   # soma o que esta compra já tirou da gaveta
+                    taken = Decimal(min(cash, goods)).quantize(Decimal("0.01"))
+                    entry.paid_cash_amount = taken if taken > 0 else None
+                    self.db.add(entry)
+                await self.db.flush()
+                ids = {paid["paid_account_id"]}
+                cash_acc = await fin._cash_account(tenant_id)
+                if plan["paid_with_cash"] and cash_acc is not None:
+                    ids.add(cash_acc.id)
+                await fin._refuse_negative_cash(tenant_id, ids)
             # TODA peça recebida vai para a fila de impressão, na mesma transação (regra do Victor, 10/11/2026): não existe peça
             # lançada sem etiqueta na fila, e fila cheia recusa a compra inteira (nada fica gravado pela metade).
             queue_lines = [{"variant_id": ln["_variant"].id, "quantity": ln["quantity"]} for it in plan["items"] for ln in it["lines"]]

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   visibleCells, visibleQuantities, quantitiesToFlat, zeroLeftovers, zeroNotice,
-  addGrade, buildPayload, cleanSize, colorTotal, discountTotal, emptyDraft, extraPerPiece, gradePresets, gridOfProduct, groupsBySupplier,
+  addGrade, buildPayload, paymentFields, cleanSize, colorTotal, discountTotal, emptyDraft, extraPerPiece, gradePresets, gridOfProduct, groupsBySupplier,
   itemPieces, linesToQuantities, matchesName, quantitiesToLines, quantitiesTotal, removeItem, setQuantity, sheetProblem,
   similarByTypo, sortSizes, suggestCategory, totals, upsertItem, supplierKey, type ReceiveItem,
 } from '../utils/receivePurchase.ts';
@@ -202,5 +202,12 @@ t('zerados: o que sai da compra e a frase que avisa por quê', () => {
   assert.match(zeroNotice(zeroLeftovers({ '': { '': 0, P: 3 } })), /Sem cor Único/);
   // cor que ninguém escolheu de propósito não gera aviso
   assert.deepEqual(zeroLeftovers({ Preto: { P: 0 }, Rosa: { P: 1 } }, ['Preto']).colors, []);
+});
+t('de onde saiu o dinheiro: sem conta não manda nada, com conta manda o id, por fora não manda conta, gaveta+banco avisa', () => {
+  assert.deepEqual(paymentFields({ accountId: null, outside: false }), {});
+  assert.deepEqual(paymentFields({ accountId: 7, outside: false }), { paid_account_id: 7 });
+  assert.deepEqual(paymentFields({ accountId: 7, outside: true }), { paid_outside: true });
+  assert.deepEqual(paymentFields({ accountId: 7, outside: false, withCash: true }), { paid_account_id: 7, paid_with_cash: true });
+  assert.deepEqual(paymentFields({ accountId: null, outside: false, withCash: true }), {});
 });
 console.log(`${n} testes ok`);

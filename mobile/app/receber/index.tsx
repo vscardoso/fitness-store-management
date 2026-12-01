@@ -21,6 +21,7 @@ import PageHeader from '@/components/layout/PageHeader';
 import AppButton from '@/components/ui/AppButton';
 import PieceSheet, { type PieceModel } from '@/components/receber/PieceSheet';
 import SupplierSheet from '@/components/receber/SupplierSheet';
+import PurchasePaidFrom, { NO_PURCHASE_PAYMENT, type PurchasePayment } from '@/components/finance/PurchasePaidFrom';
 import { Colors, theme } from '@/constants/Colors';
 import { useAuth } from '@/hooks/useAuth';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
@@ -37,7 +38,7 @@ import { cleanEntryCode, formatEntryCodeInput } from '@/utils/entryCode';
 import { formatCurrency } from '@/utils/format';
 import { clearReceiveDraft, loadReceiveDraft, saveReceiveDraft } from '@/utils/receiveDraftStore';
 import {
-  buildPayload, discountTotal, emptyDraft, extraPerPiece, groupsBySupplier, itemPieces, matchesName, norm, removeItem, similarByTypo,
+  buildPayload, paymentFields, discountTotal, emptyDraft, extraPerPiece, groupsBySupplier, itemPieces, matchesName, norm, removeItem, similarByTypo,
   supplierKey, totals, upsertItem, type ReceiveDraft, type ReceiveItem, type SupplierRef,
 } from '@/utils/receivePurchase';
 import type { ProductGrouped, SupplierProduct } from '@/types';
@@ -78,6 +79,7 @@ function ReceberCompra() {
   const [submitError, setSubmitError] = useState('');
   const [freightText, setFreightText] = useState('');
   const [discountText, setDiscountText] = useState<Record<string, string>>({});
+  const [pay, setPay] = useState<PurchasePayment>(NO_PURCHASE_PAYMENT);   // de onde saiu o dinheiro (Financeiro); fica na tela, não no rascunho
   const [dateText, setDateText] = useState('');       // data da compra em DD/MM/AAAA (a tela "Concluir compra" deixa mudar)
   const [opening, setOpening] = useState<number | null>(null);   // peça do fornecedor que está abrindo
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -249,7 +251,7 @@ function ReceberCompra() {
 
   // ── concluir
   const submit = useMutation({
-    mutationFn: () => receivePurchase(buildPayload(draft!)),
+    mutationFn: () => receivePurchase({ ...buildPayload(draft!), ...paymentFields(pay) }),
     onSuccess: async (res) => {
       setSubmitError('');
       await clearReceiveDraft(tenantId);
@@ -284,6 +286,7 @@ function ReceberCompra() {
     setQuery('');
     setFreightText('');
     setDiscountText({});
+    setPay(NO_PURCHASE_PAYMENT);
     setDraft(emptyDraft(draft?.supplier ?? { name: '' }, dateToIso(new Date())));
     setDateText(todayBr());
     setStep('home');
@@ -367,6 +370,8 @@ function ReceberCompra() {
                 : 'Sem despesas nem desconto, o custo fica como digitado.'}
             </Text>
           </View>
+
+          <PurchasePaidFrom value={pay} onChange={setPay} amount={Math.max(0, t.value - discountTotal(draft))} entryDate={draft.date} />
 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Dados da compra</Text>

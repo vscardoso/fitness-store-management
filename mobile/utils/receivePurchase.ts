@@ -354,6 +354,13 @@ export function sheetProblem(s: SheetState): string {
 // ───────────────────────────── envio ─────────────────────────────
 const refOf = (s: SupplierRef) => (s.id ? { id: s.id } : { name: s.name, phone: s.phone || undefined, doc: s.doc || undefined });
 
+/** De onde saiu o dinheiro da compra (campos que o servidor confere ANTES de gravar). Sem conta, a compra fica em "Compras sem conta". */
+export function paymentFields(p: { accountId: number | null; outside: boolean; withCash?: boolean }): Record<string, unknown> {
+  if (p.outside) return { paid_outside: true };
+  if (!p.accountId) return {};
+  return { paid_account_id: p.accountId, ...(p.withCash ? { paid_with_cash: true } : {}) };
+}
+
 export function buildPayload(d: ReceiveDraft): Record<string, unknown> {
   return {
     client_request_id: d.requestId,
