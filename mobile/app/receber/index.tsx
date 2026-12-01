@@ -25,7 +25,7 @@ import SupplierSheet from '@/components/receber/SupplierSheet';
 import BottomSheet from '@/components/ui/BottomSheet';
 import ProgressOverlay from '@/components/ui/ProgressOverlay';
 import { createCategory } from '@/services/categoryService';
-import { getStoreSizes } from '@/services/sizeService';
+import { addStoreSize, getStoreSizes } from '@/services/sizeService';
 import { getStockEntries } from '@/services/stockEntryService';
 import { getFinanceOverview } from '@/services/financeService';
 import { uploadProductImageWithFallback } from '@/services/uploadService';
@@ -834,7 +834,11 @@ function ReceberCompra() {
       <PieceSheet
         onCreateCategory={onCreateCategory}
         knownSizeOptions={sizeOptions}
-        onNewSize={(sz) => setSessionSizes((cur) => (cur.includes(sz) ? cur : [...cur, sz]))}
+        onNewSize={(sz) => {
+          setSessionSizes((cur) => (cur.includes(sz) ? cur : [...cur, sz]));
+          // guarda no banco AGORA, não só quando a compra for lançada (some o medo de perder o tamanho criado)
+          addStoreSize(sz).then(() => queryClient.invalidateQueries({ queryKey: ['store-sizes'] })).catch(() => showToast('Não consegui guardar o tamanho agora. Ele vale nesta compra.'));
+        }}
         model={model}
         categories={categories}
         supplier={pieceSupplier ?? draft.supplier}

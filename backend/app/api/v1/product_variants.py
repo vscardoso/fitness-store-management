@@ -155,16 +155,49 @@ async def list_store_sizes(
     cadastrar: um tamanho digitado uma vez ("300 ML") passa a aparecer sempre, em qualquer aparelho, sem precisar digitar de novo."""
     from sqlalchemy import select
 
+    from app.models.custom_size import CustomSize
     from app.models.product import Product
     from app.models.product_variant import ProductVariant
 
+    criados = (await db.execute(select(CustomSize.name).where(CustomSize.tenant_id == tenant_id, CustomSize.is_active == True))).scalars().all()  # noqa: E712
     rows = (await db.execute(
         select(ProductVariant.size).join(Product, Product.id == ProductVariant.product_id).where(
             ProductVariant.tenant_id == tenant_id, ProductVariant.is_active == True, Product.is_active == True,  # noqa: E712
             ProductVariant.size.is_not(None), ProductVariant.size != "",
         ).distinct()
     )).scalars().all()
-    return sort_sizes(rows)
+    return sort_sizes(set(rows) | set(criados))
+
+
+@router.post(
+    "/sizes",
+    response_model=str,
+    status_code=status.HTTP_201_CREATED,
+    summary="Guardar um tamanho novo da loja",
+)
+async def create_store_size(
+    data: dict = Body(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant_id),
+):
+    """O "Outro tamanho" do cadastro: grava NA HORA (antes de lançar qualquer compra) e vira opção em todos os aparelhos.
+    "300ml" e "300 ML" são o mesmo tamanho (vira "300 ML"). Repetir não dá erro. Devolve o nome como ficou guardado."""
+    from sqlalchemy import select
+
+    from app.models.custom_size import CustomSize
+    from app.utils.variant_grid import normalize_size
+
+    name = normalize_size(str(data.get("name") or ""))
+    if not name or len(name) > 30:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Escreva o tamanho (até 30 letras).")
+    row = (await db.execute(select(CustomSize).where(CustomSize.tenant_id == tenant_id, CustomSize.name == name))).scalar_one_or_none()
+    if row is None:
+        db.add(CustomSize(tenant_id=tenant_id, name=name, is_active=True))
+    elif not row.is_active:
+        row.is_active = True
+    await db.commit()
+    return name
 
 
 @router.get(

@@ -297,3 +297,21 @@ async def test_gaveta_primeiro_em_entrada_sem_conta_e_recusado(test_client, asyn
     r1 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume SC1 {uuid.uuid4().hex[:4]}", "20", 1))        # sem conta
     r2 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume SC2 {uuid.uuid4().hex[:4]}", "20", 1, entry_id=r1.json()["entry_id"], paid_with_cash=True))
     assert r2.status_code == 400 and "ainda não tem conta" in r2.text, r2.text
+
+
+async def test_tamanho_criado_fica_guardado_na_hora_sem_precisar_lancar_compra(test_client, async_session, test_user):
+    """"Outro tamanho" grava no banco AGORA: aparece na lista sem nenhuma peça cadastrada, normalizado, sem repetir, e só da própria loja."""
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    antes = (await test_client.get("/api/v1/product-variants/sizes", headers=h)).json()
+    assert "75 ML" not in antes
+    r = await test_client.post("/api/v1/product-variants/sizes", headers=h, json={"name": "75ml"})
+    assert r.status_code == 201 and r.json() == "75 ML", r.text
+    again = await test_client.post("/api/v1/product-variants/sizes", headers=h, json={"name": " 75  ML "})   # repetir não dá erro
+    assert again.status_code == 201 and again.json() == "75 ML"
+    depois = (await test_client.get("/api/v1/product-variants/sizes", headers=h)).json()
+    assert depois.count("75 ML") == 1 and "75 ML" in depois                      # guardado sem nenhuma compra
+    assert (await test_client.post("/api/v1/product-variants/sizes", headers=h, json={"name": "  "})).status_code == 400
+    assert (await test_client.post("/api/v1/product-variants/sizes", headers=h, json={"name": "X" * 40})).status_code == 400
+    from app.models.custom_size import CustomSize
+    linhas = (await async_session.execute(select(CustomSize.name, CustomSize.tenant_id))).all()
+    assert [n for n, _ in linhas].count("75 ML") == 1

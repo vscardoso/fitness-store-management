@@ -36,6 +36,7 @@ from .whatsapp_cloud import (
 )
 from .legal_acceptance import LegalAcceptance
 from .catalog_counter import CatalogCounter
+from .custom_size import CustomSize
 from .error_log import ErrorLog
 from .supplier_return import SupplierReturn
 from .gift import Gift, GiftItem  # noqa: F401
@@ -151,6 +152,7 @@ __all__ = [
     "WhatsAppCloudNumber",
     "LegalAcceptance",
     "CatalogCounter",
+    "CustomSize",
     "WhatsAppConversation",
     "WhatsAppMessage",
     "WhatsAppContact",
