@@ -26,7 +26,8 @@ import BottomSheet from '@/components/ui/BottomSheet';
 import ProgressOverlay from '@/components/ui/ProgressOverlay';
 import { createCategory } from '@/services/categoryService';
 import { addStoreSize, getStoreSizes } from '@/services/sizeService';
-import { getStockEntries } from '@/services/stockEntryService';
+import { getPurchaseChoices } from '@/services/stockEntryService';
+import ScreenLoader from '@/components/ui/ScreenLoader';
 import { getFinanceOverview } from '@/services/financeService';
 import { uploadProductImageWithFallback } from '@/services/uploadService';
 import { SCAN_PHASE_TEXT, scanPercent, type ScanPhase } from '@/utils/scanProgress';
@@ -152,9 +153,11 @@ function ReceberCompra() {
     () => [...boughtRaw].sort((a, b) => (b.purchase_count - a.purchase_count) || String(b.last_purchase_date).localeCompare(String(a.last_purchase_date))).slice(0, 20),
     [boughtRaw],
   );
-  const { data: recentEntries = [] } = useQuery({
-    queryKey: ['receber-entradas'], queryFn: () => getStockEntries({ limit: 30 }), enabled: step === 'review', staleTime: 30_000,
+  // só compras, direto do servidor (a lista geral trazia as 30 mais recentes de qualquer tipo e, na loja real, nenhuma compra)
+  const entriesQ = useQuery({
+    queryKey: ['receber-entradas'], queryFn: () => getPurchaseChoices(30), enabled: step === 'review', staleTime: 30_000,
   });
+  const recentEntries = entriesQ.data ?? [];
   const entryChoices = useMemo(() => {
     const mine = norm(draft?.supplier.name);
     return recentEntries
@@ -482,7 +485,13 @@ function ReceberCompra() {
       <BottomSheet visible={entrySheet} onDismiss={() => setEntrySheet(false)} title="Em qual entrada?" icon="layers-outline" tall
         subtitle={`Entradas de compra recentes${draft?.supplier.name ? `, as de ${draft.supplier.name} primeiro` : ''}`}>
         <View style={{ gap: 8 }} testID="entry-choices">
-          {entryChoices.length === 0 && <Text style={styles.muted}>Nenhuma entrada de compra recente.</Text>}
+          {entriesQ.isLoading ? <ScreenLoader inline message="Carregando as entradas..." />
+            : entriesQ.isError ? (
+              <View style={{ gap: 8 }}>
+                <Text style={[styles.cardText, { color: Colors.light.error }]}>{parseApiError(entriesQ.error) || 'Não consegui carregar as entradas.'}</Text>
+                <AppButton variant="outlined" size="md" icon="refresh" label="Tentar de novo" onPress={() => entriesQ.refetch()} />
+              </View>
+            ) : entryChoices.length === 0 ? <Text style={styles.muted}>Nenhuma entrada de compra recente.</Text> : null}
           {entryChoices.map(({ e, same }) => (
             <TouchableOpacity key={e.id} style={styles.hit} accessibilityRole="button" accessibilityLabel={`Entrada ${e.entry_code}`}
               onPress={() => { setTarget(e); setEntrySheet(false); }}>

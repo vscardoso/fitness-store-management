@@ -24,6 +24,12 @@ export async function getStockEntries(params?: {
   return response.data;
 }
 
+/** Entradas de COMPRA (local e online) mais recentes, leves: para lançar peças numa entrada que já existe. */
+export async function getPurchaseChoices(limit = 30): Promise<StockEntry[]> {
+  const response = await api.get<StockEntry[]>(`${ENTRIES_ENDPOINT}purchase-choices`, { params: { limit }, ...skipLoading() });
+  return response.data;
+}
+
 /**
  * Buscar entrada por ID
  */

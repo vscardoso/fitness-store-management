@@ -315,3 +315,33 @@ async def test_tamanho_criado_fica_guardado_na_hora_sem_precisar_lancar_compra(t
     from app.models.custom_size import CustomSize
     linhas = (await async_session.execute(select(CustomSize.name, CustomSize.tenant_id))).all()
     assert [n for n, _ in linhas].count("75 ML") == 1
+
+
+async def test_lista_de_entradas_continua_abrindo_depois_de_lancar_em_entrada_existente(test_client, async_session, test_user):
+    """Caso real (01/12/2026): "Em qual entrada?" vazio. A lista (GET /stock-entries/) tem que abrir e trazer a entrada."""
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    r1 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume LS1 {uuid.uuid4().hex[:4]}", "20", 2, paid_account_id=nu))
+    entry_id = r1.json()["entry_id"]
+    r2 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume LS2 {uuid.uuid4().hex[:4]}", "25", 1, entry_id=entry_id, paid_with_cash=True))
+    assert r2.status_code == 201, r2.text
+    lst = await test_client.get("/api/v1/stock-entries/", headers=h, params={"limit": 30})
+    assert lst.status_code == 200, lst.text
+    assert entry_id in [e["id"] for e in lst.json()]
+    # a loja real tem muitas entradas que não são compra (ajuste, devolução ao fornecedor...): mais novas que a compra,
+    # elas tomavam as 30 vagas da lista geral e a tela "Em qual entrada?" ficava vazia
+    t_id = (await async_session.execute(select(StockEntry.tenant_id).where(StockEntry.id == entry_id))).scalar_one()
+    from datetime import timedelta
+    from app.models.stock_entry import EntryType
+    for i in range(35):
+        async_session.add(StockEntry(entry_code=f"AJUSTE-{uuid.uuid4().hex[:8]}", entry_date=date.today() + timedelta(days=1),
+                                     entry_type=EntryType.ADJUSTMENT, supplier_name="Ajuste", total_cost=0, tenant_id=t_id, is_active=True))
+    await async_session.commit()
+    geral = (await test_client.get("/api/v1/stock-entries/", headers=h, params={"limit": 30})).json()
+    ch = await test_client.get("/api/v1/stock-entries/purchase-choices", headers=h)
+    assert ch.status_code == 200, ch.text
+    ids = [e["id"] for e in ch.json()]
+    assert entry_id in ids                                                   # a compra aparece mesmo com 35 ajustes mais novos
+    assert all(e["entry_type"] in ("local", "online") for e in ch.json())
+    alvo = next(e for e in ch.json() if e["id"] == entry_id)
+    assert alvo["supplier_name"] == "Arabe" and alvo["paid_account_id"] == nu and alvo["total_cost"] == 65.0

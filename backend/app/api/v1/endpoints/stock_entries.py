@@ -678,6 +678,39 @@ async def list_stock_entries(
 
 
 @router.get(
+    "/purchase-choices",
+    summary="Entradas de compra recentes (para lançar peças numa entrada que já existe)",
+)
+async def purchase_choices(
+    limit: int = Query(30, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    tenant_id: int = Depends(get_current_tenant_id),
+):
+    """Só compras (local e online) ativas da loja, da mais recente para a mais antiga, sem carregar as peças.
+
+    A lista geral (GET /stock-entries/) traz as 30 mais recentes de QUALQUER tipo e carrega todas as peças de cada uma:
+    na loja real a tela "Em qual entrada?" ficava vazia (01/12/2026). Esta consulta é leve e só devolve o que a tela usa.
+    """
+    from sqlalchemy import select
+    from app.models.stock_entry import StockEntry
+    rows = (await db.execute(
+        select(StockEntry.id, StockEntry.entry_code, StockEntry.entry_date, StockEntry.entry_type, StockEntry.supplier_name,
+               StockEntry.total_cost, StockEntry.paid_account_id, StockEntry.paid_outside)
+        .where(StockEntry.tenant_id == tenant_id, StockEntry.is_active == True,  # noqa: E712
+               StockEntry.entry_type.in_([EntryType.LOCAL, EntryType.ONLINE]))
+        .order_by(StockEntry.entry_date.desc(), StockEntry.id.desc())
+        .limit(limit)
+    )).all()
+    return [{
+        "id": r.id, "entry_code": r.entry_code, "entry_date": r.entry_date.isoformat(),
+        "entry_type": r.entry_type.value if hasattr(r.entry_type, "value") else str(r.entry_type),
+        "supplier_name": r.supplier_name, "total_cost": float(r.total_cost or 0),
+        "paid_account_id": r.paid_account_id, "paid_outside": bool(r.paid_outside), "is_active": True,
+    } for r in rows]
+
+
+@router.get(
     "/check-code/{entry_code}",
     response_model=dict,
     summary="Verificar se código de entrada já existe",
