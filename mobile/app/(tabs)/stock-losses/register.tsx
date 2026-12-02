@@ -155,8 +155,7 @@ export default function StockLossRegisterScreen() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['stock-losses'] });
-      queryClient.invalidateQueries({ queryKey: ['expenses'] });
+      queryClient.invalidateQueries();   // tudo: despesas, saldos do Financeiro, lote e estoque
       setSuccessMessage('Novo prejuízo cadastrado com sucesso.');
       setSuccessDialog(true);
     },

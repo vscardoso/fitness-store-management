@@ -53,12 +53,7 @@ export default function LotMoneyCard({ entryId, canEdit }: Props) {
   const costs = useQuery({ queryKey: ['lot-costs', entryId], queryFn: () => getStockEntryCosts(entryId) });
 
   const refreshAll = () => {
-    queryClient.invalidateQueries({ queryKey: ['lot-analytics', entryId] });
-    queryClient.invalidateQueries({ queryKey: ['lot-costs', entryId] });
-    queryClient.invalidateQueries({ queryKey: ['stock-entry', entryId] });
-    queryClient.invalidateQueries({ queryKey: ['lot-profit-ranking'] });
-    queryClient.invalidateQueries({ queryKey: ['inventory-valuation'] });
-    queryClient.invalidateQueries({ queryKey: ['expenses'] });
+    queryClient.invalidateQueries();   // tudo: despesas, saldos do Financeiro, lote e estoque
   };
 
   const addMutation = useMutation({

@@ -106,8 +106,7 @@ export default function EditExpenseScreen() {
   const updateMutation = useMutation({
     mutationFn: (data: ExpenseUpdate) => updateExpense(expenseId, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['expenses'] });
-      queryClient.invalidateQueries({ queryKey: ['monthly-result'] });
+      queryClient.invalidateQueries();   // tudo: lista, a própria despesa, saldos do Financeiro e resultado
       router.replace('/(tabs)/expenses');
     },
     onError: (err: any) => {
@@ -119,8 +118,7 @@ export default function EditExpenseScreen() {
   const deleteMutation = useMutation({
     mutationFn: () => deleteExpense(expenseId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['expenses'] });
-      queryClient.invalidateQueries({ queryKey: ['monthly-result'] });
+      queryClient.invalidateQueries();   // tudo: lista, a própria despesa, saldos do Financeiro e resultado
       router.replace('/(tabs)/expenses');
     },
     onError: (err: any) => {

@@ -83,12 +83,7 @@ export default function CreateExpenseScreen() {
   const createMutation = useMutation({
     mutationFn: createExpense,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['expenses'] });
-      queryClient.invalidateQueries({ queryKey: ['monthly-result'] });
-      queryClient.invalidateQueries({ queryKey: ['lot-analytics'] });
-      queryClient.invalidateQueries({ queryKey: ['lot-costs'] });
-      queryClient.invalidateQueries({ queryKey: ['lot-profit-ranking'] });
-      queryClient.invalidateQueries({ queryKey: ['inventory-valuation'] });
+      queryClient.invalidateQueries();   // tudo: lista, a própria despesa, saldos do Financeiro e resultado
       router.replace('/(tabs)/expenses');
     },
     onError: (err: any) => {
