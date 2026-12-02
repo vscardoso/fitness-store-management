@@ -61,7 +61,8 @@ const queryClient = new QueryClient({
   queryCache: new QueryCache({
     onError: (error, query) => {
       // Só mostra erro global se a query não tem dados em cache (evita toast em background refresh)
-      if (query.state.data === undefined) {
+      // `meta.ownError`: a tela explica o erro ela mesma (ex.: WhatsApp sem número ligado), sem o aviso "Erro" por cima
+      if (query.state.data === undefined && !(query.meta as any)?.ownError) {
         showApiError(error);
       }
     },

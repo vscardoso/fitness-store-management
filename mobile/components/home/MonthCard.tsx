@@ -41,7 +41,7 @@ export default function MonthCard({ monthName, result, onInfo, onPress }: Props)
         <View style={styles.net}>
           <View style={styles.netLabelRow}>
             <Text style={styles.netLabel}>{positive ? 'Lucro do mês' : 'Resultado do mês'}</Text>
-            <TouchableOpacity onPress={onInfo} hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel="Como o resultado é calculado" testID="home-month-info">
+            <TouchableOpacity onPress={onInfo} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} accessibilityRole="button" accessibilityLabel="Como o resultado é calculado" testID="home-month-info">
               <Ionicons name="information-circle-outline" size={14} color={Colors.light.textTertiary} />
             </TouchableOpacity>
           </View>

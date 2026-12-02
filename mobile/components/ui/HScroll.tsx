@@ -62,12 +62,12 @@ export default function HScroll({ children, onScroll, onLayout, onContentSizeCha
         {children}
       </ScrollView>
       {canLeft && (
-        <Pressable accessibilityRole="button" accessibilityLabel="Ver anteriores" onPress={() => scrollBy(-1)} style={[styles.arrow, styles.left]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Ver anteriores" hitSlop={8} onPress={() => scrollBy(-1)} style={[styles.arrow, styles.left]}>
           <Ionicons name="chevron-back" size={16} color={Colors.light.text} />
         </Pressable>
       )}
       {canRight && (
-        <Pressable accessibilityRole="button" accessibilityLabel="Ver mais" onPress={() => scrollBy(1)} style={[styles.arrow, styles.right]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Ver mais" hitSlop={8} onPress={() => scrollBy(1)} style={[styles.arrow, styles.right]}>
           <Ionicons name="chevron-forward" size={16} color={Colors.light.text} />
         </Pressable>
       )}

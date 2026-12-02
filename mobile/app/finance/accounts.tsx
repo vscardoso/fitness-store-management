@@ -238,7 +238,7 @@ export default function AccountsScreen() {
       <Text style={styles.small}>Toque numa conta para ver de onde veio o saldo.</Text>
       <View style={styles.grid}>
         {accounts.map((a) => (
-          <TouchableOpacity key={a.id} style={styles.account} onPress={() => setDetail(a)} activeOpacity={0.8}
+          <TouchableOpacity key={a.id} style={[styles.account, isDesktop && styles.accountWide]} onPress={() => setDetail(a)} activeOpacity={0.8}
             accessibilityRole="button" accessibilityLabel={`${a.name}: ${formatCurrency(a.balance)}`}>
             <View style={styles.accountHead}>
               <View style={[styles.icon, { backgroundColor: brand.primary + '14' }]}>
@@ -615,6 +615,8 @@ const styles = StyleSheet.create({
   total: { fontSize: 30, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
   left: { alignSelf: 'flex-start' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  // notebook: 2 contas por linha (3 espremiam o nome: "Maquininh a a...")
+  accountWide: { flexBasis: 240 },
   account: { flexGrow: 1, flexBasis: 160, minWidth: 0, backgroundColor: Colors.light.card, borderRadius: 16, padding: 14, borderWidth: 1,
     borderColor: Colors.light.border, gap: 10 },
   newAccount: { borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 4 },

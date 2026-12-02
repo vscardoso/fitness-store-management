@@ -20,7 +20,7 @@ export function LegalDocument({ title, sections }: LegalDocumentProps) {
   return (
     <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={back} hitSlop={12} accessibilityRole="button" accessibilityLabel="Voltar">
+        <TouchableOpacity onPress={back} hitSlop={14} accessibilityRole="button" accessibilityLabel="Voltar">
           <Ionicons name="arrow-back" size={24} color={BRAND.ink} />
         </TouchableOpacity>
         <ProvadorLogo size={30} variant="icon" withName nameColor={BRAND.ink} />

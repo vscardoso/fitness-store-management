@@ -85,13 +85,13 @@ export default function WhatsappHoursScreen() {
                     </TouchableOpacity>
                   </View>
                 ))}
-                <TouchableOpacity onPress={() => addInterval(key)} accessibilityRole="button">
+                <TouchableOpacity onPress={() => addInterval(key)} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}>
                   <Text style={{ color: c.accent, fontSize: 13, fontWeight: '600' }}>+ faixa de horário</Text>
                 </TouchableOpacity>
               </View>
             </View>
           ))}
-          <TouchableOpacity onPress={copyToWeekdays} style={{ marginTop: 12 }} accessibilityRole="button">
+          <TouchableOpacity onPress={copyToWeekdays} style={{ marginTop: 4, minHeight: 44, justifyContent: 'center' }} accessibilityRole="button">
             <Text style={{ color: c.accent, fontSize: 13, fontWeight: '600' }}>Copiar a segunda para terça a sexta</Text>
           </TouchableOpacity>
         </View>

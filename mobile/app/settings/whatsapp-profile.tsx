@@ -9,6 +9,7 @@ import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import PageHeader from '@/components/layout/PageHeader';
+import AppButton from '@/components/ui/AppButton';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { useChatColors } from '@/hooks/useThemeColors';
 import { getWhatsappProfile, saveWhatsappProfile, WaProfile } from '@/services/whatsappService';
@@ -27,7 +28,9 @@ export default function WhatsappProfileScreen() {
   const router = useRouter();
   const c = useChatColors();
   const qc = useQueryClient();
-  const { data, isLoading, error } = useQuery({ queryKey: ['whatsapp-profile'], queryFn: getWhatsappProfile, retry: false });
+  const { data, isLoading, error } = useQuery({ queryKey: ['whatsapp-profile'], queryFn: getWhatsappProfile, retry: false, meta: { ownError: true } });
+  // sem número oficial ligado não é erro: é o primeiro passo (antes aparecia em vermelho e com o aviso "Erro")
+  const notConnected = !!error && ((error as any)?.status === 409 || /número oficial/i.test(parseApiError(error) || ''));
   const [form, setForm] = useState({ about: '', address: '', description: '', email: '', site1: '', site2: '', vertical: '' });
   const [confirm, setConfirm] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -86,6 +89,14 @@ export default function WhatsappProfileScreen() {
       <ScrollView contentContainerStyle={[styles.content, desktopContent]} keyboardShouldPersistTaps="handled">
         {isLoading ? (
           <Text style={{ color: c.textMuted }}>Lendo o perfil no WhatsApp…</Text>
+        ) : notConnected ? (
+          <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, alignItems: 'center', gap: 10 }]} testID="wa-not-connected">
+            <Text style={[styles.title, { color: c.text, textAlign: 'center' }]}>WhatsApp oficial ainda não ligado</Text>
+            <Text style={[styles.note, { color: c.textMuted, textAlign: 'center' }]}>
+              O perfil (nome, descrição, horário) é o do número oficial da loja. Ligue o número primeiro e volte aqui.
+            </Text>
+            <AppButton variant="primary" size="md" icon="logo-whatsapp" label="Conectar o WhatsApp" style={{ alignSelf: 'center' }} onPress={() => router.push('/settings/whatsapp-connect' as any)} />
+          </View>
         ) : error ? (
           <Text style={{ color: c.danger }}>{parseApiError(error) || 'Não foi possível ler o perfil.'}</Text>
         ) : (

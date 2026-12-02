@@ -13,7 +13,8 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
-import { Text, TextInput, Button, SegmentedButtons, Card, HelperText } from 'react-native-paper';
+import { Text, TextInput, Button, Card, HelperText } from 'react-native-paper';
+import { ChoiceChip } from '@/components/expenses/FormParts';
 import { useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -257,12 +258,15 @@ export default function AddTeamMemberScreen() {
               <Text style={styles.cardTitle}>Função na Loja</Text>
             </View>
 
-          <SegmentedButtons
-            value={formData.role}
-            onValueChange={(value) => setFormData({ ...formData, role: value as UserRole })}
-            buttons={roleOptions}
-            style={styles.segmented}
-          />
+          {/* 4 funções em 2 linhas: lado a lado as palavras ficavam cortadas ("Vend...", "Gere...") */}
+          <View style={styles.roleGrid}>
+            {roleOptions.map((o) => (
+              <View key={o.value} style={styles.roleCell}>
+                <ChoiceChip label={o.label} selected={formData.role === o.value}
+                  onPress={() => setFormData({ ...formData, role: o.value as UserRole })} />
+              </View>
+            ))}
+          </View>
 
           <View style={styles.roleDescription}>
             <Ionicons name="information-circle" size={18} color={Colors.light.textSecondary} />
@@ -461,6 +465,8 @@ const createStyles = (brand: string) => StyleSheet.create({
     marginBottom: theme.spacing.sm,
     backgroundColor: Colors.light.background,
   },
+  roleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  roleCell: { minWidth: '45%', flexGrow: 1 },
   segmented: {
     marginBottom: 12,
   },

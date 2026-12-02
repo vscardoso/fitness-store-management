@@ -732,7 +732,7 @@ export default function ProductDetailsScreen() {
                         {variant.is_active && (
                           <TouchableOpacity
                             onPress={() => askRemoveVariant(variant.id, formatVariantLabel(variant), displayStock)}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
                             accessibilityRole="button"
                             accessibilityLabel={`Excluir variação ${formatVariantLabel(variant)}`}
                             disabled={removeOneVariant.isPending}
