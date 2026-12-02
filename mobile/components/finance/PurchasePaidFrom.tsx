@@ -16,7 +16,7 @@ import { splitPurchase } from '@/utils/purchaseSplit';
 import { useBrandingColors } from '@/store/brandingStore';
 
 /** Uma opção da escolha (só uma marcada): marcada = borda e fundo da loja + visto; tocar de novo NÃO desmarca. */
-function Choice({ on, label, a11y, onPress }: { on: boolean; label: string; a11y?: string; onPress: () => void }) {
+export function Choice({ on, label, a11y, onPress }: { on: boolean; label: string; a11y?: string; onPress: () => void }) {
   const brand = useBrandingColors();
   return (
     <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={a11y ?? label}
@@ -104,7 +104,7 @@ export default function PurchasePaidFrom({ value, onChange, amount, entryDate }:
         </Text>
       ) : chosen ? (
         <Text style={styles.help}>
-          {`Sai ${formatCurrency(amount)} de ${chosen.name} agora e o saldo fica em ${formatCurrency(left)}. O desconto do fornecedor já está abatido; o frete tem o próprio "Pago com".`}
+          {`Sai ${formatCurrency(amount)} de ${chosen.name} agora e o saldo fica em ${formatCurrency(left)}. O desconto do fornecedor já está abatido; as despesas da compra (passagem, frete) têm a própria escolha de conta.`}
         </Text>
       ) : value.outside ? (
         <Text style={styles.help}>Não desconta de nenhuma conta. Use quando você pagou com dinheiro que não é da loja.</Text>

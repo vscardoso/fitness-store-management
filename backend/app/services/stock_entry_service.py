@@ -784,6 +784,7 @@ class StockEntryService:
                 expense_date=entry.entry_date,
                 tenant_id=tenant_id,
                 stock_entry_id=entry.id,
+                account_id=c.get("account_id"),
             ))
         await self.db.flush()
 

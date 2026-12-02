@@ -332,7 +332,7 @@ export const DINHEIRO: HelpEntry[] = [
     ],
     goodToKnow: [
       'Se houver um pedido em andamento, ele aparece no topo com “Ver pedidos” e a despesa fica travada (um cadeado na lista): não dá para editar nem apagar até o pedido ser decidido ou cancelado.',
-      'De qual conta saiu e se é de lote não mudam aqui: para trocar, exclua e lance de novo.',
+      'Em “Pago com” dá para corrigir de qual conta saiu o dinheiro (ou deixar sem conta). O lote da despesa não muda aqui.',
       'Excluir devolve o valor para a conta e refaz o custo do lote.',
       'Só o admin exclui.',
     ],

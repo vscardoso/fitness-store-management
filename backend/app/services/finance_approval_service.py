@@ -259,8 +259,8 @@ class FinanceApprovalService:
                     novo.append(f"valor {brl(x.amount)} → {brl(_q(data['amount']))}")
                 if data.get("expense_date") is not None and str(data["expense_date"])[:10] != x.expense_date.isoformat():
                     novo.append(f"dia {x.expense_date:%d/%m/%Y} → {parse_day(data['expense_date'], 'Data'):%d/%m/%Y}")
-                if new_acc is not None and new_acc != x.account_id:
-                    novo.append(f"conta {accs[x.account_id].name if x.account_id in accs else '?'} → {accs[new_acc].name if new_acc in accs else '?'}")
+                if "account_id" in data and new_acc != x.account_id:     # inclusive tirar a conta (vira "sem conta")
+                    novo.append(f"conta {accs[x.account_id].name if x.account_id in accs else 'sem conta'} → {accs[new_acc].name if new_acc in accs else 'sem conta'}")
                 if not novo:
                     return None          # categoria, descrição ou observação: não mexe em saldo
             where = accs[x.account_id].name if x.account_id in accs else "banco"

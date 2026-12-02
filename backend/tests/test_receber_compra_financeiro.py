@@ -62,7 +62,8 @@ async def test_compra_paga_do_banco_tira_so_a_mercadoria_menos_o_desconto(test_c
     entry_id = r.json()["entry_id"]
     assert r.json()["total_cost"] == 216.0                                   # 3 x 22 + 5 x 30, antes do desconto
     n = await _saldo(test_client, h, "Nubank")
-    assert n["breakdown"]["purchases_paid"] == 206.0 and n["balance"] == 1000.0 - 206.0   # 216 - desconto 10; frete fora
+    assert n["breakdown"]["purchases_paid"] == 206.0                         # mercadoria: 216 - desconto 10
+    assert n["balance"] == 1000.0 - 206.0 - 25.50                             # + despesas da compra (25,50) da mesma conta
     assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 150.0                    # a outra conta não mexe
     pend1 = await _pend(test_client, h)
     assert pend1["count"] == pend0["count"] and entry_id not in [e["id"] for e in pend1["entries"]]   # já tem conta
@@ -78,7 +79,7 @@ async def test_mesmo_envio_repetido_nao_cobra_duas_vezes(test_client, async_sess
     b = await test_client.post(REC, headers=h, json=corpo)                   # resposta perdida: o app reenvia o MESMO pedido
     assert a.status_code == 201 and b.status_code == 201, (a.text, b.text)
     assert b.json()["replay"] is True and b.json()["entry_id"] == a.json()["entry_id"]
-    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 206.0       # cobrou uma vez só
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 206.0 - 25.50   # cobrou uma vez só (mercadoria + despesas)
     async_session.expire_all()
     n = (await async_session.execute(select(func.count()).select_from(StockEntry).where(StockEntry.id == a.json()["entry_id"]))).scalar()
     assert n == 1
@@ -129,7 +130,7 @@ async def test_gaveta_primeiro_e_o_resto_do_banco(test_client, async_session, te
     assert r.status_code == 201, r.text
     # 206 de mercadoria: a gaveta paga os 150 que tem e o banco paga os 56 que faltam
     assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 0.0
-    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 56.0
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 56.0 - 25.50   # despesas da compra saem do banco escolhido
     e = (await async_session.execute(select(StockEntry).where(StockEntry.id == r.json()["entry_id"]))).scalar_one()
     assert e.paid_account_id == nu and Decimal(str(e.paid_cash_amount)) == Decimal("150.00")
 
@@ -368,3 +369,61 @@ async def test_muitos_lancamentos_na_mesma_entrada_nao_derrubam_a_lista(test_cli
     # repetir um envio antigo continua sem lançar de novo
     rep = await test_client.post(REC, headers=h, json={**_uma_peca(cat, "Perfume Repetido Teste", "20", 1, entry_id=entry_id), "client_request_id": bruto.split("[compra:")[1].split("]")[0]})
     assert rep.status_code == 201 and rep.json()["replay"] is True
+
+
+
+async def test_despesas_da_compra_saem_da_conta_escolhida_ou_de_nenhuma(test_client, async_session, test_user):
+    """Caso real (01/12/2026): R$ 841 de passagem e alimentação lançados na compra não abateram do banco."""
+    from app.models.expense import Expense
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+    # 1) despesas pela GAVETA, mercadoria pelo banco
+    r = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=nu, freight_account_id=gaveta))
+    assert r.status_code == 201, r.text
+    assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 150.0 - 25.50
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 206.0
+    exp = (await async_session.execute(select(Expense).where(Expense.stock_entry_id == r.json()["entry_id"]))).scalar_one()
+    assert exp.account_id == gaveta and exp.description == "Despesas da compra"
+    # 2) despesas pagas por fora: não tira de conta nenhuma
+    r2 = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=nu, freight_outside=True))
+    assert r2.status_code == 201, r2.text
+    assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 150.0 - 25.50
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 206.0 - 206.0
+    # 3) gaveta não fica negativa: despesa maior que a gaveta é recusada e nada fica gravado
+    antes = (await _saldo(test_client, h, "Nubank"))["balance"]
+    r3 = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=nu, freight_account_id=gaveta, freight="500"))
+    assert r3.status_code == 400 and "negativ" in r3.text.lower(), r3.text
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == antes
+    # 4) entrada que já existe: as despesas saem da conta dela
+    r4 = await test_client.post(REC, headers=h, json=_uma_peca(cat, f"Perfume DS {uuid.uuid4().hex[:4]}", "20", 1, entry_id=r.json()["entry_id"], freight="10"))
+    assert r4.status_code == 201, r4.text
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == antes - 20.0 - 10.0
+
+
+async def test_corrigir_pago_com_da_despesa_da_compra(test_client, async_session, test_user):
+    """A despesa da compra lançada sem conta ganha a conta pela correção; mexer em banco pede motivo; gaveta não fica negativa."""
+    from app.models.expense import Expense
+    from tests.test_financeiro import _so_um_admin
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    t_id = (await async_session.execute(select(StockEntry.tenant_id).limit(1))).scalar()
+    await _so_um_admin(async_session, t_id, test_user)
+    cat = await _cat(test_client, h)
+    r = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=nu, freight_outside=True, freight="841"))
+    assert r.status_code == 201, r.text
+    exp = (await async_session.execute(select(Expense).where(Expense.stock_entry_id == r.json()["entry_id"]))).scalar_one()
+    assert exp.account_id is None
+    base = (await _saldo(test_client, h, "Nubank"))["balance"]
+    url = f"/api/v1/expenses/{exp.id}"
+    sem_motivo = await test_client.put(url, headers=h, json={"account_id": nu})
+    assert sem_motivo.status_code == 400 and "motivo" in sem_motivo.text
+    ok = await test_client.put(url, headers=h, params={"reason": "Passagem e alimentação da viagem pagas no Nubank"}, json={"account_id": nu})
+    assert ok.status_code == 200, ok.text
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == base - 841.0
+    # tirar a conta do banco também pede motivo
+    tirar = await test_client.put(url, headers=h, json={"account_id": None})
+    assert tirar.status_code == 400 and "motivo" in tirar.text
+    # trocar para a gaveta (150) com 841: ficaria negativa, recusa e nada muda
+    gav = await test_client.put(url, headers=h, params={"reason": "Na verdade foi pago com o dinheiro da gaveta"}, json={"account_id": gaveta})
+    assert gav.status_code == 400 and "negativa" in gav.text, gav.text
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == base - 841.0
+    assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 150.0

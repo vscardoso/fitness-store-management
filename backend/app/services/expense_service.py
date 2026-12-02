@@ -350,6 +350,14 @@ class ExpenseService:
         for field, value in changes.items():
             setattr(exp, field, value)
         await self.db.flush()
+        if exp.account_id and any(f in changes for f in ("account_id", "amount", "expense_date")):
+            # a conta nova (ou o valor novo) não pode deixar a gaveta negativa
+            from app.services.finance_service import FinanceService
+            try:
+                await FinanceService(self.db)._refuse_negative_cash(tenant_id, {exp.account_id})
+            except Exception:
+                await self.db.rollback()
+                raise
         await self._reallocate({old_entry, exp.stock_entry_id}, tenant_id)
         await self.db.commit()
         # recarrega com a categoria (trocar a categoria deixa a relação velha e a resposta falhava ao ler o nome dela)

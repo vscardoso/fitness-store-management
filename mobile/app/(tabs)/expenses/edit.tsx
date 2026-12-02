@@ -7,6 +7,7 @@
  * Salvar fica num rodapé fixo; Excluir (só admin) fica separado no fim, com o aviso do que acontece em despesa paga por banco.
  */
 import React, { useState, useEffect } from 'react';
+import { Choice } from '@/components/finance/PurchasePaidFrom';
 import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { TextInput, Text, Switch } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -65,6 +66,7 @@ export default function EditExpenseScreen() {
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurrenceDay, setRecurrenceDay] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ExpenseCategory | null>(null);
+  const [accountId, setAccountId] = useState<number | null>(null);   // Pago com (corrigível: antes só se via)
   const [moreOpen, setMoreOpen] = useState(false);
 
   const [errorDialog, setErrorDialog] = useState(false);
@@ -97,6 +99,7 @@ export default function EditExpenseScreen() {
       setIsRecurring(expense.is_recurring);
       setRecurrenceDay(expense.recurrence_day ? String(expense.recurrence_day) : '');
       setSelectedCategory(expense.category ?? null);
+      setAccountId(expense.account_id ?? null);
     }
   }, [expense]);
 
@@ -154,6 +157,7 @@ export default function EditExpenseScreen() {
       is_recurring: isRecurring,
       recurrence_day: isRecurring && recurrenceDay ? parseInt(recurrenceDay) : null,
       category_id: selectedCategory?.id ?? null,
+      ...(accountId !== (expense?.account_id ?? null) ? { account_id: accountId } : {}),
     });
   };
 
@@ -256,8 +260,22 @@ export default function EditExpenseScreen() {
                 disabled={locked}
               />
               <CategoryField categories={categories ?? []} value={selectedCategory} onChange={setSelectedCategory} disabled={locked} />
-              {(!!expense?.account_id || !!expense?.stock_entry_id) && (
-                <Text style={styles.help}>A conta de onde saiu o dinheiro e o lote não mudam aqui. Para trocar, exclua a despesa e lance de novo.</Text>
+              {!!finance?.started && !expense?.payable_id && (
+                <View style={{ gap: 6 }} testID="expense-paid-from">
+                  <Text style={styles.switchLabel}>Pago com</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {finance.accounts.filter((a) => a.kind !== 'card').map((a) => (
+                      <Choice key={a.id} on={accountId === a.id} label={a.name} onPress={() => !locked && setAccountId(a.id)} />
+                    ))}
+                    <Choice on={accountId === null} label="Sem conta" onPress={() => !locked && setAccountId(null)} />
+                  </View>
+                  <Text style={styles.help}>
+                    {accountId === null ? 'Sem conta: não tira dinheiro de nenhuma conta.' : 'O saldo da conta escolhida cai pelo valor desta despesa.'}
+                  </Text>
+                </View>
+              )}
+              {!!expense?.stock_entry_id && (
+                <Text style={styles.help}>O lote desta despesa não muda aqui.</Text>
               )}
             </FormSection>
 

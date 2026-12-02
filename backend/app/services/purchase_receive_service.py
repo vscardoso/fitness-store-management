@@ -228,7 +228,19 @@ class PurchaseReceiveService(StockEntryService):
         paid_with_cash = bool(payload.get("paid_with_cash"))
         if paid_with_cash and not paid_account_id and not target_entry_id:
             raise InvalidEntryData("Para pagar com a gaveta e o resto de um banco, escolha o banco.")
+        # De onde saíram as despesas da compra (passagem, alimentação, frete): "freight_account_id" escolhido na tela;
+        # sem ele, a mesma conta da compra (ou da entrada que já existe). "freight_outside" = não saiu das contas do app.
+        freight_account_id = payload.get("freight_account_id")
+        if freight_account_id in ("", 0, False):
+            freight_account_id = None
+        if freight_account_id is not None:
+            try:
+                freight_account_id = int(freight_account_id)
+            except (TypeError, ValueError):
+                raise InvalidEntryData("Conta das despesas da compra inválida")
+        freight_outside = bool(payload.get("freight_outside"))
         return {"items": clean_items, "entry_type": entry_type, "entry_date": entry_date, "supplier": default_supplier,
+                "freight_account_id": freight_account_id, "freight_outside": freight_outside,
                 "target_entry_id": target_entry_id, "paid_account_id": paid_account_id, "paid_outside": paid_outside, "paid_with_cash": paid_with_cash,
                 "freight": freight, "discounts": discounts, "request_id": request_id,
                 "entry_code": (payload.get("entry_code") or "").strip(), "notes": (payload.get("notes") or "").strip() or None,
@@ -423,7 +435,22 @@ class PurchaseReceiveService(StockEntryService):
             await self.db.flush()
 
             if plan["freight"] > 0:
-                await self._add_entry_costs(entry, [{"description": "Frete da compra", "amount": plan["freight"]}], tenant_id)
+                # as despesas da compra saem de uma conta (antes ficavam sem conta e o saldo do banco não abatia: 01/12/2026)
+                f_acc = None
+                if not plan["freight_outside"]:
+                    f_acc = plan["freight_account_id"] or (
+                        target.paid_account_id if target is not None else (None if plan["paid_outside"] else plan["paid_account_id"]))
+                if f_acc is not None:
+                    from app.services.finance_service import FinanceService as _FinF
+                    _ff = _FinF(self.db)
+                    acc_f = await _ff._account(tenant_id, f_acc)          # 404/erro se a conta não é da loja
+                    if getattr(acc_f, "kind", None) == "card":
+                        raise InvalidEntryData("Despesa da compra não sai da maquininha: escolha a gaveta ou um banco")
+                    await _ff.ensure_open_month(tenant_id, entry.entry_date)
+                await self._add_entry_costs(entry, [{"description": "Despesas da compra", "amount": plan["freight"], "account_id": f_acc}], tenant_id)
+                if f_acc is not None:
+                    await self.db.flush()
+                    await _ff._refuse_negative_cash(tenant_id, {f_acc})
             if target is not None and plan["paid_with_cash"]:
                 if not target.paid_account_id:
                     raise InvalidEntryData("Esta entrada ainda não tem conta de pagamento: escolha de onde saiu o dinheiro em Financeiro, Compras sem conta")

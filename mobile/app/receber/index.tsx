@@ -36,7 +36,7 @@ import { scanProductImage } from '@/services/aiService';
 import { requestCameraPermissionFriendly, requestGalleryPermissionFriendly } from '@/utils/permissions';
 import { confidentDuplicate, presetFromScan, type ScanPreset } from '@/utils/scanPreset';
 import { DEFAULT_COLORS } from '@/types/productVariant';
-import PurchasePaidFrom, { NO_PURCHASE_PAYMENT, type PurchasePayment } from '@/components/finance/PurchasePaidFrom';
+import PurchasePaidFrom, { Choice, NO_PURCHASE_PAYMENT, type PurchasePayment } from '@/components/finance/PurchasePaidFrom';
 import { Colors, theme } from '@/constants/Colors';
 import { useAuth } from '@/hooks/useAuth';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
@@ -95,6 +95,8 @@ function ReceberCompra() {
   const [labelNote, setLabelNote] = useState('');
   const [submitError, setSubmitError] = useState('');
   const [freightText, setFreightText] = useState('');
+  // de onde saíram as despesas da compra: a mesma conta da compra (padrão), outra conta, ou fora das contas do app
+  const [freightFrom, setFreightFrom] = useState<'same' | 'outside' | number>('same');
   const [discountText, setDiscountText] = useState<Record<string, string>>({});
   const [pay, setPay] = useState<PurchasePayment>(NO_PURCHASE_PAYMENT);   // de onde saiu o dinheiro (Financeiro); fica na tela, não no rascunho
   const [scanSheet, setScanSheet] = useState(false);
@@ -409,8 +411,9 @@ function ReceberCompra() {
     mutationFn: () => {
       const base = buildPayload(draft!);
       // entrada que já existe: data, tipo e a conta que pagou são os dela (desconto de fornecedor e "pago com" não vão no pedido)
-      if (target) { const { entry_date: _d, supplier_discounts: _s, ...rest } = base as Record<string, unknown>; return receivePurchase({ ...rest, entry_id: target.id, ...(canCashFirst && cashFirst ? { paid_with_cash: true } : {}) }); }
-      return receivePurchase({ ...base, ...paymentFields(pay) });
+      const freightFields = freightFrom === 'outside' ? { freight_outside: true } : typeof freightFrom === 'number' ? { freight_account_id: freightFrom } : {};
+      if (target) { const { entry_date: _d, supplier_discounts: _s, ...rest } = base as Record<string, unknown>; return receivePurchase({ ...rest, ...freightFields, entry_id: target.id, ...(canCashFirst && cashFirst ? { paid_with_cash: true } : {}) }); }
+      return receivePurchase({ ...base, ...freightFields, ...paymentFields(pay) });
     },
     onSuccess: async (res) => {
       setSubmitError('');
@@ -463,6 +466,7 @@ function ReceberCompra() {
     setSubmitError('');
     setQuery('');
     setFreightText('');
+    setFreightFrom('same');
     setDiscountText({});
     setPay(NO_PURCHASE_PAYMENT);
     setTarget(null);
@@ -616,17 +620,44 @@ function ReceberCompra() {
           </View>
 
           <View style={styles.card}>
-            <TextInput mode="outlined" label="Frete e outras despesas (opcional)" value={freightText} keyboardType="decimal-pad"
+            <TextInput mode="outlined" label="Despesas da compra (opcional)" value={freightText} keyboardType="decimal-pad"
               left={<TextInput.Affix text="R$" />} activeOutlineColor={brand.primary}
               onChangeText={(v) => { const m = moneyInput(v); setFreightText(m); setDraft((d) => (d ? { ...d, freight: parseMoneyBr(m) ?? 0 } : d)); }} />
             <Text style={styles.muted}>
               {draft.freight > 0 || discountTotal(draft) > 0
                 ? `O custo real de cada peça ${extra >= 0 ? 'sobe' : 'cai'} ${formatCurrency(Math.abs(extra))} (rateado nas ${t.pieces} peças).`
-                : 'Frete, embalagem, passagem: entram no custo de cada peça. Sem despesas nem desconto, o custo fica como digitado.'}
+                : 'Passagem, alimentação, frete, embalagem: entram no custo de cada peça. Sem despesas nem desconto, o custo fica como digitado.'}
             </Text>
           </View>
 
           {!target && <PurchasePaidFrom value={pay} onChange={setPay} amount={Math.max(0, t.value - discountTotal(draft))} entryDate={draft.date} />}
+
+          {/* despesas da compra (passagem, alimentação, frete) também saem de uma conta: antes não abatiam do banco */}
+          {!!finance?.started && draft.freight > 0 && (() => {
+            const sameAcc = target
+              ? finance.accounts.find((a) => a.id === target.paid_account_id)
+              : (!pay.outside && pay.accountId ? finance.accounts.find((a) => a.id === pay.accountId) : undefined);
+            const chosen = freightFrom === 'same' ? sameAcc : typeof freightFrom === 'number' ? finance.accounts.find((a) => a.id === freightFrom) : undefined;
+            return (
+              <View style={styles.card} testID="freight-paid-from">
+                <Text style={styles.cardTitle}>De onde saíram as despesas ({formatCurrency(draft.freight)})</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <Choice on={freightFrom === 'same'} label={sameAcc ? `Mesma da compra (${sameAcc.name})` : 'Mesma conta da compra'}
+                    onPress={() => setFreightFrom('same')} />
+                  {finance.accounts.filter((a) => a.kind !== 'card' && a.id !== sameAcc?.id).map((a) => (
+                    <Choice key={a.id} on={freightFrom === a.id} label={`${a.name} · ${formatCurrency(a.balance)}`}
+                      onPress={() => setFreightFrom(a.id)} />
+                  ))}
+                  <Choice on={freightFrom === 'outside'} label="Não saiu das contas do app" onPress={() => setFreightFrom('outside')} />
+                </View>
+                <Text style={styles.muted}>
+                  {chosen ? `Sai ${formatCurrency(draft.freight)} de ${chosen.name}.`
+                    : freightFrom === 'outside' ? 'Não desconta de nenhuma conta (pago com dinheiro que não é da loja).'
+                    : 'A compra ainda não tem conta: as despesas também ficam sem conta até você escolher.'}
+                </Text>
+              </View>
+            );
+          })()}
 
           {!target && <View style={styles.card}>
             <Text style={styles.cardTitle}>Dados da compra</Text>

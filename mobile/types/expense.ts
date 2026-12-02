@@ -19,6 +19,8 @@ export interface Expense {
   /** Despesa de um lote (entrada); sem lote é despesa geral da loja. */
   stock_entry_id?: number | null;
   account_id?: number | null;
+  /** Veio do pagamento de uma despesa a pagar: a conta só muda desfazendo o pagamento. */
+  payable_id?: number | null;
   is_active: boolean;
   /** Quem lançou (nome na hora do lançamento; vazio nas antigas). */
   created_by_name?: string | null;
