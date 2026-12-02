@@ -19,6 +19,7 @@ import Animated, {
 import { LinearGradient } from 'expo-linear-gradient';
 
 import PageHeader from '@/components/layout/PageHeader';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import {
@@ -108,7 +109,7 @@ export default function PrintersScreen() {
       <View style={styles.cardHeader}>
         <View style={styles.cardLeft}>
           <View style={styles.iconBox}>
-            <Text style={styles.icon}>🖨</Text>
+            <Ionicons name="print-outline" size={24} color={brandingColors.primary} />
           </View>
           <View>
             <View style={styles.nameRow}>
@@ -184,7 +185,7 @@ export default function PrintersScreen() {
             showsVerticalScrollIndicator={false}
             ListEmptyComponent={
               <View style={styles.empty}>
-                <Text style={styles.emptyIcon}>🖨</Text>
+                <Ionicons name="print-outline" size={48} color={Colors.light.textTertiary} style={{ marginBottom: theme.spacing.sm }} />
                 <Text style={styles.emptyTitle}>Nenhuma impressora</Text>
                 <Text style={styles.emptySub}>
                   Cadastre a Elgin L42 Pro para imprimir etiquetas

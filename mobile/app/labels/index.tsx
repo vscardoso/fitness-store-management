@@ -18,6 +18,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import PageHeader from '@/components/layout/PageHeader';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import { listPrintJobs, listPrinters, statusColor, statusLabel } from '@/services/printService';
@@ -109,7 +110,7 @@ export default function LabelsHubScreen() {
         {/* Status da impressora padrão */}
         <View style={styles.printerCard}>
           <View style={styles.printerIcon}>
-            <Text style={styles.printerIconText}>🖨</Text>
+            <Ionicons name="print-outline" size={28} color={brandingColors.primary} />
           </View>
           <View style={styles.printerInfo}>
             <Text style={styles.printerName}>
@@ -140,7 +141,7 @@ export default function LabelsHubScreen() {
             onPress={() => router.push('/products')}
             activeOpacity={0.7}
           >
-            <Text style={styles.actionIcon}>📦</Text>
+            <Ionicons name="cube-outline" size={28} color={brandingColors.primary} style={{ marginBottom: theme.spacing.xs }} />
             <Text style={styles.actionLabel}>Produtos</Text>
             <Text style={styles.actionSub}>Selecionar e imprimir</Text>
           </TouchableOpacity>
@@ -149,7 +150,7 @@ export default function LabelsHubScreen() {
             onPress={() => router.push('/labels/queue')}
             activeOpacity={0.7}
           >
-            <Text style={styles.actionIcon}>📋</Text>
+            <Ionicons name="list-outline" size={28} color={brandingColors.primary} style={{ marginBottom: theme.spacing.xs }} />
             <Text style={styles.actionLabel}>Histórico</Text>
             <Text style={styles.actionSub}>Jobs recentes</Text>
           </TouchableOpacity>
@@ -168,7 +169,7 @@ export default function LabelsHubScreen() {
             contentContainerStyle={{ gap: theme.spacing.sm }}
             ListEmptyComponent={
               <View style={styles.empty}>
-                <Text style={styles.emptyIcon}>🖨</Text>
+                <Ionicons name="print-outline" size={40} color={Colors.light.textTertiary} style={{ marginBottom: theme.spacing.sm }} />
                 <Text style={styles.emptyTitle}>Nenhuma impressão ainda</Text>
                 <Text style={styles.emptySub}>
                   Selecione um produto e imprima a etiqueta

@@ -1320,7 +1320,7 @@ function AddStockEntryScreen() {
               }
             />
             {parseCost(itemPrices[item.id] || '0') < parseCost(itemCosts[item.id] || '0') && (
-              <Text style={styles.warningText}>⚠️ Preço menor que o custo</Text>
+              <Text style={styles.warningText}>Atenção: preço menor que o custo</Text>
             )}
           </View>
         </View>
@@ -1429,7 +1429,7 @@ function AddStockEntryScreen() {
                   }
                 />
                 {parseCost(itemPrices[item.id] || '0') < parseCost(itemCosts[item.id] || '0') && (
-                  <Text style={styles.warningText}>⚠️ Preço menor que o custo</Text>
+                  <Text style={styles.warningText}>Atenção: preço menor que o custo</Text>
                 )}
               </View>
             </View>

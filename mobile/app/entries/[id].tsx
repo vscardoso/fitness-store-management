@@ -1394,7 +1394,7 @@ export default function StockEntryDetailsScreen() {
             />
           </View>
           {unmaskCurrency(editPrice) < unmaskCurrency(editCost) && (
-            <Text style={styles.helperWarning}>⚠️ Preço menor que o custo</Text>
+            <Text style={styles.helperWarning}>Atenção: preço menor que o custo</Text>
           )}
 
           <Text style={styles.inputLabel}>Fornecedor</Text>

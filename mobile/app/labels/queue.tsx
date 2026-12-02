@@ -16,6 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import PageHeader from '@/components/layout/PageHeader';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import { listPrintJobs, statusColor, statusLabel } from '@/services/printService';
@@ -125,7 +126,7 @@ export default function PrintQueueScreen() {
             refreshing={isLoading}
             ListEmptyComponent={
               <View style={styles.empty}>
-                <Text style={styles.emptyIcon}>📋</Text>
+                <Ionicons name="list-outline" size={48} color={Colors.light.textTertiary} style={{ marginBottom: theme.spacing.sm }} />
                 <Text style={styles.emptyTitle}>Nenhum job encontrado</Text>
                 <Text style={styles.emptySub}>
                   As impressões realizadas aparecem aqui
