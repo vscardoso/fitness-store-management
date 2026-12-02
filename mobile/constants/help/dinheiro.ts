@@ -131,17 +131,19 @@ export const DINHEIRO: HelpEntry[] = [
     open: '/finance/closing',
     purpose: 'Confere se o dinheiro do mês bate: quanto deveria ter em cada conta e quanto tem de verdade.',
     steps: [
-      'Escolha o mês nas setas do topo. O app abre no mês terminado que ainda não foi fechado.',
-      'Em “Conte o dinheiro”, conte a gaveta e olhe o extrato de cada banco. Digite quanto tem ou toque em “Confere” se estiver igual.',
+      'Escolha o mês nas setas do topo. O app abre no mês terminado que ainda não foi fechado. Quando todos estão fechados, abre o mês atual, com um atalho para o mês anterior logo abaixo das setas.',
+      'Com o mês terminado, em “Conte o dinheiro”, conte a gaveta e olhe o extrato de cada banco. Digite quanto tem em “Quanto tem” ou toque em “Confere” se estiver igual.',
       'Enquanto faltar conta, o cartão do topo diz quantas faltam conferir. Com todas conferidas, mostra se sobrou, faltou ou bateu certinho.',
       'Se a diferença passar de R$ 50,00, escreva a observação.',
       'Toque em “Fechar o mês” e confirme.',
       'Para ver a conta completa (o que entrou e o que saiu), abra “Como chegamos ao que deveria ter”.',
     ],
     parts: [
-      { label: 'Cartão do topo', text: 'quanto sobrou ou faltou (a diferença do caixa), a contagem de cada conta e o botão de fechar.' },
+      { label: 'Cartão do topo', text: 'muda conforme o mês. Em andamento: quanto deveria ter hoje e quando o fechamento abre. Terminado: a contagem de cada conta, a diferença do caixa e o botão de fechar. Fechado: o que foi contado, quem fechou e quando.' },
+      { label: 'Conferir o dinheiro agora', text: 'no mês em andamento, serve só para ver se o dinheiro está batendo. Nada é gravado.' },
+      { label: 'Atalho do mês anterior', text: 'aparece abaixo das setas quando o mês da tela ainda não foi fechado: mostra se o anterior está fechado e abre ele com um toque.' },
       { label: 'Como chegamos ao que deveria ter', text: 'começo do mês + entrou - saiu, com o saldo de cada conta no primeiro dia (ou no dia da implantação) e todo dinheiro que mexeu nas contas, por tipo.' },
-      { label: 'Falta receber e pagar', text: 'fiado a receber, empréstimos e despesas a pagar.' },
+      { label: 'Falta receber e pagar', text: 'fiado a receber, empréstimos e despesas a pagar. No mês atual, mostra também quanto sobraria se tudo fosse recebido e pago.' },
       { label: 'Resultado do mês e Estoque hoje', text: 'quanto vendeu e quanto sobrou de lucro; o estoque aparece só no mês atual.' },
     ],
     goodToKnow: [

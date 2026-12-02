@@ -1,9 +1,12 @@
 /**
  * Fechamento do mês: a planilha da dona em forma de tela (docs/ESTUDO_FECHAMENTO_DO_MES.md).
- * A pergunta da tela é "o dinheiro bate?": o cartão do topo reúne o resultado (sobrou, faltou ou bateu), a contagem de cada
- * conta e o botão de fechar, tudo no mesmo lugar. A conta completa (começo + entrou - saiu = deveria ter) e as outras
- * informações do mês ficam em blocos recolhidos. "Fechar o mês" grava a fotografia; o saldo contado vira o começo do mês seguinte.
- * Tudo calculado pelo servidor (backend/app/services/month_closing_service.py).
+ * A pergunta da tela é "o dinheiro bate?" e o cartão do topo responde de um jeito por fase do mês (`closingPhase`):
+ *  - em andamento: quanto deveria ter hoje em cada conta e quando o fechamento abre. A contagem fica recolhida, é só uma conferência;
+ *  - terminou e falta fechar: a contagem de cada conta (campo + "Confere"), a diferença e o botão de fechar;
+ *  - fechado: o que foi contado e quem fechou. Quem está num mês aberto vê um atalho para o mês anterior.
+ * A conta completa (começo + entrou - saiu = deveria ter) e as outras informações do mês ficam em blocos recolhidos.
+ * "Fechar o mês" grava a fotografia; o saldo contado vira o começo do mês seguinte.
+ * Tudo calculado pelo servidor (backend/app/services/month_closing_service.py); a lógica da tela está em utils/closingView.ts.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -25,9 +28,12 @@ import { isAdminRole } from '@/utils/roles';
 import { formatCurrency } from '@/utils/format';
 import { parseApiError, showApiError } from '@/utils/apiError';
 import { differenceText, parseSignedMoney, signedMoneyInput, toMoneyField } from '@/utils/cashMoney';
+import { closingPhase, countDiffs, dayAfter, lowerFirst, previousMonth, rowState } from '@/utils/closingView';
+import { plural, pluralWord } from '@/utils/plural';
 import ScreenLoader from '@/components/ui/ScreenLoader';
+import { FitText } from '@/components/ui/PriceDisplay';
 import {
-  closeMonth, getMonthClosing, listClosingMonths, reopenMonth, type ClosingMonth, type MonthClosing,
+  closeMonth, getMonthClosing, listClosingMonths, reopenMonth, type ClosingAccount, type ClosingMonth,
 } from '@/services/financeService';
 
 /** Mês que abre primeiro: o mais antigo terminado e ainda aberto; se todos fechados, o atual. */
@@ -36,6 +42,13 @@ function defaultMonth(months: ClosingMonth[]): ClosingMonth | undefined {
   const finished = months.filter((m) => m.year * 12 + m.month < now.getFullYear() * 12 + now.getMonth() + 1);
   const open = finished.filter((m) => !m.closed);
   return open[open.length - 1] ?? months[0];
+}
+
+/** "02/12/2026 às 14:57", sempre no horário da loja (o servidor guarda em UTC). */
+function closedAtText(iso: string): string {
+  const d = new Date(iso);
+  const tz = 'America/Sao_Paulo';
+  return `${d.toLocaleDateString('pt-BR', { timeZone: tz })} às ${d.toLocaleTimeString('pt-BR', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}`;
 }
 
 export default function ClosingScreen() {
@@ -76,16 +89,7 @@ export default function ClosingScreen() {
 
   const diffs = useMemo(() => {
     if (!data || data.closed) return null;
-    let total = 0; let ok = true;
-    const per = data.accounts.map((a) => {
-      const v = parseSignedMoney(counted[a.id] ?? '');
-      if (v === null) ok = false;
-      const d = v === null ? 0 : Math.round((v - a.expected) * 100) / 100;
-      total += d;
-      return { id: a.id, value: v, diff: d };
-    });
-    const filled = per.filter((x) => x.value !== null).length;
-    return { per, total: Math.round(total * 100) / 100, ok, filled };
+    return countDiffs(data.accounts, counted, parseSignedMoney);
   }, [data, counted]);
 
   const doClose = useMutation({
@@ -119,10 +123,30 @@ export default function ClosingScreen() {
     );
   }
 
+  // Falha ao abrir (a lista dos meses ou o mês escolhido): diz o que houve e dá a saída, em vez de uma tela em branco
+  const failure = months.error ?? q.error;
+  if (failure && !data) {
+    return (
+      <View style={styles.container}>
+        <PageHeader title="Fechamento do mês" subtitle="O dinheiro bate?" showBackButton backFallback="/finance" />
+        <ScrollView contentContainerStyle={[styles.content, desktop]}>
+          <View style={styles.card} testID="closing-error">
+            <Text style={styles.title}>Não foi possível abrir o fechamento</Text>
+            <Text style={styles.note}>{parseApiError(failure) || 'Tente de novo em instantes.'}</Text>
+            <AppButton variant="primary" size="md" icon="refresh" label="Tentar de novo" style={styles.left}
+              onPress={() => { months.refetch(); if (sel) q.refetch(); }} />
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
+
   const list = months.data?.months ?? [];
   const idx = list.findIndex((m) => m.year === sel?.year && m.month === sel?.month);
   const go = (step: number) => { const m = list[idx + step]; if (m) setSel({ year: m.year, month: m.month }); };
   const closed = data?.closed;
+  const phase = data ? closingPhase(closed, data.month_finished) : 'running';
+  const prev = sel ? previousMonth(list, sel.year, sel.month) : null;
   const totalDiff = closed ? closed.difference : diffs?.total ?? 0;
   const pending = !closed && !!data && !!diffs && !diffs.ok;
   const missing = pending ? data!.accounts.length - diffs!.filled : 0;
@@ -135,11 +159,6 @@ export default function ClosingScreen() {
   // por que o botão de fechar está apagado
   const closeHint = pending ? 'Confira todas as contas para fechar o mês.'
     : needNotes ? `Escreva o motivo da diferença de ${formatCurrency(Math.abs(totalDiff))} para poder fechar.` : '';
-
-  // quanto foi contado no total (só para mostrar ao lado do que deveria ter)
-  const countedTotal = !data ? 0
-    : closed ? closed.counted_total
-    : Math.round((diffs?.per ?? []).reduce((s, p) => s + (p.value ?? 0), 0) * 100) / 100;
 
   const monthBar = (
     <View style={styles.monthBar}>
@@ -160,72 +179,120 @@ export default function ClosingScreen() {
     </View>
   );
 
-  // Cartão central: resultado, contagem de cada conta, observação e a ação de fechar
-  const hero = !!data && (
+  // Atalho para o mês anterior: quem acabou de fechar um mês cai no mês seguinte e precisa achar o fechamento.
+  const prevCard = !!data && !!prev && phase !== 'closed' && (
+    <TouchableOpacity style={[styles.prevCard, !prev.closed && styles.warn]} activeOpacity={0.8} testID="closing-prev"
+      onPress={() => setSel({ year: prev.year, month: prev.month })} accessibilityRole="button"
+      accessibilityLabel={`${prev.label}, ${prev.closed ? 'fechado' : 'ainda não foi fechado'}. Abrir`}>
+      <Ionicons name={prev.closed ? 'checkmark-circle' : 'alert-circle'} size={22} color={prev.closed ? Colors.light.success : Colors.light.warning} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.prevTitle}>{prev.label}</Text>
+        <Text style={styles.small}>
+          {prev.closed ? `Fechado · ${lowerFirst(differenceText(prev.difference ?? 0, formatCurrency).text)}` : 'Ainda não foi fechado'}
+        </Text>
+      </View>
+      <Text style={[styles.prevLink, { color: brand.primary }]}>{prev.closed ? 'Ver' : 'Fechar'}</Text>
+      <Ionicons name="chevron-forward" size={18} color={brand.primary} />
+    </TouchableOpacity>
+  );
+
+  // Contagem de cada conta (mês terminado, ou conferência dentro do mês em andamento)
+  const countRows = !!data && !closed && data.accounts.map((a) => {
+    const p = diffs?.per.find((x) => x.id === a.id);
+    return (
+      <CountRow key={a.id} account={a} value={counted[a.id] ?? ''} state={rowState(p?.value ?? null, p?.diff ?? 0)} diff={p?.diff ?? 0}
+        primary={brand.primary}
+        onChange={(t) => setCounted({ ...counted, [a.id]: signedMoneyInput(t, a.kind !== 'cash') })}
+        onConfirm={() => setCounted({ ...counted, [a.id]: toMoneyField(a.expected) })} />
+    );
+  });
+
+  // Cartão central, fase 1: mês em andamento. Só diz quanto deveria ter e quando o fechamento abre.
+  const runningHero = !!data && phase === 'running' && (
+    <>
+      <View style={[styles.hero, { borderColor: Colors.light.border }]} testID="closing-hero">
+        <Text style={styles.heroLabel}>Deveria ter hoje</Text>
+        <FitText style={styles.big} minSize={20}>{formatCurrency(data.expected_total)}</FitText>
+        {data.accounts.map((a) => <Row key={a.id} label={a.name} value={a.expected} plain />)}
+        <Text style={styles.note}>{`${data.label} ainda não terminou. O fechamento abre em ${dayAfter(data.period_end)}.`}</Text>
+      </View>
+      <FoldSection title="Conferir o dinheiro agora" summary="só conferência" testID="closing-check-now">
+        <Text style={styles.small}>Conte a gaveta e olhe o extrato de cada banco. Nada é gravado: serve para ver se o dinheiro está batendo.</Text>
+        {countRows}
+        {!!diffs?.ok && (
+          <Text style={[styles.checkResult, { color: dtColor }]} accessibilityLiveRegion="polite">{dt.text}</Text>
+        )}
+      </FoldSection>
+    </>
+  );
+
+  // Cartão central, fase 2: mês terminado que falta fechar. Contagem, diferença e o botão de fechar.
+  const toCloseHero = !!data && phase === 'to_close' && (
     <View style={[styles.hero, { borderColor: pending ? Colors.light.border : dtColor }]} testID="closing-hero">
       <Text style={[styles.diff, pending && styles.diffPending, { color: pending ? Colors.light.text : dtColor }]}>{dt.text}</Text>
       <Text style={styles.note}>
-        {`Deveria ter ${formatCurrency(data.expected_total)} · ${closed ? 'contado' : pending ? 'conferido até agora' : 'você contou'} ${formatCurrency(countedTotal)}`}
+        {pending
+          ? `Deveria ter ${formatCurrency(data.expected_total)} somando ${plural(data.accounts.length, 'conta', 'contas')}`
+          : `Deveria ter ${formatCurrency(data.expected_total)} · você contou ${formatCurrency(diffs?.countedTotal ?? 0)}`}
       </Text>
 
-      <Text style={styles.sub}>{closed ? 'O que foi contado no fechamento' : 'Conte o dinheiro'}</Text>
-      {!closed && <Text style={styles.small}>Conte a gaveta e olhe o extrato de cada banco. Digite quanto tem ou toque em “Confere” se estiver igual.</Text>}
+      <Text style={styles.sub}>Conte o dinheiro</Text>
+      <Text style={styles.small}>Conte a gaveta e olhe o extrato de cada banco. Digite quanto tem ou toque em “Confere” se estiver igual.</Text>
+      {countRows}
+
+      <TextInput mode="outlined" label={!pending && Math.abs(totalDiff) >= 50 ? 'Observação (obrigatória)' : 'Observação (opcional)'}
+        value={notes} onChangeText={setNotes} multiline activeOutlineColor={brand.primary}
+        placeholder="Ex.: troco que faltou, compra paga em dinheiro sem lançar" />
+      {!!formError && <Text style={styles.error}>{formError}</Text>}
+      <AppButton variant="primary" size="lg" fullWidth label="Fechar o mês" disabled={!diffs?.ok || needNotes}
+        onPress={() => { setFormError(''); setConfirm('close'); }} />
+      {!!closeHint && <Text style={styles.hint} accessibilityLiveRegion="polite">{closeHint}</Text>}
+    </View>
+  );
+
+  // Cartão central, fase 3: mês fechado. O que foi contado, quem fechou e quando. Sem repetir o que deveria ter quando bateu.
+  const closedHero = !!data && !!closed && (
+    <View style={[styles.hero, { borderColor: dtColor }]} testID="closing-hero">
+      <Text style={[styles.diff, { color: dtColor }]}>{dt.text}</Text>
+      <Text style={styles.note}>
+        {closed.difference === 0
+          ? `Total contado ${formatCurrency(closed.counted_total)}`
+          : `Deveria ter ${formatCurrency(data.expected_total)} · contado ${formatCurrency(closed.counted_total)}`}
+      </Text>
+      <Text style={styles.small}>
+        Fechado {closed.closed_by_name ? `por ${closed.closed_by_name} ` : ''}em {closedAtText(closed.closed_at)}.
+      </Text>
+
+      <Text style={styles.sub}>O que foi contado</Text>
       {data.accounts.map((a) => {
-        const p = diffs?.per.find((x) => x.id === a.id);
-        const d = closed ? a.difference ?? 0 : p?.diff ?? 0;
-        const done = closed || (p?.value ?? null) !== null;
+        const d = a.difference ?? 0;
         return (
-          <View key={a.id} style={styles.countRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowLabel}>{a.name}</Text>
-              <Text style={styles.small}>Deveria ter {formatCurrency(a.expected)}</Text>
-              {!closed && !done && (
-                <AppButton variant="text" size="sm" icon="checkmark" label="Confere" style={styles.left}
-                  onPress={() => setCounted({ ...counted, [a.id]: toMoneyField(a.expected) })} />
-              )}
-              {!closed && done && d === 0 && <Text style={[styles.small, { color: Colors.light.success }]}>Conferido</Text>}
-              {done && d !== 0 && <Text style={[styles.small, { color: d < 0 ? Colors.light.error : Colors.light.success }]}>{differenceText(d, formatCurrency).text}</Text>}
-            </View>
-            {closed ? (
-              <Text style={styles.rowValue}>{formatCurrency(a.counted ?? a.expected)}</Text>
-            ) : (
-              <TextInput mode="outlined" dense style={styles.input} value={counted[a.id] ?? ''} keyboardType="numbers-and-punctuation"
-                left={<TextInput.Affix text="R$" />} accessibilityLabel={`Quanto tem em ${a.name}`}
-                onChangeText={(t) => setCounted({ ...counted, [a.id]: signedMoneyInput(t, a.kind !== 'cash') })}
-                activeOutlineColor={brand.primary} />
+          <View key={a.id}>
+            <Row label={a.name} value={a.counted ?? a.expected} plain />
+            {d !== 0 && (
+              <Text style={[styles.small, { color: d < 0 ? Colors.light.error : Colors.light.success }]}>
+                {`Deveria ter ${formatCurrency(a.expected)} · ${lowerFirst(differenceText(d, formatCurrency).text)}`}
+              </Text>
             )}
           </View>
         );
       })}
-
-      {closed ? (
-        <>
-          {!!closed.notes && <Text style={styles.note}>Observação: {closed.notes}</Text>}
-          <Text style={styles.small}>
-            Fechado {closed.closed_by_name ? `por ${closed.closed_by_name} ` : ''}em {new Date(closed.closed_at).toLocaleString('pt-BR')}.
-          </Text>
-          {admin && closed.is_latest && (
-            <AppButton variant="outlined" size="md" label="Reabrir o mês" onPress={() => setConfirm('reopen')} style={styles.left} />
-          )}
-        </>
-      ) : (
-        <>
-          <TextInput mode="outlined" label={!pending && Math.abs(totalDiff) >= 50 ? 'Observação (obrigatória)' : 'Observação (opcional)'}
-            value={notes} onChangeText={setNotes} multiline activeOutlineColor={brand.primary}
-            placeholder="Ex.: troco que faltou, compra paga em dinheiro sem lançar" />
-          {!!formError && <Text style={styles.error}>{formError}</Text>}
-          {data.month_finished ? (
-            <>
-              <AppButton variant="primary" size="lg" fullWidth label="Fechar o mês" disabled={!diffs?.ok || needNotes}
-                onPress={() => { setFormError(''); setConfirm('close'); }} />
-              {!!closeHint && <Text style={styles.hint} accessibilityLiveRegion="polite">{closeHint}</Text>}
-            </>
-          ) : (
-            <Text style={styles.small}>O mês ainda não terminou. Dá para conferir agora e fechar no último dia.</Text>
-          )}
-        </>
+      {!!closed.notes && <Text style={styles.note}>Observação: {closed.notes}</Text>}
+      {admin && closed.is_latest && (
+        <View style={styles.reopenBox}>
+          <Text style={styles.small}>Errou a contagem? Reabra o mês, corrija e feche de novo.</Text>
+          <AppButton variant="outlined" size="md" label="Reabrir o mês" onPress={() => setConfirm('reopen')} style={styles.left} />
+        </View>
       )}
     </View>
+  );
+
+  const hero = (
+    <>
+      {runningHero}
+      {toCloseHero}
+      {closedHero}
+    </>
   );
 
   const warnings = !!data && !!closed && (
@@ -261,7 +328,7 @@ export default function ClosingScreen() {
           {data.entered.other.map((o) => <Row key={o.kind} label={o.label} value={o.amount} />)}
           <Row label="Colocado no caixa" value={data.entered.cash_register_in} />
           {!!data.entered.sales_on_account && (
-            <Text style={styles.small}>Vendido no fiado no mês: {formatCurrency(data.entered.sales_on_account)} (entra quando ela pagar).</Text>
+            <Text style={styles.small}>Vendido no fiado no mês: {formatCurrency(data.entered.sales_on_account)} (entra quando o cliente pagar).</Text>
           )}
         </Block>
         <Block title="Saiu" total={-data.left.total || 0}>
@@ -272,8 +339,9 @@ export default function ClosingScreen() {
           <Row label="Tirado do caixa" value={-data.left.cash_register_out} />
           {!!data.left.expenses_without_account.count && (
             <Text style={styles.small}>
-              {data.left.expenses_without_account.count} despesa(s) sem dizer de onde saiu o dinheiro ({formatCurrency(data.left.expenses_without_account.amount)}):
-              não entram aqui. Se saíram de uma conta, edite a despesa e escolha “Pago com”.
+              {plural(data.left.expenses_without_account.count, 'despesa', 'despesas')} sem dizer de onde saiu o dinheiro ({formatCurrency(data.left.expenses_without_account.amount)}):
+              {' '}{pluralWord(data.left.expenses_without_account.count, 'não entra', 'não entram')} aqui.
+              {' '}Se {pluralWord(data.left.expenses_without_account.count, 'saiu', 'saíram')} de uma conta, edite a despesa e escolha “Pago com”.
             </Text>
           )}
         </Block>
@@ -283,25 +351,23 @@ export default function ClosingScreen() {
         )}
       </FoldSection>
 
-      <Text style={styles.eyebrow}>MAIS SOBRE O MÊS</Text>
-      {idx === 0 && (
-        <FoldSection title="Total geral de hoje" summary={formatCurrency(data.expected_total + data.to_receive.fiado_open + data.to_receive.loans - data.to_pay.payables_open - data.to_pay.loans)}>
-          <Row label="Dinheiro nas contas (gaveta, bancos e maquininha)" value={data.expected_total} plain />
-          <Row label="Fiado e empréstimos a receber" value={data.to_receive.fiado_open + data.to_receive.loans} plain />
-          <Row label="Despesas e empréstimos a pagar" value={-(data.to_pay.payables_open + data.to_pay.loans)} plain />
-          <Row label="Sobraria se tudo fosse recebido e pago"
-            value={data.expected_total + data.to_receive.fiado_open + data.to_receive.loans - data.to_pay.payables_open - data.to_pay.loans} plain bold />
-          <Text style={styles.small}>
-            O estoque (R$ {data.stock.cost_value.toFixed(2).replace('.', ',')} a preço de custo) não entra: não é dinheiro. Isto é só uma conta de hoje, nada é lançado.
-          </Text>
-        </FoldSection>
-      )}
-      <FoldSection title="Falta receber e pagar" summary={pendingNet >= 0 ? `a favor ${formatCurrency(pendingNet)}` : `contra ${formatCurrency(-pendingNet)}`}>
+      <Text style={styles.moreTitle}>Mais sobre o mês</Text>
+      <FoldSection title="Falta receber e pagar" summary={pendingNet >= 0 ? `a favor ${formatCurrency(pendingNet)}` : `contra ${formatCurrency(-pendingNet)}`} testID="closing-pending">
+        <Text style={styles.small}>{phase === 'closed' ? 'Posição de quando o mês foi fechado.' : 'Posição de hoje.'}</Text>
+        {idx === 0 && <Row label="Dinheiro nas contas (gaveta, bancos e maquininha)" value={data.expected_total} plain />}
         <Row label="Fiado a receber" value={data.to_receive.fiado_open} plain />
-        {!!data.to_receive.fiado_overdue && <Row label="  ...já vencido" value={data.to_receive.fiado_overdue} plain />}
-        <Row label="Empréstimos a receber" value={data.to_receive.loans} plain />
+        {!!data.to_receive.fiado_overdue && <Row label="Já vencido" value={data.to_receive.fiado_overdue} plain indent />}
+        <Row label="Empréstimos a receber" value={data.to_receive.loans} />
         <Row label="Despesas a pagar" value={-data.to_pay.payables_open} plain />
-        <Row label="Empréstimos que a loja deve" value={-data.to_pay.loans} plain />
+        <Row label="Empréstimos que a loja deve" value={-data.to_pay.loans} />
+        {idx === 0 && (
+          <>
+            <Row label="Sobraria se tudo fosse recebido e pago" value={Math.round((data.expected_total + pendingNet) * 100) / 100} plain bold />
+            <Text style={styles.small}>
+              O estoque ({formatCurrency(data.stock.cost_value)} a preço de custo) não entra: não é dinheiro. É só uma conta de hoje, nada é lançado.
+            </Text>
+          </>
+        )}
       </FoldSection>
       <FoldSection title="Resultado do mês" summary={`lucro ${formatCurrency(data.result.profit)}`} summaryColor={data.result.profit < 0 ? Colors.light.error : undefined}>
         <Row label={`Vendas (${data.result.sales_count})`} value={data.result.revenue} plain />
@@ -311,7 +377,7 @@ export default function ClosingScreen() {
         <Text style={styles.small}>Retirada de sócio, empréstimo e fatura do cartão não entram aqui.</Text>
       </FoldSection>
       {idx === 0 && (
-        <FoldSection title="Estoque hoje" summary={`${data.stock.pieces} peças`}>
+        <FoldSection title="Estoque hoje" summary={plural(data.stock.pieces, 'peça', 'peças')}>
           <Row label="Peças" value={data.stock.pieces} count plain />
           <Row label="A preço de venda" value={data.stock.sale_value} plain />
           <Row label="A preço de custo" value={data.stock.cost_value} plain />
@@ -325,6 +391,7 @@ export default function ClosingScreen() {
       <PageHeader title="Fechamento do mês" subtitle="O dinheiro bate?" showBackButton backFallback="/finance" />
       <ScrollView contentContainerStyle={[styles.content, desktop]} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => q.refetch()} />}>
         {monthBar}
+        {prevCard}
         {!!q.error && <Text style={styles.error}>{parseApiError(q.error)}</Text>}
         {!!data && (isDesktop ? (
           <View style={styles.columns}>
@@ -350,6 +417,41 @@ export default function ClosingScreen() {
   );
 }
 
+/**
+ * Uma conta na contagem: nome e quanto deveria ter, o campo "Quanto tem" (sempre visível, com a etiqueta) e, ao lado,
+ * o botão "Confere" para quando o valor é o mesmo. Depois de conferida mostra "Conferido" ou a diferença.
+ */
+function CountRow({ account, value, state, diff, primary, onChange, onConfirm }: {
+  account: ClosingAccount; value: string; state: 'empty' | 'ok' | 'diff'; diff: number; primary: string;
+  onChange: (text: string) => void; onConfirm: () => void;
+}) {
+  return (
+    <View style={styles.countRow} testID={`closing-count-${account.id}`}>
+      <View style={styles.countHead}>
+        <Text style={styles.countName} numberOfLines={1}>{account.name}</Text>
+        <Text style={styles.small}>Deveria ter {formatCurrency(account.expected)}</Text>
+      </View>
+      <View style={styles.countInputs}>
+        <TextInput mode="outlined" dense label="Quanto tem" style={styles.input} value={value} keyboardType="numbers-and-punctuation"
+          left={<TextInput.Affix text="R$" />} accessibilityLabel={`Quanto tem em ${account.name}`}
+          onChangeText={onChange} activeOutlineColor={primary} />
+        {state === 'empty' && <AppButton variant="outlined" size="md" icon="checkmark" label="Confere" onPress={onConfirm} />}
+        {state === 'ok' && (
+          <View style={styles.okChip}>
+            <Ionicons name="checkmark-circle" size={20} color={Colors.light.success} />
+            <Text style={styles.okText}>Conferido</Text>
+          </View>
+        )}
+      </View>
+      {state === 'diff' && (
+        <Text style={[styles.diffRow, { color: diff < 0 ? Colors.light.error : Colors.light.success }]}>
+          {differenceText(diff, formatCurrency).text}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 function Block({ title, total: rawTotal, positive, note, children }: {
   title: string; total?: number; positive?: boolean; note?: string; children: React.ReactNode;
 }) {
@@ -370,13 +472,15 @@ function Block({ title, total: rawTotal, positive, note, children }: {
   );
 }
 
-function Row({ label, value: rawValue, plain, bold, count }: { label: string; value: number; plain?: boolean; bold?: boolean; count?: boolean }) {
+function Row({ label, value: rawValue, plain, bold, count, indent }: {
+  label: string; value: number; plain?: boolean; bold?: boolean; count?: boolean; indent?: boolean;
+}) {
   const value = rawValue || 0; // nunca "-R$ 0,00"
   if (!value && !plain) return null;
   return (
-    <View style={styles.row}>
-      <Text style={[styles.rowLabel, bold && { fontWeight: theme.fontWeight.extrabold }]} numberOfLines={2}>{label}</Text>
-      <Text style={[styles.rowValue, value < 0 && { color: Colors.light.error }, bold && { fontWeight: theme.fontWeight.extrabold }]}>
+    <View style={[styles.row, indent && styles.rowIndent]}>
+      <Text style={[styles.rowLabel, indent && styles.rowMuted, bold && { fontWeight: theme.fontWeight.extrabold }]} numberOfLines={2}>{label}</Text>
+      <Text style={[styles.rowValue, indent && styles.rowMuted, value < 0 && { color: Colors.light.error }, bold && { fontWeight: theme.fontWeight.extrabold }]}>
         {count ? String(value) : formatCurrency(value)}
       </Text>
     </View>
@@ -390,10 +494,13 @@ const styles = StyleSheet.create({
   col: { flex: 1, gap: 12, minWidth: 0 },
   card: { backgroundColor: Colors.light.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: Colors.light.border, gap: 8 },
   hero: { backgroundColor: Colors.light.card, borderRadius: 16, padding: 16, borderWidth: 2, gap: 8 },
-  eyebrow: { fontSize: 12, fontWeight: theme.fontWeight.extrabold, letterSpacing: 1, color: Colors.light.textSecondary },
+  heroLabel: { fontSize: 14, fontWeight: theme.fontWeight.bold, color: Colors.light.textSecondary },
+  big: { fontSize: 32, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
+  moreTitle: { fontSize: 14, fontWeight: theme.fontWeight.extrabold, color: Colors.light.textSecondary, marginTop: 4 },
   diff: { fontSize: 32, fontWeight: theme.fontWeight.extrabold },
   diffPending: { fontSize: 24 },
-  hint: { fontSize: 13, lineHeight: 19, color: Colors.light.warning, fontWeight: theme.fontWeight.semibold, textAlign: 'center' },
+  checkResult: { fontSize: 18, fontWeight: theme.fontWeight.extrabold },
+  hint: { fontSize: 13, lineHeight: 19, color: Colors.light.text, fontWeight: theme.fontWeight.semibold, textAlign: 'center' },
   center: { alignItems: 'center' },
   chevron: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   warn: { borderColor: Colors.light.warning, backgroundColor: Colors.light.warningLight },
@@ -406,13 +513,26 @@ const styles = StyleSheet.create({
   monthBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.light.card, borderRadius: 16, padding: 12,
     borderWidth: 1, borderColor: Colors.light.border },
   monthTitle: { fontSize: 17, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
+  prevCard: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, backgroundColor: Colors.light.card, borderRadius: 16,
+    paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: Colors.light.border },
+  prevTitle: { fontSize: 14, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
+  prevLink: { fontSize: 14, fontWeight: theme.fontWeight.extrabold },
   block: { gap: 6, paddingBottom: 6 },
   blockHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   blockTotal: { fontSize: 14, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  rowIndent: { paddingLeft: 16 },
+  rowMuted: { color: Colors.light.textSecondary, fontSize: 13 },
   rowLabel: { flex: 1, fontSize: 14, color: Colors.light.text },
   rowValue: { fontSize: 14, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
-  countRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
-  input: { width: 150, backgroundColor: Colors.light.card },
+  countRow: { gap: 8, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.light.border },
+  countHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
+  countName: { flex: 1, fontSize: 15, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
+  countInputs: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  input: { flex: 1, minWidth: 0, backgroundColor: Colors.light.card },
+  reopenBox: { gap: 8, marginTop: 4, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.light.border },
+  okChip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 4 },
+  okText: { fontSize: 14, fontWeight: theme.fontWeight.bold, color: Colors.light.success },
+  diffRow: { fontSize: 13, fontWeight: theme.fontWeight.bold },
   error: { color: Colors.light.error, fontWeight: theme.fontWeight.semibold },
 });
