@@ -5,7 +5,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 
-import { FitText } from '@/components/ui/PriceDisplay';
 interface StatCardProps {
   label: string;
   value: string;
@@ -53,9 +52,14 @@ export default function StatCard({
       )}
       <Text style={[styles.label]}>{label}</Text>
       <View style={styles.valueContainer}>
-        <FitText style={[styles.value, { color }]} containerStyle={suffix ? styles.valueFitShrink : styles.valueFitFull}>
+        {/* uma linha, letra pelo comprimento do valor: o FitText media durante a animação de entrada e encolhia o
+            número até ficar menor que o rótulo; quebrar em 2 linhas partia "R$ 120,0 / 0" */}
+        <Text
+          style={[styles.value, { color, flexShrink: 1 }, String(value).length > 11 ? { fontSize: theme.fontSize.sm } : String(value).length > 8 ? { fontSize: theme.fontSize.md } : null]}
+          numberOfLines={1}
+        >
           {value}
-        </FitText>
+        </Text>
         {suffix && <Text style={[styles.suffix]}>{suffix}</Text>}
       </View>
     </Animated.View>
@@ -79,18 +83,15 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.xs,
     marginBottom: 6,
     fontWeight: theme.fontWeight.semibold,
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
     textAlign: 'center',
     color: Colors.light.textSecondary,
   },
-  valueFitFull: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-  valueFitShrink: { flexShrink: 1, minWidth: 0 },
   valueContainer: {
     flexDirection: 'row',
     alignItems: 'baseline',
     marginTop: 2,
     justifyContent: 'center',
+    alignSelf: 'stretch',      // sem isto a área do valor nascia estreita e o FitText encolhia o número até ficar menor que o rótulo
   },
   value: {
     fontSize: theme.fontSize.lg,

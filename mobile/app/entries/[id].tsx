@@ -954,7 +954,7 @@ export default function StockEntryDetailsScreen() {
           <View style={styles.card}>
               <View style={styles.sectionHeader}>
                 <Ionicons name="alert-circle-outline" size={20} color={Colors.light.warning} />
-                <Text style={styles.sectionTitle}>Produtos Parados</Text>
+                <Text style={styles.sectionTitle}>Produtos parados</Text>
               </View>
               {(showAllSlow ? slowMovers : slowMovers.slice(0, 3)).map((item, index) => (
                 <View key={item.id} style={styles.rankItem}>
@@ -963,6 +963,10 @@ export default function StockEntryDetailsScreen() {
                   </View>
                   <View style={styles.rankInfo}>
                     <Text style={styles.rankName}>{item.product_name}</Text>
+                    {/* sem cor/tamanho a mesma peça aparecia 3 vezes igual */}
+                    {!!(item as any).variant_label && (
+                      <Text style={[styles.rankMetric, { color: brandingColors.primary }]} numberOfLines={1}>{(item as any).variant_label}</Text>
+                    )}
                     <Text style={styles.rankMetric}>
                       Restam {item.quantity_remaining} de {item.quantity_received} (nenhuma vendida)
                     </Text>

@@ -237,6 +237,7 @@ export default function CustomerDetailsScreen() {
             style={[styles.quickCard, !customer.phone && styles.quickCardDisabled]}
             onPress={handleCall}
             disabled={!customer.phone}
+            accessibilityRole="button" accessibilityLabel={customer.phone ? `Ligar para ${formatPhone(customer.phone)}` : 'Telefone não cadastrado'}
             activeOpacity={0.8}
           >
             <View style={[styles.quickIconWrap, { backgroundColor: brandingColors.primary + '20' }]}>
@@ -250,10 +251,12 @@ export default function CustomerDetailsScreen() {
             </View>
           </TouchableOpacity>
 
+          {/* sem e-mail o botão não aparece: dividia a linha com "Ligar" e cortava o telefone ("(34) 99976...") */}
+          {!!customer.email && (
           <TouchableOpacity
-            style={[styles.quickCard, !customer.email && styles.quickCardDisabled]}
+            style={styles.quickCard}
             onPress={handleEmail}
-            disabled={!customer.email}
+            accessibilityRole="button" accessibilityLabel={`Mandar e-mail para ${customer.email}`}
             activeOpacity={0.8}
           >
             <View style={[styles.quickIconWrap, { backgroundColor: Colors.light.success + '20' }]}>
@@ -262,10 +265,11 @@ export default function CustomerDetailsScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.quickLabel}>Email</Text>
               <Text style={styles.quickValue} numberOfLines={1}>
-                {customer.email || 'Indisponível'}
+                {customer.email}
               </Text>
             </View>
           </TouchableOpacity>
+          )}
         </View>
 
         <FormGrid>

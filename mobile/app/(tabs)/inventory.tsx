@@ -362,7 +362,7 @@ export default function InventoryDashboard() {
         >
         {/* KPIs Principais */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Indicadores Principais</Text>
+          <Text style={styles.sectionTitle}>Resumo do estoque</Text>
           <View style={styles.statsRow}>
             <View style={styles.statCardWrapper}>
               <StatCard
@@ -399,7 +399,7 @@ export default function InventoryDashboard() {
             <View style={styles.statCardWrapper}>
               <StatCard
                 icon="alert-circle-outline"
-                label="Sem Estoque (esgotado por venda)"
+                label="Esgotados por venda"
                 value={metrics.productsOutOfStock}
                 iconColor={Colors.light.error}
                 iconBg={Colors.light.errorLight}
@@ -411,7 +411,7 @@ export default function InventoryDashboard() {
             <View style={styles.statCardWrapper}>
               <StatCard
                 icon="warning-outline"
-                label="Estoque Baixo (<3)"
+                label="Estoque baixo"
                 value={metrics.lowStockCount}
                 iconColor={Colors.light.warning}
                 iconBg={Colors.light.warningLight}
@@ -425,7 +425,7 @@ export default function InventoryDashboard() {
         {/* Performance do Período */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Performance do Período</Text>
+            <Text style={styles.sectionTitle}>Como vendeu no período</Text>
           </View>
 
           <View style={styles.periodFilterRow}>
@@ -529,7 +529,7 @@ export default function InventoryDashboard() {
 
         {/* Alertas */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Alertas de Estoque</Text>
+          <Text style={styles.sectionTitle}>Alertas de estoque</Text>
 
           {metrics.productsOutOfStock > 0 && (
             <AlertCard
@@ -570,7 +570,7 @@ export default function InventoryDashboard() {
         {/* Gráfico de Entradas por Mês */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Entradas por Mês</Text>
+            <Text style={styles.sectionTitle}>Entradas por mês</Text>
             <TouchableOpacity onPress={() => router.push('/entries')} activeOpacity={0.7}>
               <Text style={styles.seeAllText}>Ver Todas</Text>
             </TouchableOpacity>
@@ -671,7 +671,7 @@ export default function InventoryDashboard() {
         {/* Últimas Entradas */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Últimas Entradas</Text>
+            <Text style={styles.sectionTitle}>Últimas entradas</Text>
             <TouchableOpacity onPress={() => router.push('/entries')} activeOpacity={0.7}>
               <Text style={styles.seeAllText}>Ver Todas</Text>
             </TouchableOpacity>

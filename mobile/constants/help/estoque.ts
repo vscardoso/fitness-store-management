@@ -407,8 +407,8 @@ const CATEGORIAS_E_ESTOQUE: HelpEntry[] = [
     open: '/inventory',
     purpose: 'Painel do estoque com totais, alertas e as últimas compras.',
     steps: [
-      'Veja em “Indicadores Principais” quantas peças e quanto dinheiro estão no estoque.',
-      'Em “Alertas de Estoque”, toque para ver o que acabou, o que está acabando e o que está parado.',
+      'Veja em “Resumo do estoque” quantas peças e quanto dinheiro estão no estoque.',
+      'Em “Alertas de estoque”, toque para ver o que acabou, o que está acabando e o que está parado.',
       'Troque o período para ver vendas, receita e perdas de outros dias.',
     ],
     parts: [

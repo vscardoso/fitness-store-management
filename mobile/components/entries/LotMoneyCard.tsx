@@ -239,7 +239,7 @@ export default function LotMoneyCard({ entryId, canEdit }: Props) {
         </Text>
       </View>
       <Text style={styles.note}>
-        Markup de <Text style={styles.bold}>{formatPercent(a.markup_pct_total, 0)}</Text>: para cada R$ 100 que você gastou, a venda prevista põe R${' '}
+        Ganho sobre o custo de <Text style={styles.bold}>{formatPercent(a.markup_pct_total, 0)}</Text>: para cada R$ 100 que você gastou, a venda prevista põe R${' '}
         {a.markup_pct_total.toFixed(0)} de lucro por cima. Olhando pelo valor vendido, de cada R$ 100 vendidos, R${' '}
         {a.potential_margin_pct.toFixed(0)} são lucro.
       </Text>
