@@ -120,9 +120,10 @@ export default function ExpenseListScreen() {
         {summary ? <Money style={styles.summaryValue} value={Number(topValue)} testID="expense-total" /> : <ScreenLoader inline message="Calculando..." />}
         {!!summary && (
           <Text style={styles.summaryMeta}>
-            {plural(topCount, 'despesa', 'despesas')}
-            {scope === 'store' && !cat && summary.lot_count > 0 ? ` · sem ${plural(summary.lot_count, 'gasto de lote', 'gastos de lote')} (já no custo das peças)` : ''}
-            {scope === 'lot' ? ' · já estão no custo das peças' : ''}
+            {topCount === 0 && scope === 'store' ? 'Nenhuma despesa da loja' : plural(topCount, 'despesa', 'despesas')}
+            {scope === 'store' && !cat && summary.lot_count > 0
+              ? ` · ${plural(summary.lot_count, 'gasto de lote está', 'gastos de lote estão')} no custo das peças` : ''}
+            {scope === 'lot' ? (topCount === 1 ? ' · já está no custo das peças' : ' · já estão no custo das peças') : ''}
           </Text>
         )}
         <AppButton variant="text" size="sm" icon="stats-chart-outline" label="Ver resultado do mês" onPress={() => router.push('/(tabs)/expenses/resultado')} />
@@ -204,13 +205,22 @@ export default function ExpenseListScreen() {
           <EmptyState icon="search-outline" title="Nenhuma despesa assim" description="Nada combina com a busca ou a categoria neste período."
             actionLabel="Limpar filtros" onAction={() => { setQuery(''); setCategoryId(null); }} />
         ) : (
-          <EmptyState
-            icon="receipt-outline"
-            title={scope === 'lot' ? 'Nenhuma despesa de lote' : 'Nenhuma despesa no período'}
-            description="Anote aluguel, luz e outros gastos para ver quanto sobrou no mês."
-            actionLabel="Lançar despesa"
-            onAction={goCreate}
-          />
+          // sem botão "Lançar despesa" aqui: ele já fica fixo no rodapé (eram dois iguais na mesma tela)
+          <View style={styles.emptyCard} testID="expense-empty">
+            <Ionicons name="receipt-outline" size={28} color={Colors.light.textTertiary} />
+            <Text style={styles.emptyTitle}>
+              {scope === 'lot' ? 'Nenhuma despesa de lote' : scope === 'store' && (summary?.lot_count ?? 0) > 0 ? 'Nenhum gasto da loja neste período' : 'Nenhuma despesa no período'}
+            </Text>
+            <Text style={styles.emptyText}>
+              {scope === 'store' && (summary?.lot_count ?? 0) > 0
+                ? 'Aluguel, luz e outros gastos da loja aparecem aqui. Gastos de compra (passagem, frete) ficam em De lotes.'
+                : 'Lance aluguel, luz e outros gastos no botão Lançar despesa, embaixo.'}
+            </Text>
+            {scope === 'store' && (summary?.lot_count ?? 0) > 0 && (
+              <AppButton variant="outlined" size="md" icon="layers-outline" label={`Ver gastos de lote (${summary!.lot_count})`}
+                onPress={() => { setScope('lot'); setCategoryId(null); }} />
+            )}
+          </View>
         )
       }
     />
@@ -261,5 +271,10 @@ const styles = StyleSheet.create({
   chipsRow: { flexDirection: 'row', flexWrap: 'nowrap', gap: 8, alignItems: 'center' },
   dayHeader: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.bold, color: Colors.light.textSecondary, marginTop: theme.spacing.sm, marginBottom: 6 },
   listContent: { paddingHorizontal: theme.spacing.md, paddingBottom: theme.spacing.xl, paddingTop: theme.spacing.sm },
-  emptyContainer: { flexGrow: 1, paddingHorizontal: theme.spacing.md, paddingTop: theme.spacing.sm },
+  // sem flexGrow: a mensagem de lista vazia fica logo abaixo dos filtros, e o botão dela não vai para trás do rodapé fixo
+  emptyContainer: { paddingHorizontal: theme.spacing.md, paddingTop: theme.spacing.sm, paddingBottom: theme.spacing.xl },
+  // lista vazia compacta: cabe acima do rodapé fixo no celular (o EmptyState grande empurrava o botão para trás dele)
+  emptyCard: { alignItems: 'center', gap: theme.spacing.sm, paddingVertical: theme.spacing.lg, paddingHorizontal: theme.spacing.md },
+  emptyTitle: { fontSize: theme.fontSize.lg, fontWeight: theme.fontWeight.bold, color: Colors.light.text, textAlign: 'center' },
+  emptyText: { fontSize: theme.fontSize.sm, lineHeight: 20, color: Colors.light.textSecondary, textAlign: 'center', marginBottom: theme.spacing.xs },
 });

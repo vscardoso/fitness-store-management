@@ -40,8 +40,10 @@ export function ChoiceChip({ label, selected, onPress, color, icon }: {
       onPress={onPress}
       activeOpacity={0.75}
       accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, checked: selected }}
+      aria-checked={selected}
       accessibilityLabel={label}
+      hitSlop={{ top: 4, bottom: 4 }}
     >
       {!!icon && <Ionicons name={icon} size={16} color={selected ? Colors.light.white : tone} />}
       <Text style={[styles.chipText, { color: selected ? Colors.light.white : Colors.light.text }]}>{label}</Text>
@@ -109,7 +111,7 @@ const styles = StyleSheet.create({
   sectionSub: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary },
   sectionBody: { padding: theme.spacing.md, gap: theme.spacing.sm },
   chip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 99,
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, borderRadius: 99,
     borderWidth: 1.5, backgroundColor: Colors.light.white,
   },
   chipText: { fontSize: 13, fontWeight: theme.fontWeight.semibold },
