@@ -351,7 +351,7 @@ const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
     right: theme.spacing.md,
-    bottom: 24,
+    bottom: 90,      // acima da barra de baixo (Início, PDV, Menu): com 24 ficava por cima dela
     width: 56,
     height: 56,
     borderRadius: 28,

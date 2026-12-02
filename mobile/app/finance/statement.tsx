@@ -12,7 +12,6 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import PageHeader from '@/components/layout/PageHeader';
 import AppButton from '@/components/ui/AppButton';
-import Badge from '@/components/ui/Badge';
 import EmptyState from '@/components/ui/EmptyState';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { Colors, theme } from '@/constants/Colors';
@@ -295,9 +294,7 @@ export default function StatementScreen() {
               <FilterChip key={a.id} text={a.name} on={accountId === a.id} color={brand.primary} onPress={() => pick(a.id)} />
             ))}
           </ScrollView>
-          {!!rec && rec.difference !== null && (
-            <Badge label={rec.difference === 0 ? 'Bate com o saldo' : 'Não bate'} variant={rec.difference === 0 ? 'success' : 'error'} size="sm" />
-          )}
+          {/* o selo "Bate com o saldo" saiu daqui: ficava por cima dos filtros e o cartão logo abaixo já diz se bate */}
         </View>
       )}
       {accounts.length > 0 && (

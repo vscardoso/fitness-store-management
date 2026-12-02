@@ -496,13 +496,14 @@ export default function SaleDetailsScreen() {
             </View>
             <View style={styles.profitCol}>
               <Text style={styles.profitLbl}>Custo</Text>
-              <Money style={styles.profitVal} value={Number(sale.total_cost || 0)} minSize={9} color={VALUE_COLORS.negative} />
+              <Text style={[styles.profitVal, { color: VALUE_COLORS.negative }]} numberOfLines={1}>{formatCurrency(Number(sale.total_cost || 0))}</Text>
             </View>
             <View style={styles.profitSep} />
             <View style={styles.profitCol}>
               <Text style={styles.profitLbl}>Lucro</Text>
-              <Money style={styles.profitVal} value={Number(sale.total_profit ?? 0)} minSize={9}
-                color={(sale.total_profit ?? 0) >= 0 ? VALUE_COLORS.positive : VALUE_COLORS.negative} />
+              <Text style={[styles.profitVal, { color: (sale.total_profit ?? 0) >= 0 ? VALUE_COLORS.positive : VALUE_COLORS.negative }]} numberOfLines={1}>
+                {formatCurrency(Number(sale.total_profit ?? 0))}
+              </Text>
             </View>
             <View style={styles.profitSep} />
             <View style={styles.profitCol}>

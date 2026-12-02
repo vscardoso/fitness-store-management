@@ -203,8 +203,7 @@ export default function EntriesScreen() {
       {months.length === 0 && (
         <View style={styles.card}>
           <Text style={styles.title}>Nada lançado ainda</Text>
-          <Text style={styles.note}>Retirada de sócio, empréstimo e fatura do cartão aparecem aqui, mês a mês.</Text>
-          <AppButton variant="primary" size="md" icon="arrow-up-circle-outline" label="Saiu dinheiro" onPress={() => open('out')} />
+          <Text style={styles.note}>Retirada de sócio, empréstimo e fatura do cartão aparecem aqui, mês a mês. Lance pelos botões acima.</Text>
         </View>
       )}
       {months.map((g) => (

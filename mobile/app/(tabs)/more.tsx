@@ -214,28 +214,31 @@ export default function MoreScreen() {
               <Text style={styles.quickActionSubtitle}>Cadastrar</Text>
             </TouchableOpacity>
 
+            {/* Novo Produto e Nova Entrada viraram uma tela só (Receber compra): os dois atalhos levavam ao mesmo lugar */}
             <TouchableOpacity
               style={[styles.quickActionCard, { backgroundColor: '#8B5CF6' }]}
-              onPress={() => router.push('/products/wizard')}
+              onPress={() => router.push('/receber' as any)}
               activeOpacity={0.8}
-            >
-              <View style={styles.quickActionIcon}>
-                <Ionicons name="cube" size={26} color={Colors.light.white} />
-              </View>
-              <Text style={styles.quickActionTitle}>Novo Produto</Text>
-              <Text style={styles.quickActionSubtitle}>Adicionar ao catálogo</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.quickActionCard, { backgroundColor: '#EC4899' }]}
-              onPress={() => router.push('/entries/add')}
-              activeOpacity={0.8}
+              accessibilityRole="button" accessibilityLabel="Receber compra"
             >
               <View style={styles.quickActionIcon}>
                 <Ionicons name="download" size={26} color={Colors.light.white} />
               </View>
-              <Text style={styles.quickActionTitle}>Nova Entrada</Text>
-              <Text style={styles.quickActionSubtitle}>Registrar compra</Text>
+              <Text style={styles.quickActionTitle}>Receber compra</Text>
+              <Text style={styles.quickActionSubtitle}>Peças novas e já cadastradas</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.quickActionCard, { backgroundColor: '#EC4899' }]}
+              onPress={() => router.push('/products/consult' as any)}
+              activeOpacity={0.8}
+              accessibilityRole="button" accessibilityLabel="Consultar peça"
+            >
+              <View style={styles.quickActionIcon}>
+                <Ionicons name="qr-code" size={26} color={Colors.light.white} />
+              </View>
+              <Text style={styles.quickActionTitle}>Consultar peça</Text>
+              <Text style={styles.quickActionSubtitle}>Preço e estoque pela etiqueta</Text>
             </TouchableOpacity>
 
           </View>

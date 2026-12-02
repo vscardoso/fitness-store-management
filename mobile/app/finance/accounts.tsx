@@ -240,15 +240,17 @@ export default function AccountsScreen() {
         {accounts.map((a) => (
           <TouchableOpacity key={a.id} style={[styles.account, isDesktop && styles.accountWide]} onPress={() => setDetail(a)} activeOpacity={0.8}
             accessibilityRole="button" accessibilityLabel={`${a.name}: ${formatCurrency(a.balance)}`}>
+            {/* ícone e seta numa linha, nome embaixo com a largura toda: lado a lado quebravam o nome ("Maquinin ha a ...") */}
             <View style={styles.accountHead}>
               <View style={[styles.icon, { backgroundColor: brand.primary + '14' }]}>
                 <Ionicons name={ICON[a.kind]} size={18} color={brand.primary} />
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.accountName} numberOfLines={2}>{a.name}</Text>
-                <Text style={styles.accountKind}>{SUBTITLE(a)}</Text>
-              </View>
+              <View style={{ flex: 1 }} />
               <Ionicons name="chevron-forward" size={16} color={Colors.light.textTertiary} />
+            </View>
+            <View>
+              <Text style={styles.accountName} numberOfLines={2}>{a.name}</Text>
+              <Text style={styles.accountKind}>{SUBTITLE(a)}</Text>
             </View>
             <Text style={[styles.balance, a.balance < 0 && { color: Colors.light.error }]}>{formatCurrency(a.balance)}</Text>
           </TouchableOpacity>

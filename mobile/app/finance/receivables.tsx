@@ -145,7 +145,7 @@ export default function ReceivablesScreen() {
     <View style={styles.hero} testID="fiado-resumo">
       <Text style={styles.eyebrow}>A RECEBER</Text>
       <Text style={styles.big}>{formatCurrency(s?.open_total ?? 0)}</Text>
-      <Text style={styles.itemSub}>{s?.customers ?? 0} cliente(s) · {s?.installments ?? 0} parcela(s) em aberto</Text>
+      <Text style={styles.itemSub}>{(s?.customers ?? 0) === 1 ? '1 cliente' : `${s?.customers ?? 0} clientes`} · {(s?.installments ?? 0) === 1 ? '1 parcela em aberto' : `${s?.installments ?? 0} parcelas em aberto`}</Text>
       {!!split && <Text style={styles.itemSub} testID="fiado-origem">{split}</Text>}
       {(overdueTotal > 0 || !!s?.due_this_week) && (
         <View style={styles.pills}>

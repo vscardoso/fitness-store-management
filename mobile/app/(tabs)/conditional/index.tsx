@@ -420,7 +420,8 @@ export default function ConditionalShipmentsScreen() {
         />
       )}
 
-      <FAB directRoute="/(tabs)/conditional/create" />
+      {/* lista vazia já tem o botão "Novo Envio" no meio: sem o + redondo repetindo a mesma ação */}
+      {!(filteredShipments.length === 0 && filterType === 'all' && !searchQuery) && <FAB directRoute="/(tabs)/conditional/create" />}
       </View>
     </View>
   );
