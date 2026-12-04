@@ -856,7 +856,6 @@ Pedido do Victor: "preciso conseguir alterar os valores lançados no financeiro"
 - **WAHA removido do VPS (04/12/2026, ok do Victor)**: `docker compose down` em `/opt/waha` (sem `-v`) e `docker rmi devlikeapro/waha:latest`; nada do backend, nginx, n8n nem cron citava o WAHA. Disco 67% para 59% (15 GB livres). Ficou só a pasta `/opt/waha` (31 MB: compose, `.env` com a chave de API antiga, proxy `guard/` e `sessions/` do aparelho já revogado) caso alguém queira ver como era; apagar a pasta quando não houver mais interesse. As seções "WAHA" acima descrevem o que existiu antes de 22/10 e hoje não estão no ar. O caminho do WhatsApp é a Cloud API da Meta.
 - **Ainda sobrando (decisão do Victor)**: `/root/.cache` (1,1 GB, não aberto), `/root/.rustup` e `.cargo` (1,6 GB), `/var/www/provador-app.bak-antes-quantidade` (359 MB). Cache de build do Docker: só uns 610 MB e deixa o próximo deploy do backend mais lento, então não vale limpar agora.
 
-- **Ainda sobrando (decisão do Victor)**: imagem e containers do WAHA parados (2,8 GB), `/root/.cache` (1,1 GB, não aberto), `/root/.rustup` e `.cargo` (1,6 GB), `/var/www/provador-app.bak-antes-quantidade` (359 MB). Cache de build do Docker: só uns 610 MB e deixa o próximo deploy do backend mais lento, então não vale limpar agora.
 
 ## Telas de condicional remodeladas (2026-12-04)
 
