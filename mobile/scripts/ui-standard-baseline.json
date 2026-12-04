@@ -44,9 +44,9 @@
  "app/(tabs)/conditional/[id].tsx": {
   "paperButton": 0,
   "staticPrimary": 0,
-  "hexColors": 1,
-  "handButton": 9,
-  "oddWeight": 1
+  "hexColors": 0,
+  "handButton": 2,
+  "oddWeight": 0
  },
  "app/(tabs)/conditional/create.tsx": {
   "paperButton": 0,
@@ -54,13 +54,6 @@
   "hexColors": 4,
   "handButton": 10,
   "oddWeight": 6
- },
- "app/(tabs)/conditional/index.tsx": {
-  "paperButton": 0,
-  "staticPrimary": 0,
-  "hexColors": 0,
-  "handButton": 3,
-  "oddWeight": 1
  },
  "app/(tabs)/customers.tsx": {
   "paperButton": 0,

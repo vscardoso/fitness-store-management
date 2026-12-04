@@ -464,8 +464,8 @@ export default function CreateConditionalShipmentScreen() {
         }}
       >
         <PageHeader
-          title="Novo Envio"
-          subtitle={`Passo ${step} de 4`}
+          title="Novo condicional"
+          subtitle={`Passo ${step} de 4 · ${['Cliente', 'Peças', 'Ida e volta', 'Conferir'][step - 1]}`}
           showBackButton
           onBack={() => step > 1 ? handleBack() : goBackOr(router, '/(tabs)/conditional')}
         />
@@ -480,6 +480,8 @@ export default function CreateConditionalShipmentScreen() {
           transform: [{ translateY: contentAnim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }],
         }}
       >
+      {/* resumo só depois de escolher a cliente (antes mostrava "Não selecionado · 0 · R$ 0,00") */}
+      {!!selectedCustomer && (
       <View style={styles.summaryHero}>
         <View style={styles.summaryHeroRow}>
           <View style={styles.summaryHeroCell}>
@@ -488,7 +490,7 @@ export default function CreateConditionalShipmentScreen() {
           </View>
           <View style={styles.summaryHeroDivider} />
           <View style={styles.summaryHeroCellSmall}>
-            <Text style={styles.summaryHeroLabel}>Itens</Text>
+            <Text style={styles.summaryHeroLabel}>Peças</Text>
             <Text style={styles.summaryHeroValue}>{selectedItemsCount}</Text>
           </View>
           <View style={styles.summaryHeroDivider} />
@@ -497,13 +499,16 @@ export default function CreateConditionalShipmentScreen() {
             <Text style={styles.summaryHeroValue}>{formatCurrency(totalValue)}</Text>
           </View>
         </View>
-        <View style={styles.summaryHeroBadge}>
-          <Ionicons name="time-outline" size={13} color={Colors.light.textSecondary} />
-          <Text style={styles.summaryHeroBadgeText}>
-            {calculatedDays > 0 ? `Prazo estimado: ${calculatedDays} dias` : 'Defina ida e devolução para calcular o prazo'}
-          </Text>
-        </View>
+        {calculatedDays > 0 && (
+          <View style={styles.summaryHeroBadge}>
+            <Ionicons name="time-outline" size={13} color={Colors.light.textSecondary} />
+            <Text style={styles.summaryHeroBadgeText}>
+              {`Fica com a cliente ${calculatedDays} ${calculatedDays === 1 ? 'dia' : 'dias'}`}
+            </Text>
+          </View>
+        )}
       </View>
+      )}
       </Animated.View>
 
       {/* Progress Bar */}
@@ -511,9 +516,9 @@ export default function CreateConditionalShipmentScreen() {
         <View style={styles.progressFlowRow}>
           {[
             { id: 1, label: '1 Cliente' },
-            { id: 2, label: '2 Produtos' },
-            { id: 3, label: '3 Envio' },
-            { id: 4, label: '4 Revisão' },
+            { id: 2, label: '2 Peças' },
+            { id: 3, label: '3 Ida e volta' },
+            { id: 4, label: '4 Conferir' },
           ].map((progressStep) => {
             const isCompleted = step > progressStep.id;
             const isCurrent = step === progressStep.id;
@@ -524,6 +529,9 @@ export default function CreateConditionalShipmentScreen() {
                 key={progressStep.id}
                 activeOpacity={canGoToStep ? 0.75 : 1}
                 disabled={!canGoToStep}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isCurrent, disabled: !canGoToStep }}
+                accessibilityLabel={`Passo ${progressStep.label}`}
                 onPress={() => {
                   if (canGoToStep) {
                     setStep(progressStep.id as Step);

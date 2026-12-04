@@ -12,24 +12,21 @@ import {
   StatusBar,
   TouchableOpacity,
   Animated,
+  Linking,
 } from 'react-native';
 import {
   Text,
   TextInput,
-  Surface,
-  Chip,
 } from 'react-native-paper';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { LinearGradient } from 'expo-linear-gradient';
 import PageHeader from '@/components/layout/PageHeader';
-import InfoRow from '@/components/ui/InfoRow';
 import BottomSheet from '@/components/ui/BottomSheet';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import MarkAsSentModal from '@/components/conditional/MarkAsSentModal';
 import { getShipment, processReturn, cancelShipment, markAsSent } from '@/services/conditionalService';
-import { formatCurrency, formatDate, formatDateTime, formatPhone } from '@/utils/format';
+import { formatCurrency, formatDateTime, formatPhone } from '@/utils/format';
 import { Colors, VALUE_COLORS, theme } from '@/constants/Colors';
 import { useConditionalProcessingStore } from '@/store/conditionalProcessingStore';
 import { useBrandingColors } from '@/store/brandingStore';
@@ -40,15 +37,7 @@ import type {
   ProcessReturnDTO,
   ShipmentItemStatus,
 } from '@/types/conditional';
-import {
-  SHIPMENT_STATUS_COLORS,
-  SHIPMENT_STATUS_ICONS,
-  SHIPMENT_STATUS_LABELS,
-  formatDeadline,
-  getDeadlineColor,
-  isFinalStatus,
-} from '@/types/conditional';
-import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
+import { isFinalStatus } from '@/types/conditional';
 import HScroll from '@/components/ui/HScroll';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import FormGrid from '@/components/layout/FormGrid';
@@ -58,6 +47,21 @@ import { playScan } from '@/utils/scanFeedback';
 import { keepTheRest, markReturnedPiece } from '@/utils/conditionalScan';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { goBackOr } from '@/utils/navBack';
+import AppButton from '@/components/ui/AppButton';
+import { finishLabel, heroCopy, itemDecision, parseUtc, whatsappLink, type Tone } from '@/utils/conditionalView';
+
+const TONE_COLORS: Record<Tone, { bg: string; border: string; fg: string }> = {
+  danger: { bg: Colors.light.errorSoft, border: Colors.light.errorLight, fg: Colors.light.errorDark },
+  warn: { bg: Colors.light.warningLight, border: Colors.light.warning, fg: Colors.light.warningDarker },
+  info: { bg: Colors.light.infoLight, border: Colors.light.infoLight, fg: Colors.light.textStrong },
+  ok: { bg: Colors.light.successSoft, border: Colors.light.successLight, fg: Colors.light.successDark },
+  muted: { bg: Colors.light.backgroundSecondary, border: Colors.light.border, fg: Colors.light.textSecondary },
+};
+
+function initials(name?: string | null): string {
+  const parts = String(name || '').trim().split(/\s+/).filter((w) => /^\p{L}/u.test(w));   // "Cliente Teste 002" vira CT, não C0
+  return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}
 
 /**
  * Traduz os códigos de forma de pagamento para labels legíveis
@@ -154,6 +158,7 @@ export default function ConditionalShipmentDetailsScreen() {
    * Estado de refresh
    */
   const [refreshing, setRefreshing] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -654,22 +659,34 @@ export default function ConditionalShipmentDetailsScreen() {
     );
   }
 
-  // Configuração do badge de status - CORRIGIDO
-  const statusColor = SHIPMENT_STATUS_COLORS[shipment.status] ?? Colors.light.info;
-  const statusIcon = SHIPMENT_STATUS_ICONS[shipment.status] ?? 'information';
-  const statusLabel = SHIPMENT_STATUS_LABELS[shipment.status] ?? shipment.status;
+  // Topo: como o envio está e o que fazer agora (utils/conditionalView.ts)
+  const now = new Date();
+  const hero = heroCopy(shipment, now);
+  const heroTone = TONE_COLORS[hero.tone];
+  const isOpen = shipment.status === 'SENT' || shipment.status === 'OVERDUE';
+  const isPending = shipment.status === 'PENDING';
+  const deadlineDate = parseUtc(shipment.deadline);
+  const departureDate = parseUtc(shipment.departure_datetime);
+  const sentDate = parseUtc(shipment.sent_at);
+  const returnedDate = parseUtc(shipment.returned_at);
+  const totalValue = shipment.items.reduce((acc, it) => acc + it.quantity_sent * it.unit_price, 0);
+  const totalPieces = shipment.items.reduce((acc, it) => acc + it.quantity_sent, 0);
+  const missingPieces = shipment.items.reduce((acc, it) => {
+    const p = processingItems[it.id];
+    const done = p ? p.quantity_kept + p.quantity_returned + p.quantity_damaged + p.quantity_lost : 0;
+    return acc + Math.max(0, it.quantity_sent - done);
+  }, 0);
+  const wa = whatsappLink(shipment.customer_phone);
+  const busy = processReturnMutation.isPending || cancelMutation.isPending || markAsSentMutation.isPending;
+  const showResult = (isFinalStatus(shipment.status) && shipment.status !== 'CANCELLED') || (isOpen && missingPieces < totalPieces);
 
-  // Badge type baseado no STATUS, não no deadline
-  let badgeType: 'error' | 'warning' | 'success' | 'info' = 'info';
-  if (isFinalStatus(shipment.status)) badgeType = 'success';
-  else if (shipment.status === 'OVERDUE') badgeType = 'error';
-  else if (shipment.status === 'RETURNED_NO_SALE') badgeType = 'error';
-  else if (shipment.status === 'SENT') badgeType = 'warning';
-
-  const deadlineText = shipment.deadline ? formatDeadline(shipment.deadline) : 'Sem prazo';
-  const deadlineColor = shipment.deadline ? getDeadlineColor(shipment.deadline) : VALUE_COLORS.positive;
-  const isOverdue = !isFinalStatus(shipment.status) && (shipment.status === 'OVERDUE' || shipment.is_overdue);
-  const overdueDays = shipment.days_remaining < 0 ? Math.abs(shipment.days_remaining) : 0;
+  const dateRows: { label: string; value: string; tone?: string }[] = [];
+  if (isPending && departureDate) dateRows.push({ label: 'Saída marcada', value: formatDateTime(shipment.departure_datetime!) });
+  if (sentDate) dateRows.push({ label: 'Saiu', value: formatDateTime(shipment.sent_at!) });
+  if (deadlineDate && !isFinalStatus(shipment.status)) {
+    dateRows.push({ label: 'Devolver até', value: formatDateTime(shipment.deadline!), tone: hero.tone === 'danger' ? Colors.light.error : undefined });
+  }
+  if (returnedDate && isFinalStatus(shipment.status)) dateRows.push({ label: shipment.status === 'CANCELLED' ? 'Cancelado' : 'Voltou', value: formatDateTime(shipment.returned_at!) });
 
   return (
     <View style={styles.container}>
@@ -683,8 +700,8 @@ export default function ConditionalShipmentDetailsScreen() {
         }}
       >
         <PageHeader
-          title="Envio Condicional"
-          subtitle={shipment.customer_name || `Cliente #${shipment.customer_id}`}
+          title={shipment.customer_name || `Cliente #${shipment.customer_id}`}
+          subtitle={`Condicional #${shipment.id} · ${totalPieces} ${totalPieces === 1 ? 'peça' : 'peças'} · ${formatCurrency(totalValue)}`}
           showBackButton
           onBack={() => goBackOr(router, '/(tabs)/conditional')}
         />
@@ -710,298 +727,184 @@ export default function ConditionalShipmentDetailsScreen() {
             />
           }
         >
-        <View style={[styles.statusHeroCard, { borderColor: statusColor + '40' }]}>
-          <View style={styles.statusHeroHeader}>
-            <View style={[styles.statusHeroIconWrap, { backgroundColor: statusColor + '18' }]}>
-              <Ionicons name={statusIcon as any} size={18} color={statusColor} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.statusHeroLabel}>Status do Envio</Text>
-              <Text style={styles.statusHeroValue} numberOfLines={1}>{statusLabel}</Text>
-            </View>
-            <View style={[styles.statusHeroBadge, { backgroundColor: statusColor + '15' }]}>
-              <Text style={[styles.statusHeroBadgeText, { color: statusColor }]}>{shipment.total_items_sent} {shipment.total_items_sent === 1 ? 'peça' : 'peças'}</Text>
-            </View>
+        {/* 1. Como está e o que fazer agora */}
+        <View
+          style={[styles.hero, { backgroundColor: heroTone.bg, borderColor: heroTone.border }]}
+          accessibilityRole="summary"
+        >
+          <View style={[styles.heroIcon, { backgroundColor: Colors.light.card }]}>
+            <Ionicons name={hero.icon as any} size={22} color={heroTone.fg} />
           </View>
-          {isOverdue && (
-            <View style={styles.overdueBadgeRow}>
-              <View style={styles.overdueBadge}>
-                <Ionicons name="alert-circle-outline" size={12} color={VALUE_COLORS.negative} />
-                <Text style={styles.overdueBadgeText}>
-                  {overdueDays > 0 ? `${overdueDays} ${overdueDays === 1 ? 'dia' : 'dias'} de atraso` : 'Atrasado'}
-                </Text>
-              </View>
-            </View>
-          )}
-          <View style={styles.statusHeroMetaRow}>
-            <Text style={styles.statusHeroMetaText} numberOfLines={1}>Valor enviado: {formatCurrency(summary.totalSent)}</Text>
-            {!isFinalStatus(shipment.status) && (
-              <Text style={[styles.statusHeroMetaText, { color: deadlineColor }]} numberOfLines={1}>{deadlineText}</Text>
-            )}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.heroTitle, { color: heroTone.fg }]}>{hero.title}</Text>
+            <Text style={styles.heroDetail}>{hero.detail}</Text>
           </View>
         </View>
 
         <FormGrid>
-        {/* Card Consolidado de Informações */}
-        <View style={styles.surfaceCard}>
-          <View style={styles.surfaceContent}>
-            <View style={styles.sectionHeader}>
-              <View style={[styles.sectionIcon, { backgroundColor: brandingColors.primary + '15' }]}>
-                <Ionicons name="information-circle-outline" size={18} color={brandingColors.primary} />
-              </View>
-              <Text variant="titleMedium" style={styles.sectionTitle}>
-                Informações do Envio
-              </Text>
+        {/* 2. Cliente e datas, compacto */}
+        <View style={styles.box}>
+          <View style={styles.customerRow}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{initials(shipment.customer_name)}</Text>
             </View>
-            <View style={styles.infoBlocksContainer}>
-              <View style={styles.infoBlock}>
-                <View style={styles.infoBlockHeader}>
-                  <Ionicons name="person-outline" size={16} color={brandingColors.primary} />
-                  <Text style={styles.infoBlockLabel}>Cliente</Text>
-                </View>
-                <Text style={styles.infoBlockPrimary}>{shipment.customer_name || `#${shipment.customer_id}`}</Text>
-                {shipment.customer_phone && (
-                  <Text style={styles.infoBlockSecondary}>{formatPhone(shipment.customer_phone)}</Text>
-                )}
-              </View>
-
-              <View style={styles.infoBlock}>
-                <View style={styles.infoBlockHeader}>
-                  <Ionicons name="location-outline" size={16} color={brandingColors.primary} />
-                  <Text style={styles.infoBlockLabel}>Endereço</Text>
-                </View>
-                <Text style={styles.infoBlockPrimary}>{shipment.shipping_address}</Text>
-              </View>
-
-              {/* Data de Envio */}
-              {shipment.sent_at && (
-                <View style={styles.infoBlock}>
-                  <View style={styles.infoBlockHeader}>
-                    <Ionicons name="calendar-outline" size={16} color={brandingColors.primary} />
-                    <Text style={styles.infoBlockLabel}>Enviado em</Text>
-                  </View>
-                  <Text style={styles.infoBlockPrimary}>{formatDateTime(shipment.sent_at)}</Text>
-                </View>
-              )}
-
-              {/* Prazo - apenas se relevante */}
-              {shipment.deadline && !isFinalStatus(shipment.status) && (
-                <View style={styles.infoBlock}>
-                  <View style={styles.infoBlockHeader}>
-                    <Ionicons
-                      name={shipment.is_overdue ? 'alert-circle-outline' : 'time-outline'}
-                      size={16}
-                      color={deadlineColor}
-                    />
-                    <Text style={styles.infoBlockLabel}>Prazo de Devolução</Text>
-                  </View>
-                  <Text style={[styles.infoBlockPrimary, { color: deadlineColor, fontWeight: '700' }]}>
-                    {deadlineText}
-                  </Text>
-                  <Text style={styles.infoBlockSecondary}>
-                    Devolver até {formatDateTime(shipment.deadline)}
-                    {shipment.departure_datetime && !shipment.sent_at ? ` · Saída prevista ${formatDateTime(shipment.departure_datetime)}` : ''}
-                  </Text>
-                </View>
-              )}
-
-              {/* Observações */}
-              {shipment.notes && (
-                <View style={styles.infoBlock}>
-                  <View style={styles.infoBlockHeader}>
-                    <Ionicons name="document-text-outline" size={16} color={brandingColors.primary} />
-                    <Text style={styles.infoBlockLabel}>Observações</Text>
-                  </View>
-                  <Text style={styles.infoBlockPrimary}>{shipment.notes}</Text>
-                </View>
-              )}
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.customerName} numberOfLines={1}>{shipment.customer_name || `Cliente #${shipment.customer_id}`}</Text>
+              {!!shipment.customer_phone && <Text style={styles.hint}>{formatPhone(shipment.customer_phone)}</Text>}
             </View>
           </View>
-        </View>
-
-        {/* Resumo Financeiro */}
-        <View style={styles.summaryCardHighlight}>
-          <View style={styles.surfaceContent}>
-            <View style={styles.summaryHeader}>
-              <View style={[styles.sectionIcon, { backgroundColor: brandingColors.primary + '15' }]}>
-                <Ionicons name="cash-outline" size={18} color={brandingColors.primary} />
-              </View>
-              <Text variant="titleMedium" style={styles.summaryTitleHighlight}>
-                Resumo Financeiro
-              </Text>
-            </View>
-
-            {/* Linhas de valores no formato chave → valor */}
-            <View style={styles.financialSummaryList}>
-              {/* Cliente Comprou - destaque */}
-              <View style={[styles.financialRow, styles.financialRowMain]}>
-                <View style={styles.financialKey}>
-                  <Text style={styles.financialKeyTextMain}>Cliente Comprou</Text>
-                  <Text style={styles.financialKeySubtext}>{summary.keptCount} de {summary.sentCount} produtos</Text>
-                </View>
-                <Text style={[styles.financialValueMain, { color: VALUE_COLORS.positive }]}>{formatCurrency(summary.totalKept)}</Text>
-              </View>
-
-              <View style={styles.financialDivider} />
-
-              {/* Total Enviado */}
-              <View style={styles.financialRow}>
-                <Text style={styles.financialKeyText}>Total Enviado</Text>
-                <Text style={styles.financialValue}>{formatCurrency(summary.totalSent)}</Text>
-              </View>
-
-              {/* Devolvido */}
-              <View style={styles.financialRow}>
-                <Text style={styles.financialKeyText}>Devolvido</Text>
-                <Text style={styles.financialValue}>{formatCurrency(summary.totalReturned)}</Text>
-              </View>
-
-              {summary.totalLossExpense > 0 && (
-                <View style={styles.financialRow}>
-                  <Text style={styles.financialKeyText}>Despesa por perda</Text>
-                  <Text style={[styles.financialValue, { color: Colors.light.error }]}>
-                    {formatCurrency(summary.totalLossExpense)}
-                  </Text>
-                </View>
+          {(!!wa || !!shipment.customer_phone) && (
+            <View style={styles.contactRow}>
+              {!!wa && (
+                <AppButton variant="secondary" size="sm" icon="logo-whatsapp" label="WhatsApp" style={{ flex: 1 }}
+                  onPress={() => Linking.openURL(wa)} />
+              )}
+              {!!shipment.customer_phone && (
+                <AppButton variant="outlined" size="sm" icon="call-outline" label="Ligar" style={{ flex: 1 }}
+                  onPress={() => Linking.openURL(`tel:${String(shipment.customer_phone).replace(/\D/g, '')}`)} />
               )}
             </View>
+          )}
+          {!!shipment.shipping_address && (
+            <View style={styles.lineRow}>
+              <Ionicons name="location-outline" size={16} color={Colors.light.textSecondary} />
+              <Text style={styles.lineText}>{shipment.shipping_address}</Text>
+            </View>
+          )}
+          {dateRows.map((r) => (
+            <View key={r.label} style={styles.kvRow}>
+              <Text style={styles.kvKey}>{r.label}</Text>
+              <Text style={[styles.kvValue, r.tone ? { color: r.tone } : null]}>{r.value}</Text>
+            </View>
+          ))}
+          {!!shipment.notes && (
+            <TouchableOpacity
+              onPress={() => setNotesOpen((v) => !v)}
+              style={styles.notesToggle}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: notesOpen }}
+              hitSlop={{ top: 8, bottom: 8 }}
+            >
+              <Ionicons name="document-text-outline" size={16} color={Colors.light.textSecondary} />
+              <Text style={styles.notesToggleText} numberOfLines={notesOpen ? undefined : 1}>
+                {notesOpen ? shipment.notes : `Observação: ${shipment.notes}`}
+              </Text>
+              <Ionicons name={notesOpen ? 'chevron-up' : 'chevron-down'} size={16} color={Colors.light.textSecondary} />
+            </TouchableOpacity>
+          )}
+        </View>
 
-            {/* Alertas de Danificados/Perdidos */}
+        {/* 3. Resultado: só depois que algo foi marcado (antes mostrava "comprou R$ 0,00") */}
+        {showResult && (
+          <View style={styles.box}>
+            <Text style={styles.cardTitle}>{isOpen ? 'Até agora' : 'Resultado'}</Text>
+            <View style={styles.kvRow}>
+              <Text style={styles.kvKeyStrong}>Ficou com {summary.keptCount} de {summary.sentCount} {summary.sentCount === 1 ? 'peça' : 'peças'}</Text>
+              <Text style={[styles.kvValueStrong, { color: Colors.light.successDark }]}>{formatCurrency(summary.totalKept)}</Text>
+            </View>
+            <View style={styles.kvRow}>
+              <Text style={styles.kvKey}>Voltou ao estoque ({summary.returnedCount})</Text>
+              <Text style={styles.kvValue}>{formatCurrency(summary.totalReturned)}</Text>
+            </View>
             {(summary.damagedCount > 0 || summary.lostCount > 0) && (
-              <View style={styles.summaryAlertRow}>
-                {summary.damagedCount > 0 && (
-                  <View style={styles.summaryAlert}>
-                    <Ionicons name="alert-circle" size={16} color={Colors.light.warning} />
-                    <Text style={styles.summaryAlertText}>{summary.damagedCount} {summary.damagedCount === 1 ? 'danificada' : 'danificadas'}</Text>
-                  </View>
-                )}
-                {summary.lostCount > 0 && (
-                  <View style={styles.summaryAlert}>
-                    <Ionicons name="close-circle" size={16} color={Colors.light.error} />
-                    <Text style={styles.summaryAlertText}>{summary.lostCount} {summary.lostCount === 1 ? 'perdida' : 'perdidas'}</Text>
-                  </View>
+              <View style={styles.kvRow}>
+                <Text style={styles.kvKey}>
+                  {[summary.damagedCount > 0 && `${summary.damagedCount} danificada${summary.damagedCount === 1 ? '' : 's'}`,
+                    summary.lostCount > 0 && `${summary.lostCount} perdida${summary.lostCount === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
+                </Text>
+                {summary.totalLossExpense > 0 && (
+                  <Text style={[styles.kvValue, { color: Colors.light.error }]}>Prejuízo {formatCurrency(summary.totalLossExpense)}</Text>
                 )}
               </View>
             )}
           </View>
-        </View>
-
+        )}
         </FormGrid>
 
-        {/* Lista de Items - SIMPLIFICADO */}
-        <View style={styles.itemsSection}>
-          <View style={styles.itemsSectionHeader}>
-            <View style={[styles.sectionIcon, { backgroundColor: brandingColors.primary + '15' }]}>
-              <Ionicons name="cube-outline" size={18} color={brandingColors.primary} />
-            </View>
-            <Text variant="titleMedium" style={styles.itemsSectionTitle}>
-              Produtos ({shipment.items.length})
+        {/* 4. Peças */}
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionHeadTitle}>Peças</Text>
+          {isOpen && (
+            <Text style={styles.hint}>
+              {missingPieces === 0 ? 'Tudo marcado' : `Falta marcar ${missingPieces} de ${totalPieces}`}
             </Text>
-            <View style={styles.itemsCountBadge}>
-              <Text style={styles.itemsCountBadgeText}>{shipment.items.length}</Text>
-            </View>
+          )}
+        </View>
+
+        {isOpen && (
+          <View style={styles.box}>
+            <Text style={styles.cardTitle}>Bipe as peças que voltaram</Text>
+            <Text style={styles.hint}>Cada etiqueta conta 1 peça devolvida. O que não voltar, marque como "Ficou" ou toque em "Ela ficou com o resto".</Text>
+            <ScanBar
+              onCode={handleReturnScan}
+              status={scanStatus}
+              placeholder="Bipe ou digite o código da etiqueta"
+              paused={activeModal.visible}
+            />
+            {missingPieces > 0 && (
+              <AppButton variant="outlined" size="md" icon="bag-check-outline" label="Ela ficou com o resto" onPress={handleKeepRest} fullWidth />
+            )}
           </View>
+        )}
 
-          {(shipment.status === 'SENT' || shipment.status === 'OVERDUE') && (
-            <View style={styles.itemsModuleBadge}>
-              <Ionicons name="sparkles-outline" size={12} color={Colors.light.textSecondary} />
-              <Text style={styles.itemsModuleBadgeText}>Use "Prejuízo do Item" para danos e perdas</Text>
-            </View>
-          )}
+        {shipment.items.map((item) => {
+          const processing = processingItems[item.id] || {
+            quantity_kept: 0, quantity_returned: 0, quantity_damaged: 0, quantity_lost: 0, notes: '',
+          };
+          const decision = itemDecision(processing, item.quantity_sent);
+          const variantText = [item.variant_color, item.variant_size].filter(Boolean).join(' · ');
+          const lineTotal = item.quantity_sent * item.unit_price;
+          const single = item.quantity_sent === 1;
 
-          {(shipment.status === 'SENT' || shipment.status === 'OVERDUE') && (
-            <View style={styles.returnScan}>
-              <Text style={styles.returnScanTitle}>Bipe as peças que voltaram</Text>
-              <Text style={styles.returnScanHint}>
-                Cada etiqueta bipada conta como 1 peça devolvida. Depois toque em "Ela ficou com o resto" para marcar o que não voltou como comprado.
-              </Text>
-              <ScanBar
-                onCode={handleReturnScan}
-                status={scanStatus}
-                placeholder="Bipe ou digite o código da etiqueta"
-                paused={activeModal.visible}
-              />
-              <TouchableOpacity
-                onPress={handleKeepRest}
-                style={[styles.quickButton, styles.quickButtonOutlined]}
-                activeOpacity={0.75}
-                accessibilityRole="button"
-              >
-                <Ionicons name="bag-check-outline" size={16} color={brandingColors.primary} />
-                <Text style={[styles.quickButtonText, { color: brandingColors.primary }]}>Ela ficou com o resto</Text>
-              </TouchableOpacity>
-            </View>
-          )}
+          return (
+            <View key={item.id} style={[styles.box, styles.itemCard, isOpen && decision === 'none' && styles.itemCardTodo]}>
+              <View style={styles.itemTop}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.itemName} numberOfLines={2}>{item.product_name || `Produto #${item.product_id}`}</Text>
+                  <Text style={styles.hint} numberOfLines={1}>
+                    {[variantText, item.variant_code].filter(Boolean).join('  ·  ') || ' '}
+                  </Text>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={styles.itemPrice}>{formatCurrency(lineTotal)}</Text>
+                  {!single && <Text style={styles.hint}>{item.quantity_sent} × {formatCurrency(item.unit_price)}</Text>}
+                </View>
+              </View>
 
-          {shipment.items.map((item) => {
-            const processing = processingItems[item.id] || {
-              quantity_kept: 0,
-              quantity_returned: 0,
-              quantity_damaged: 0,
-              quantity_lost: 0,
-              notes: '',
-            };
-
-            const totalProcessed =
-              processing.quantity_kept +
-              processing.quantity_returned +
-              processing.quantity_damaged +
-              processing.quantity_lost;
-
-            const isItemFullyProcessed = totalProcessed === item.quantity_sent;
-            const pendingCount = Math.max(0, item.quantity_sent - totalProcessed);
-
-            return (
-              <View key={item.id} style={styles.itemCard}>
-                <View style={styles.surfaceContent}>
-                  {/* Cabeçalho do item - COMPACTO */}
-                  <View style={styles.itemHeaderCompact}>
-                    <View style={{ flex: 1 }}>
-                      <Text variant="titleSmall" style={styles.itemName}>
-                        {item.product_name || `Produto #${item.product_id}`}
-                      </Text>
-                      {(item.variant_size || item.variant_color) && (
-                        <Text style={styles.itemVariant}>
-                          {[item.variant_color, item.variant_size].filter(Boolean).join(' · ')}
-                        </Text>
-                      )}
-                      <View style={styles.itemMetaBadges}>
-                        {(item.variant_sku || item.product_sku) && (
-                          <View style={styles.itemMetaBadge}>
-                            <Text style={styles.itemMeta}>SKU: {item.variant_sku || item.product_sku}</Text>
-                          </View>
-                        )}
-                        <View style={styles.itemMetaBadgeStrong}>
-                          <Text style={styles.itemMetaStrong}>
-                            {item.quantity_sent} x {formatCurrency(item.unit_price)} = {formatCurrency(item.quantity_sent * item.unit_price)}
-                          </Text>
-                        </View>
-                      </View>
+              {/* devolução: Ficou / Voltou (peça única) ou quantidades (várias peças iguais) */}
+              {isOpen && (
+                <>
+                  {single ? (
+                    <View style={styles.segment} accessibilityRole="radiogroup">
+                      {([
+                        { key: 'kept', label: 'Ficou', icon: 'bag-check-outline', onPress: () => handleBuyAll(item) },
+                        { key: 'returned', label: 'Voltou', icon: 'return-up-back-outline', onPress: () => handleReturnAll(item) },
+                      ] as const).map((o) => {
+                        const on = decision === o.key;
+                        return (
+                          <TouchableOpacity
+                            key={o.key}
+                            onPress={o.onPress}
+                            style={[styles.segmentBtn, on && (o.key === 'kept' ? styles.segmentKept : styles.segmentReturned)]}
+                            accessibilityRole="radio"
+                            accessibilityState={{ checked: on }}
+                            accessibilityLabel={`${o.label}: ${item.product_name ?? ''}`}
+                            activeOpacity={0.75}
+                          >
+                            <Ionicons name={(on ? 'checkmark-circle' : o.icon) as any} size={18}
+                              color={on ? Colors.light.white : Colors.light.textSecondary} />
+                            <Text style={[styles.segmentText, on && styles.segmentTextOn]}>{o.label}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
                     </View>
-                    {/* envio cancelado: a peça já voltou ao estoque no cancelamento (envios antigos ficaram com a peça marcada
-                        como "enviada" e a tela mostrava "1 pendente") */}
-                    {shipment.status === 'CANCELLED' ? (
-                      <View style={[styles.itemStatusBadge, styles.itemStatusBadgeDone]}>
-                        <Text style={[styles.itemStatusBadgeText, styles.itemStatusBadgeTextDone]}>Voltou ao estoque</Text>
-                      </View>
-                    ) : (
-                    <View style={[styles.itemStatusBadge, isItemFullyProcessed ? styles.itemStatusBadgeDone : styles.itemStatusBadgePending]}>
-                      <Text style={[styles.itemStatusBadgeText, isItemFullyProcessed ? styles.itemStatusBadgeTextDone : styles.itemStatusBadgeTextPending]}>
-                        {isItemFullyProcessed ? 'Concluído' : `${pendingCount} ${pendingCount === 1 ? 'pendente' : 'pendentes'}`}
-                      </Text>
-                    </View>
-                    )}
-                  </View>
-
-                  {/* Inputs de processamento - Apenas permitir edição se status for SENT */}
-                  {(shipment.status === 'SENT' || shipment.status === 'OVERDUE') && (
-                    <View style={styles.processingSection}>
+                  ) : (
+                    <>
                       <View style={styles.inputRow}>
                         <TextInput
-                          label="Qtd. Comprada"
+                          label="Ficou com"
                           value={processing.quantity_kept.toString()}
                           onChangeText={(text) => {
-                            // só dígitos; nunca passa do que sobra depois das devolvidas, danificadas e perdidas
                             const max = item.quantity_sent - processing.quantity_returned - processing.quantity_damaged - processing.quantity_lost;
                             const num = Math.min(Math.max(0, max), parseInt(text.replace(/\D/g, ''), 10) || 0);
                             updateItem(item.id, { quantity_kept: num });
@@ -1012,7 +915,7 @@ export default function ConditionalShipmentDetailsScreen() {
                           style={styles.quantityInput}
                         />
                         <TextInput
-                          label="Qtd. Devolvida"
+                          label="Voltou"
                           value={processing.quantity_returned.toString()}
                           onChangeText={(text) => {
                             const max = item.quantity_sent - processing.quantity_kept - processing.quantity_damaged - processing.quantity_lost;
@@ -1025,419 +928,142 @@ export default function ConditionalShipmentDetailsScreen() {
                           style={styles.quantityInput}
                         />
                       </View>
-
-                      {/* Botões rápidos */}
-                      <View style={styles.quickActions}>
-                        <TouchableOpacity
-                          onPress={() => handleBuyAll(item)}
-                          style={[styles.quickButton, styles.quickButtonOutlined]}
-                          activeOpacity={0.75}
-                        >
-                          <Ionicons name="checkmark-circle-outline" size={16} color={brandingColors.primary} />
-                          <Text style={[styles.quickButtonText, { color: brandingColors.primary }]}>Comprou Tudo</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => handleReturnAll(item)}
-                          style={[styles.quickButton, styles.quickButtonOutlined]}
-                          activeOpacity={0.75}
-                        >
-                          <Ionicons name="refresh-outline" size={16} color={brandingColors.primary} />
-                          <Text style={[styles.quickButtonText, { color: brandingColors.primary }]}>Devolveu Tudo</Text>
-                        </TouchableOpacity>
+                      <View style={styles.contactRow}>
+                        <AppButton variant="outlined" size="sm" label="Ficou com todas" style={{ flex: 1 }} onPress={() => handleBuyAll(item)} />
+                        <AppButton variant="outlined" size="sm" label="Voltaram todas" style={{ flex: 1 }} onPress={() => handleReturnAll(item)} />
                       </View>
+                    </>
+                  )}
 
+                  {(processing.quantity_damaged > 0 || processing.quantity_lost > 0) && (
+                    <Text style={styles.lossText}>
+                      {[processing.quantity_damaged > 0 && `${processing.quantity_damaged} danificada${processing.quantity_damaged === 1 ? '' : 's'}`,
+                        processing.quantity_lost > 0 && `${processing.quantity_lost} perdida${processing.quantity_lost === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
+                    </Text>
+                  )}
+                  <AppButton
+                    variant="text"
+                    size="sm"
+                    icon="alert-circle-outline"
+                    label="Voltou com defeito ou se perdeu?"
+                    onPress={() => handleOpenLossScreen(item)}
+                    style={{ alignSelf: 'flex-start' }}
+                  />
+                </>
+              )}
+
+              {/* finalizado: uma linha com o que aconteceu */}
+              {shipment.status === 'CANCELLED' && (
+                <Text style={styles.itemResult}>Voltou ao estoque</Text>
+              )}
+              {isFinalStatus(shipment.status) && shipment.status !== 'CANCELLED' && (
+                <Text style={styles.itemResult}>
+                  {[processing.quantity_kept > 0 && `Ficou ${processing.quantity_kept}`,
+                    processing.quantity_returned > 0 && `Voltou ${processing.quantity_returned}`,
+                    processing.quantity_damaged > 0 && `Danificada ${processing.quantity_damaged}`,
+                    processing.quantity_lost > 0 && `Perdida ${processing.quantity_lost}`].filter(Boolean).join(' · ') || 'Sem registro'}
+                  {processing.notes ? ` · ${processing.notes}` : ''}
+                </Text>
+              )}
+            </View>
+          );
+        })}
+
+        {/* 5. Pagamento: só quando a cliente ficou com alguma peça */}
+        {isOpen && summary.keptCount > 0 && (
+          <View style={styles.box}>
+            <Text style={styles.cardTitle}>Como ela vai pagar {formatCurrency(summary.totalKept)}</Text>
+            <View style={styles.paymentChips} accessibilityRole="radiogroup">
+              {([
+                { key: 'pix', label: 'Pix' },
+                { key: 'cash', label: 'Dinheiro' },
+                { key: 'credit_card', label: 'Crédito' },
+                { key: 'debit_card', label: 'Débito' },
+              ] as const).map(({ key, label }) => {
+                const on = paymentMethod === key;
+                return (
+                  <TouchableOpacity
+                    key={key}
+                    onPress={() => { setPaymentMethod(key); if (key !== 'credit_card') setInstallments(1); }}
+                    style={[styles.payChip, on && styles.payChipOn]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on }}
+                    activeOpacity={0.75}
+                  >
+                    {on && <Ionicons name="checkmark" size={16} color={brandingColors.primary} />}
+                    <Text style={[styles.payChipText, on && { color: brandingColors.primary }]}>{label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {paymentMethod === 'credit_card' && (
+              <HScroll showsHorizontalScrollIndicator={false}>
+                <View style={styles.installmentChipsRow}>
+                  {installmentOptions.map((opt) => {
+                    const on = installments === opt.value;
+                    return (
                       <TouchableOpacity
-                        onPress={() => handleOpenLossScreen(item)}
-                        style={styles.lossActionButton}
+                        key={opt.value}
+                        style={[styles.installmentChip, on && { backgroundColor: brandingColors.primary + '15', borderColor: brandingColors.primary }]}
+                        onPress={() => setInstallments(opt.value)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: on }}
                         activeOpacity={0.75}
                       >
-                        <View style={styles.lossActionContent}>
-                          <View style={styles.lossActionCopy}>
-                            <Text style={styles.lossActionTitle}>Prejuízo do Item</Text>
-                            <Text style={styles.lossActionSubtitle}>
-                              Registre dano ou perda e revise o custo lançado para itens perdidos.
-                            </Text>
-                          </View>
-                          <Ionicons name="chevron-forward-outline" size={18} color={Colors.light.textSecondary} />
-                        </View>
+                        <Text style={[styles.installmentChipText, on && { color: brandingColors.primary }]}>{opt.label}</Text>
+                        {opt.value > 1 && <Text style={styles.installmentChipSubText}>{formatCurrency(summary.totalKept / opt.value)}</Text>}
                       </TouchableOpacity>
-
-                      {(processing.quantity_damaged > 0 || processing.quantity_lost > 0) && (
-                        <View style={styles.lossSummaryRow}>
-                          {processing.quantity_damaged > 0 && (
-                            <View style={styles.lossSummaryChipWarning}>
-                              <Text style={styles.lossSummaryChipWarningText}>
-                                {processing.quantity_damaged} {processing.quantity_damaged === 1 ? 'danificada' : 'danificadas'}
-                              </Text>
-                            </View>
-                          )}
-                          {processing.quantity_lost > 0 && (
-                            <View style={styles.lossSummaryChipDanger}>
-                              <Text style={styles.lossSummaryChipDangerText}>
-                                {processing.quantity_lost} {processing.quantity_lost === 1 ? 'perdida' : 'perdidas'}
-                              </Text>
-                            </View>
-                          )}
-                        </View>
-                      )}
-
-                      {/* Observações do item */}
-                      <TextInput
-                        label="Observações"
-                        value={processing.notes}
-                        onChangeText={(text) => updateItem(item.id, { notes: text })}
-                        mode="outlined"
-                        dense
-                        multiline
-                        numberOfLines={2}
-                        style={styles.notesInput}
-                      />
-                    </View>
-                  )}
-
-                  {/* Estado read-only aprimorado para venda parcial já processada */}
-                  {shipment.status === 'COMPLETED_PARTIAL_SALE' && (
-                    <View style={styles.partialReturnItemSummary}>
-                      <View style={styles.partialReturnHeader}>
-                        <Ionicons name="lock-closed-outline" size={16} color={Colors.light.textSecondary} />
-                        <Text style={styles.partialReturnHeaderText}>Compra Processada</Text>
-                      </View>
-
-                      <View style={styles.readOnlyGrid}>
-                        <View style={styles.readOnlyRow}>
-                          <Ionicons name="checkmark-circle" size={18} color={Colors.light.success} />
-                          <Text style={styles.readOnlyLabel}>Comprado:</Text>
-                          <Text style={styles.readOnlyValue}>{processing.quantity_kept} un</Text>
-                        </View>
-
-                        <View style={styles.readOnlyRow}>
-                          <Ionicons name="return-up-back" size={18} color={Colors.light.textSecondary} />
-                          <Text style={styles.readOnlyLabel}>Devolvido:</Text>
-                          <Text style={styles.readOnlyValue}>{processing.quantity_returned} un</Text>
-                        </View>
-
-                        {(processing.quantity_damaged > 0 || processing.quantity_lost > 0) && (
-                          <View style={styles.readOnlyRow}>
-                            <Ionicons name="alert-circle" size={18} color={Colors.light.warning} />
-                            <Text style={styles.readOnlyLabel}>Danificado/Perdido:</Text>
-                            <Text style={styles.readOnlyValue}>
-                              {processing.quantity_damaged + processing.quantity_lost} un
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-
-                      {processing.notes && (
-                        <View style={styles.notesReadOnly}>
-                          <Text style={styles.notesReadOnlyLabel}>Observações:</Text>
-                          <Text style={styles.notesReadOnlyText}>{processing.notes}</Text>
-                        </View>
-                      )}
-
-                      <View style={styles.partialReturnWarning}>
-                        <Ionicons name="information-circle" size={16} color={Colors.light.textSecondary} />
-                        <Text style={styles.partialReturnWarningText}>
-                          Venda registrada. Não é possível editar quantidades já processadas.
-                        </Text>
-                      </View>
-                    </View>
-                  )}
-
-                  {/* Resumo read-only quando finalizado */}
-                  {shipment.status === 'CANCELLED' && (
-                    <View style={styles.readOnlySummary}>
-                      <Text style={styles.readOnlyLabel}>Envio cancelado: {item.quantity_sent} un {item.quantity_sent === 1 ? 'voltou' : 'voltaram'} ao estoque</Text>
-                    </View>
-                  )}
-                  {isFinalStatus(shipment.status) && shipment.status !== 'CANCELLED' && (
-                    <View style={styles.readOnlySummary}>
-                      <Text style={styles.readOnlyLabel}>Quantidade Comprada: {processing.quantity_kept} un</Text>
-                      <Text style={styles.readOnlyLabel}>Quantidade Devolvida: {processing.quantity_returned} un</Text>
-                      {processing.quantity_damaged > 0 && (
-                        <Text style={styles.readOnlyLabel}>Quantidade Danificada: {processing.quantity_damaged} un</Text>
-                      )}
-                      {processing.quantity_lost > 0 && (
-                        <Text style={styles.readOnlyLabel}>Quantidade Perdida: {processing.quantity_lost} un</Text>
-                      )}
-                      {processing.notes && (
-                        <Text style={styles.readOnlyNotes}>Obs: {processing.notes}</Text>
-                      )}
-                    </View>
-                  )}
+                    );
+                  })}
                 </View>
-              </View>
-            );
-          })}
-        </View>
-
-        {/* Ações baseadas no status */}
-        {shipment?.status === 'PENDING' && (
-          <>
-            {/* Banner de aviso */}
-            <View style={styles.warningCard}>
-              <View style={styles.surfaceContent}>
-                <View style={styles.warningHeader}>
-                  <Ionicons name="alert-circle" size={24} color={Colors.light.warning} />
-                  <Text variant="titleMedium" style={styles.warningTitle}>
-                    Envio ainda não foi enviado
-                  </Text>
-                </View>
-                <Text variant="bodyMedium" style={styles.warningText}>
-                  Marque o envio como "Enviado" quando o pacote sair da loja. O prazo de devolução
-                  começará a contar a partir desse momento.
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.pendingActionsWrapper}>
-              <View style={styles.actions}>
-                <TouchableOpacity
-                  onPress={handleOpenCancelModal}
-                  style={[styles.actionButton, styles.dangerActionButton]}
-                  disabled={markAsSentMutation.isPending || cancelMutation.isPending}
-                  activeOpacity={0.75}
-                >
-                  <View style={styles.dangerActionContent}>
-                    <View style={styles.dangerActionIconWrap}>
-                      <Ionicons name="close-circle-outline" size={15} color={Colors.light.error} />
-                    </View>
-                    <Text style={styles.dangerActionButtonText}>Cancelar Envio</Text>
-                  </View>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={handleOpenMarkSentModal}
-                  style={[styles.actionButton, styles.primaryActionButton]}
-                  disabled={markAsSentMutation.isPending || cancelMutation.isPending}
-                  activeOpacity={0.8}
-                >
-                  <LinearGradient
-                    colors={brandingColors.gradient}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={styles.primaryActionButtonGradient}
-                  >
-                    {markAsSentMutation.isPending ? (
-                      <ActivityIndicator size={18} color={Colors.light.white} />
-                    ) : (
-                      <Ionicons name="send-outline" size={18} color={Colors.light.white} />
-                    )}
-                    <Text style={styles.primaryActionButtonText}>Marcar como Enviado</Text>
-                  </LinearGradient>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </>
-        )}
-
-        {shipment?.status === 'COMPLETED_PARTIAL_SALE' && (
-          <View style={styles.surfaceCard}>
-            <View style={styles.surfaceContent}>
-              <View style={styles.sectionHeader}>
-                <View style={[styles.sectionIcon, { backgroundColor: brandingColors.primary + '15' }]}>
-                  <Ionicons name="flash-outline" size={18} color={brandingColors.primary} />
-                </View>
-                <Text variant="titleMedium" style={styles.sectionTitle}>
-                  Processamento Concluído
-                </Text>
-              </View>
-
-              <View style={styles.partialReturnInfoBox}>
-                <Ionicons name="information-circle" size={24} color={brandingColors.primary} />
-                <View style={{ flex: 1 }}>
-                  <Text variant="bodyMedium" style={styles.partialReturnInfoText}>
-                    <Text style={{ fontWeight: '700' }}>Venda parcial registrada</Text>
-                    {'\n'}
-                    {`A cliente ficou com ${shipment.total_items_kept} ${shipment.total_items_kept === 1 ? 'peça' : 'peças'} (${formatCurrency(shipment.total_value_kept)}). O restante voltou ao estoque ou foi lançado como prejuízo.`}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.inlineInfoBox}>
-                <Ionicons name="checkmark-circle-outline" size={18} color={VALUE_COLORS.positive} />
-                <Text style={styles.inlineInfoText}>
-                  Venda parcial já concluída. Este envio está finalizado e não permite novas ações.
-                </Text>
-              </View>
-            </View>
+              </HScroll>
+            )}
           </View>
         )}
 
-        {(shipment?.status === 'SENT' || shipment?.status === 'OVERDUE') && (
-          <>
-            <View style={styles.surfaceCard}>
-              <View style={styles.surfaceContent}>
-                <View style={styles.sectionHeader}>
-                  <View style={[styles.sectionIcon, { backgroundColor: brandingColors.primary + '15' }]}>
-                    <Ionicons name="flash-outline" size={18} color={brandingColors.primary} />
-                  </View>
-                  <Text variant="titleMedium" style={styles.sectionTitle}>
-                    Finalizar Processamento
-                  </Text>
-                </View>
-
-                <Text style={styles.sectionDescription}>
-                  Revise os produtos processados abaixo e conclua o envio quando todas as quantidades estiverem definidas.
-                </Text>
-
-                <View style={styles.processingStatusRow}>
-                  <Text style={styles.processingStatusLabel}>Progresso</Text>
-                  <Text style={styles.processingStatusValue}>
-                    {shipment.items.filter(item => {
-                      const p = processingItems[item.id];
-                      if (!p) return false;
-                      const total = p.quantity_kept + p.quantity_returned + p.quantity_damaged + p.quantity_lost;
-                      return total === item.quantity_sent;
-                    }).length} de {shipment.items.length} produtos
-                  </Text>
-                </View>
-
-                {!isFullyProcessed && (
-                  <View style={styles.inlineInfoBox}>
-                    <Ionicons name="information-circle-outline" size={18} color={brandingColors.primary} />
-                    <Text style={styles.inlineInfoText}>
-                      Finalize o processamento de todos os produtos para habilitar a conclusão deste envio.
-                    </Text>
-                  </View>
-                )}
-
-                {summary.keptCount > 0 && (
-                  <View style={styles.paymentSection}>
-                    <Text variant="labelLarge" style={styles.paymentLabel}>
-                      Forma de Pagamento
-                    </Text>
-                    <View style={styles.paymentChips}>
-                      {([
-                        { key: 'pix', label: 'Pix' },
-                        { key: 'cash', label: 'Dinheiro' },
-                        { key: 'credit_card', label: 'Crédito' },
-                        { key: 'debit_card', label: 'Débito' },
-                      ] as const).map(({ key, label }) => (
-                        <Chip
-                          key={key}
-                          selected={paymentMethod === key}
-                          onPress={() => {
-                            setPaymentMethod(key);
-                            if (key !== 'credit_card') {
-                              setInstallments(1);
-                            }
-                          }}
-                          style={[
-                            styles.paymentChip,
-                            paymentMethod === key && {
-                              backgroundColor: brandingColors.primary + '20',
-                              borderColor: brandingColors.primary,
-                              borderWidth: 1,
-                            },
-                          ]}
-                          textStyle={paymentMethod === key ? { color: brandingColors.primary, fontWeight: '600' } : undefined}
-                          compact
-                          showSelectedCheck={false}
-                        >
-                          {label}
-                        </Chip>
-                      ))}
-                    </View>
-
-                    {paymentMethod === 'credit_card' && (
-                      <View style={styles.installmentPicker}>
-                        <View style={styles.installmentPickerHeader}>
-                          <View style={[styles.installmentPickerIconWrap, { backgroundColor: brandingColors.primary + '15' }]}>
-                            <Ionicons name="card-outline" size={14} color={brandingColors.primary} />
-                          </View>
-                          <Text style={styles.installmentPickerLabel}>Parcelamento no credito</Text>
-                        </View>
-                        <HScroll showsHorizontalScrollIndicator={false}>
-                          <View style={styles.installmentChipsRow}>
-                            {installmentOptions.map((opt) => (
-                              <TouchableOpacity
-                                key={opt.value}
-                                style={[
-                                  styles.installmentChip,
-                                  installments === opt.value && {
-                                    backgroundColor: brandingColors.primary + '15',
-                                    borderColor: brandingColors.primary,
-                                  },
-                                ]}
-                                onPress={() => setInstallments(opt.value)}
-                                activeOpacity={0.75}
-                              >
-                                <Text
-                                  style={[
-                                    styles.installmentChipText,
-                                    installments === opt.value && { color: brandingColors.primary },
-                                  ]}
-                                >
-                                  {opt.label}
-                                </Text>
-                                {opt.value > 1 && (
-                                  <Text style={styles.installmentChipSubText}>
-                                    {formatCurrency(summary.totalKept / opt.value)}
-                                  </Text>
-                                )}
-                              </TouchableOpacity>
-                            ))}
-                          </View>
-                        </HScroll>
-                      </View>
-                    )}
-                  </View>
-                )}
-
-                <View style={styles.actions}>
-                  <TouchableOpacity
-                    onPress={handleOpenCancelModal}
-                    style={[styles.actionButton, styles.dangerActionButton]}
-                    disabled={processReturnMutation.isPending || cancelMutation.isPending}
-                    activeOpacity={0.75}
-                  >
-                      <View style={styles.dangerActionContent}>
-                        <View style={styles.dangerActionIconWrap}>
-                          <Ionicons name="close-circle-outline" size={15} color={Colors.light.error} />
-                        </View>
-                        <Text style={styles.dangerActionButtonText}>Cancelar Envio</Text>
-                      </View>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={handleFinalizeSale}
-                    style={[
-                      styles.actionButton,
-                      styles.primaryActionButton,
-                      !isFullyProcessed && styles.actionButtonDisabled
-                    ]}
-                    disabled={!isFullyProcessed || processReturnMutation.isPending || cancelMutation.isPending}
-                    activeOpacity={0.8}
-                  >
-                    <LinearGradient
-                      colors={isFullyProcessed ? [VALUE_COLORS.positive, '#22C55E'] : [Colors.light.textTertiary, Colors.light.textTertiary]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={styles.primaryActionButtonGradient}
-                    >
-                      {processReturnMutation.isPending ? (
-                        <ActivityIndicator size={18} color={Colors.light.white} />
-                      ) : (
-                        <Ionicons name={isFullyProcessed ? 'checkmark-circle-outline' : 'lock-closed-outline'} size={18} color={Colors.light.white} />
-                      )}
-                      <Text style={styles.primaryActionButtonText}>
-                        {!isFullyProcessed
-                          ? 'Defina as peças'
-                          : (summary.keptCount > 0 ? 'Finalizar e Concluir' : 'Finalizar Devolução')}
-                      </Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
-                </View>
-                {!isFullyProcessed && (
-                  <Text style={styles.disabledHintText}>
-                    Marque as quantidades dos produtos acima para liberar a finalização.
-                  </Text>
-                )}
-              </View>
-            </View>
-          </>
+        {/* ação destrutiva longe da principal */}
+        {(isPending || isOpen) && (
+          <AppButton
+            variant="text"
+            size="md"
+            icon="close-circle-outline"
+            label="Cancelar envio"
+            textColor={Colors.light.error}
+            onPress={handleOpenCancelModal}
+            disabled={busy}
+            style={{ alignSelf: 'center', marginTop: theme.spacing.md }}
+          />
         )}
         </ScrollView>
+
+        {/* 6. Ação principal sempre à vista */}
+        {(isPending || isOpen) && (
+          <View style={styles.footer}>
+            {isPending ? (
+              <AppButton
+                variant="primary"
+                size="lg"
+                icon="send-outline"
+                label="Marcar como enviado"
+                onPress={handleOpenMarkSentModal}
+                loading={markAsSentMutation.isPending}
+                disabled={busy}
+                fullWidth
+              />
+            ) : (
+              <AppButton
+                variant="primary"
+                size="lg"
+                icon={missingPieces > 0 ? 'ellipse-outline' : 'checkmark-circle-outline'}
+                label={finishLabel(missingPieces, summary.keptCount, summary.totalKept)}
+                onPress={handleFinalizeSale}
+                loading={processReturnMutation.isPending}
+                disabled={missingPieces > 0 || busy}
+                fullWidth
+              />
+            )}
+          </View>
+        )}
       </Animated.View>
 
       {/* Modal Cancelar Envio */}
@@ -1519,6 +1145,59 @@ export default function ConditionalShipmentDetailsScreen() {
 }
 
 const createStyles = (brand: string) => StyleSheet.create({
+  hero: {
+    flexDirection: 'row', gap: theme.spacing.md, alignItems: 'flex-start',
+    padding: theme.spacing.md, borderRadius: theme.borderRadius.xl, borderWidth: 1, marginBottom: theme.spacing.md,
+  },
+  heroIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  heroTitle: { fontSize: theme.fontSize.lg, fontWeight: theme.fontWeight.bold },
+  heroDetail: { marginTop: 4, fontSize: theme.fontSize.md, lineHeight: 21, color: Colors.light.text },
+  box: {
+    backgroundColor: Colors.light.card, borderRadius: theme.borderRadius.xl, borderWidth: 1, borderColor: Colors.light.border,
+    padding: theme.spacing.md, gap: theme.spacing.sm, marginBottom: theme.spacing.md, ...theme.shadows.sm,
+  },
+  cardTitle: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
+  hint: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary, lineHeight: 19 },
+  customerRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: brand + '18', alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: brand, fontWeight: theme.fontWeight.bold, fontSize: theme.fontSize.md },
+  customerName: { fontSize: theme.fontSize.lg, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
+  contactRow: { flexDirection: 'row', gap: theme.spacing.sm },
+  lineRow: { flexDirection: 'row', gap: theme.spacing.sm, alignItems: 'flex-start' },
+  lineText: { flex: 1, fontSize: theme.fontSize.sm, color: Colors.light.text, lineHeight: 20 },
+  kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: theme.spacing.md },
+  kvKey: { flex: 1, fontSize: theme.fontSize.sm, color: Colors.light.textSecondary },
+  kvValue: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
+  kvKeyStrong: { flex: 1, fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
+  kvValueStrong: { fontSize: theme.fontSize.lg, fontWeight: theme.fontWeight.bold },
+  notesToggle: { flexDirection: 'row', gap: theme.spacing.sm, alignItems: 'center', paddingVertical: 6, minHeight: 44 },
+  notesToggleText: { flex: 1, fontSize: theme.fontSize.sm, color: Colors.light.text },
+  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: theme.spacing.sm, marginBottom: theme.spacing.sm },
+  sectionHeadTitle: { fontSize: theme.fontSize.lg, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
+  itemCardTodo: { borderColor: brand + '55' },
+  itemTop: { flexDirection: 'row', gap: theme.spacing.md, alignItems: 'flex-start' },
+  itemPrice: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
+  itemResult: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary },
+  lossText: { fontSize: theme.fontSize.sm, color: Colors.light.warningDarker, fontWeight: theme.fontWeight.semibold },
+  segment: { flexDirection: 'row', gap: theme.spacing.sm },
+  segmentBtn: {
+    flex: 1, minHeight: 44, borderRadius: theme.borderRadius.lg, borderWidth: 1, borderColor: Colors.light.border,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: Colors.light.card,
+  },
+  segmentKept: { backgroundColor: Colors.light.successDark, borderColor: Colors.light.successDark },
+  segmentReturned: { backgroundColor: Colors.light.textStrong, borderColor: Colors.light.textStrong },
+  segmentText: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
+  segmentTextOn: { color: Colors.light.white },
+  payChip: {
+    minHeight: 44, paddingHorizontal: theme.spacing.md, borderRadius: theme.borderRadius.full, borderWidth: 1,
+    borderColor: Colors.light.border, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.light.card,
+  },
+  payChipOn: { borderColor: brand, backgroundColor: brand + '12' },
+  payChipText: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
+  footer: {
+    paddingHorizontal: theme.spacing.md, paddingTop: theme.spacing.sm, paddingBottom: theme.spacing.md,
+    backgroundColor: Colors.light.card, borderTopWidth: 1, borderTopColor: Colors.light.border,
+  },
   cancelReasonError: {
     marginTop: 6,
     fontSize: 13,
@@ -1580,282 +1259,6 @@ const createStyles = (brand: string) => StyleSheet.create({
     padding: theme.spacing.md,
     paddingBottom: theme.spacing.xl,
   },
-  statusHeroCard: {
-    marginBottom: theme.spacing.md,
-    borderRadius: theme.borderRadius.xl,
-    borderWidth: 1,
-    backgroundColor: Colors.light.card,
-    padding: theme.spacing.md,
-    ...theme.shadows.sm,
-  },
-  statusHeroHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-  },
-  statusHeroIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: theme.borderRadius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statusHeroLabel: {
-    fontSize: theme.fontSize.xs,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-    color: Colors.light.textSecondary,
-    fontWeight: '600',
-  },
-  statusHeroValue: {
-    marginTop: 2,
-    fontSize: theme.fontSize.base,
-    color: Colors.light.text,
-    fontWeight: '700',
-  },
-  statusHeroBadge: {
-    borderRadius: theme.borderRadius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  statusHeroBadgeText: {
-    fontSize: theme.fontSize.xs,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
-  },
-  statusHeroMetaRow: {
-    marginTop: theme.spacing.sm,
-    paddingTop: theme.spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: Colors.light.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: theme.spacing.sm,
-  },
-  statusHeroMetaText: {
-    flex: 1,
-    fontSize: theme.fontSize.sm,
-    color: Colors.light.textSecondary,
-    fontWeight: '600',
-  },
-  overdueBadgeRow: {
-    marginTop: theme.spacing.sm,
-  },
-  overdueBadge: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: theme.borderRadius.sm,
-    borderWidth: 1,
-    borderColor: VALUE_COLORS.negative + '45',
-    backgroundColor: VALUE_COLORS.negative + '15',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  overdueBadgeText: {
-    fontSize: theme.fontSize.xs,
-    fontWeight: '700',
-    color: VALUE_COLORS.negative,
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
-  },
-  card: {
-    marginHorizontal: 16,
-    marginTop: 16,
-    borderRadius: 12,
-    elevation: 2,
-  },
-  surfaceCard: {
-    marginBottom: theme.spacing.md,
-    borderRadius: theme.borderRadius.xl,
-    backgroundColor: Colors.light.card,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    ...theme.shadows.sm,
-  },
-  surfaceContent: {
-    padding: theme.spacing.md,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.md,
-    paddingBottom: theme.spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.light.border,
-  },
-  sectionIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: theme.borderRadius.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: brand + '15',
-  },
-  sectionTitle: {
-    fontSize: theme.fontSize.base,
-    fontWeight: '600',
-    color: Colors.light.text,
-  },
-  infoGrid: {
-    gap: 12,
-  },
-  deadlineRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  deadlineLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.light.textSecondary,
-  },
-  deadlineValue: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  deadlineIcon: {
-    marginRight: 4,
-  },
-  deadlineText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  summaryCardHighlight: {
-    marginBottom: theme.spacing.md,
-    borderRadius: theme.borderRadius.xl,
-    backgroundColor: Colors.light.card,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    ...theme.shadows.sm,
-  },
-  summaryHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.md,
-    paddingBottom: theme.spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.light.border,
-  },
-  summaryTitleHighlight: {
-    fontSize: theme.fontSize.base,
-    fontWeight: '600',
-    color: Colors.light.text,
-  },
-  financialSummaryList: {
-    gap: 12,
-  },
-  financialRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  financialRowMain: {
-    paddingVertical: 12,
-    backgroundColor: Colors.light.backgroundSecondary,
-    borderRadius: theme.borderRadius.lg,
-    paddingHorizontal: 12,
-  },
-  financialKey: {
-    flex: 1,
-  },
-  financialKeyText: {
-    fontSize: 15,
-    color: Colors.light.textSecondary,
-    fontWeight: '500',
-  },
-  financialKeyTextMain: {
-    fontSize: 16,
-    color: Colors.light.text,
-    fontWeight: '700',
-  },
-  financialKeySubtext: {
-    fontSize: 13,
-    color: Colors.light.textSecondary,
-    marginTop: 2,
-  },
-  financialValue: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.light.text,
-    marginLeft: 16,
-  },
-  financialValueMain: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: Colors.light.text,
-    marginLeft: 16,
-  },
-  financialDivider: {
-    height: 1,
-    backgroundColor: Colors.light.border,
-    marginVertical: 4,
-  },
-  itemsSection: {
-    borderRadius: theme.borderRadius.xl,
-    backgroundColor: Colors.light.card,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    ...theme.shadows.sm,
-    marginBottom: theme.spacing.md,
-    padding: theme.spacing.md,
-  },
-  itemsSectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.md,
-    paddingBottom: theme.spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.light.border,
-  },
-  itemsSectionTitle: {
-    fontSize: theme.fontSize.base,
-    fontWeight: '600',
-    color: Colors.light.text,
-  },
-  itemsCountBadge: {
-    marginLeft: 'auto',
-    minWidth: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-    backgroundColor: Colors.light.backgroundSecondary,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  itemsCountBadgeText: {
-    fontSize: theme.fontSize.xs,
-    color: Colors.light.textSecondary,
-    fontWeight: '700',
-  },
-  itemsModuleBadge: {
-    marginBottom: theme.spacing.sm,
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: theme.borderRadius.sm,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.backgroundSecondary,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  itemsModuleBadgeText: {
-    fontSize: theme.fontSize.xs,
-    color: Colors.light.textSecondary,
-    fontWeight: '600',
-  },
   itemCard: {
     marginBottom: 12,
     borderRadius: theme.borderRadius.xl,
@@ -1864,69 +1267,9 @@ const createStyles = (brand: string) => StyleSheet.create({
     borderColor: Colors.light.border,
     ...theme.shadows.sm,
   },
-  itemHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  itemInfo: {
-    flex: 1,
-  },
   itemName: {
     fontWeight: '700',
     color: Colors.light.text,
-  },
-  itemStatusBadge: {
-    flexShrink: 0,
-    borderRadius: theme.borderRadius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  itemStatusBadgeDone: {
-    backgroundColor: VALUE_COLORS.positive + '18',
-  },
-  itemStatusBadgePending: {
-    backgroundColor: VALUE_COLORS.warning + '18',
-  },
-  itemStatusBadgeText: {
-    fontSize: theme.fontSize.xs,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
-  },
-  itemStatusBadgeTextDone: {
-    color: VALUE_COLORS.positive,
-  },
-  itemStatusBadgeTextPending: {
-    color: VALUE_COLORS.warning,
-  },
-  itemSku: {
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-    marginTop: 2,
-  },
-  itemBadge: {
-    backgroundColor: Colors.light.successLight,
-    height: 28,
-  },
-  itemBadgeText: {
-    fontSize: 12,
-    color: Colors.light.success,
-  },
-  itemDetails: {
-    gap: 4,
-    marginBottom: 12,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.light.border,
-  },
-  itemDetailText: {
-    fontSize: 13,
-    color: Colors.light.textSecondary,
-  },
-  processingSection: {
-    gap: 12,
   },
   inputRow: {
     flexDirection: 'row',
@@ -1935,157 +1278,10 @@ const createStyles = (brand: string) => StyleSheet.create({
   quantityInput: {
     flex: 1,
   },
-  quickActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  returnScan: {
-    gap: 8,
-    padding: theme.spacing.md,
-    marginBottom: theme.spacing.md,
-    borderRadius: theme.borderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.card,
-  },
-  returnScanTitle: {
-    fontSize: theme.fontSize.md,
-    fontWeight: '700',
-    color: Colors.light.text,
-  },
-  returnScanHint: {
-    fontSize: theme.fontSize.sm,
-    color: Colors.light.textSecondary,
-  },
-  quickButton: {
-    flex: 1,
-    minHeight: 42,
-    borderRadius: theme.borderRadius.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: theme.spacing.sm,
-  },
-  quickButtonOutlined: {
-    borderWidth: 1.5,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.card,
-  },
-  quickButtonWarning: {
-    borderWidth: 1.5,
-    borderColor: Colors.light.warning + '50',
-    backgroundColor: Colors.light.warning + '10',
-  },
-  quickButtonDanger: {
-    borderWidth: 1.5,
-    borderColor: Colors.light.error + '50',
-    backgroundColor: Colors.light.error + '10',
-  },
-  quickButtonText: {
-    fontSize: theme.fontSize.sm,
-    fontWeight: '700',
-  },
-  lossActionButton: {
-    marginTop: theme.spacing.xs,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.backgroundSecondary,
-    borderRadius: theme.borderRadius.lg,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-  },
-  lossActionContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-  },
-  lossActionCopy: {
-    flex: 1,
-  },
-  lossActionTitle: {
-    fontSize: theme.fontSize.sm,
-    fontWeight: '700',
-    color: Colors.light.text,
-  },
-  lossActionSubtitle: {
-    marginTop: 2,
-    fontSize: theme.fontSize.xs,
-    color: Colors.light.textSecondary,
-    lineHeight: 16,
-  },
-  lossSummaryRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: theme.spacing.sm,
-  },
-  lossSummaryChipWarning: {
-    backgroundColor: Colors.light.warning + '15',
-    borderRadius: theme.borderRadius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  lossSummaryChipWarningText: {
-    fontSize: theme.fontSize.xs,
-    fontWeight: '700',
-    color: Colors.light.warning,
-  },
-  lossSummaryChipDanger: {
-    backgroundColor: Colors.light.error + '12',
-    borderRadius: theme.borderRadius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  lossSummaryChipDangerText: {
-    fontSize: theme.fontSize.xs,
-    fontWeight: '700',
-    color: Colors.light.error,
-  },
-  notesInput: {
-    marginTop: 4,
-  },
-  paymentSection: {
-    marginTop: 16,
-  },
-  paymentLabel: {
-    marginBottom: 8,
-    fontSize: theme.fontSize.xs,
-    fontWeight: '600',
-    color: Colors.light.textSecondary,
-    textTransform: 'uppercase',
-  },
   paymentChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-  },
-  installmentPicker: {
-    marginTop: theme.spacing.sm,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    borderRadius: theme.borderRadius.lg,
-    backgroundColor: Colors.light.backgroundSecondary,
-    padding: theme.spacing.sm,
-    gap: theme.spacing.xs,
-  },
-  installmentPickerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 6,
-  },
-  installmentPickerIconWrap: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  installmentPickerLabel: {
-    fontSize: theme.fontSize.sm,
-    fontWeight: '600',
-    color: Colors.light.text,
   },
   installmentChipsRow: {
     flexDirection: 'row',
@@ -2114,534 +1310,11 @@ const createStyles = (brand: string) => StyleSheet.create({
     color: Colors.light.textSecondary,
     fontWeight: '500',
   },
-  paymentChip: {
-    backgroundColor: Colors.light.backgroundSecondary,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: theme.spacing.sm,
-    marginTop: theme.spacing.sm,
-    width: '100%',
-    alignSelf: 'stretch',
-  },
-  pendingActionsWrapper: {
-    width: '100%',
-    marginBottom: theme.spacing.md,
-  },
-  actionButton: {
-    flex: 1,
-    height: 54,
-    borderRadius: theme.borderRadius.xl,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.card,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    overflow: 'hidden',
-    ...theme.shadows.sm,
-  },
-  primaryActionButton: {
-    borderRadius: theme.borderRadius.xl,
-    overflow: 'hidden',
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-  },
-  primaryActionButtonGradient: {
-    height: 54,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: theme.spacing.md,
-    width: '100%',
-  },
-  primaryActionButtonText: {
-    fontSize: theme.fontSize.base,
-    color: Colors.light.white,
-    fontWeight: '700',
-  },
-  dangerActionButton: {
-    borderWidth: 1,
-    borderColor: Colors.light.error + '50',
-    backgroundColor: Colors.light.error + '10',
-  },
-  dangerActionContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  dangerActionIconWrap: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.error + '18',
-  },
-  dangerActionButtonText: {
-    fontSize: theme.fontSize.base,
-    fontWeight: '700',
-    color: Colors.light.error,
-  },
-  actionButtonText: {
-    marginTop: 4,
-  },
   modalInput: {
     marginBottom: 16,
   },
-  warningCard: {
-    marginBottom: theme.spacing.md,
-    borderRadius: theme.borderRadius.xl,
-    backgroundColor: Colors.light.card,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    borderLeftWidth: 3,
-    borderLeftColor: Colors.light.warning,
-    ...theme.shadows.sm,
-  },
-  warningHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-  warningTitle: {
-    color: Colors.light.text,
-    fontWeight: '600',
-  },
-  warningText: {
-    color: Colors.light.textSecondary,
-    lineHeight: 20,
-  },
-  helpText: {
-    color: Colors.light.textSecondary,
-    marginTop: 8,
-    lineHeight: 20,
-  },
-  readOnlySummary: {
-    marginTop: 12,
-    padding: 12,
-    backgroundColor: Colors.light.backgroundSecondary,
-    borderRadius: theme.borderRadius.md,
-    gap: 6,
-  },
-  readOnlyLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.light.text,
-  },
-  readOnlyNotes: {
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-    fontStyle: 'italic',
-    marginTop: 4,
-  },
   // Styles para PARTIAL_RETURN
-  partialReturnBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    padding: 12,
-    backgroundColor: Colors.light.info + '14',
-    borderRadius: theme.borderRadius.md,
-    borderLeftWidth: 4,
-    borderLeftColor: VALUE_COLORS.neutral,
-    marginTop: 12,
-  },
-  partialReturnTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.light.text,
-    marginBottom: 4,
-  },
-  partialReturnText: {
-    fontSize: 13,
-    color: Colors.light.textSecondary,
-    lineHeight: 18,
-  },
-  partialReturnItemSummary: {
-    marginTop: 12,
-    padding: 16,
-    backgroundColor: Colors.light.backgroundSecondary,
-    borderRadius: theme.borderRadius.md,
-    borderLeftWidth: 1,
-    borderLeftColor: Colors.light.border,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  partialReturnHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 12,
-  },
-  partialReturnHeaderText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.light.text,
-  },
-  readOnlyGrid: {
-    gap: 10,
-  },
-  readOnlyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  readOnlyValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.light.text,
-  },
-  notesReadOnly: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: Colors.light.info + '35',
-  },
-  notesReadOnlyLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.light.textSecondary,
-    marginBottom: 4,
-  },
-  notesReadOnlyText: {
-    fontSize: 13,
-    color: Colors.light.text,
-    lineHeight: 18,
-  },
-  partialReturnWarning: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 6,
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: Colors.light.border,
-  },
-  partialReturnWarningText: {
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-    lineHeight: 16,
-    flex: 1,
-  },
-  partialReturnInfoBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    padding: 16,
-    backgroundColor: Colors.light.backgroundSecondary,
-    borderRadius: theme.borderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    marginBottom: 16,
-  },
-  partialReturnInfoText: {
-    color: Colors.light.text,
-    lineHeight: 20,
-  },
-  helpTextSmall: {
-    color: Colors.light.textSecondary,
-    marginTop: 12,
-    textAlign: 'center',
-    fontStyle: 'italic',
-  },
-  sectionDescription: {
-    fontSize: theme.fontSize.sm,
-    color: Colors.light.textSecondary,
-    lineHeight: 20,
-    marginBottom: theme.spacing.sm,
-  },
-  processingStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: theme.spacing.sm,
-    paddingVertical: theme.spacing.sm,
-    marginBottom: theme.spacing.sm,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  processingStatusLabel: {
-    fontSize: theme.fontSize.sm,
-    color: Colors.light.textSecondary,
-    fontWeight: '600',
-  },
-  processingStatusValue: {
-    fontSize: theme.fontSize.sm,
-    color: Colors.light.text,
-    fontWeight: '700',
-  },
-  inlineInfoBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: theme.spacing.sm,
-    padding: theme.spacing.sm,
-    backgroundColor: Colors.light.backgroundSecondary,
-    borderRadius: theme.borderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    marginBottom: theme.spacing.md,
-  },
-  inlineInfoText: {
-    flex: 1,
-    fontSize: theme.fontSize.sm,
-    color: Colors.light.text,
-    lineHeight: 18,
-  },
   // Estilos para banner de instrução URGENTE
-  instructionBannerUrgent: {
-    marginBottom: theme.spacing.md,
-    borderRadius: theme.borderRadius.xl,
-    backgroundColor: Colors.light.card,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    borderLeftWidth: 4,
-    borderLeftColor: Colors.light.warning,
-    ...theme.shadows.sm,
-  },
-  instructionBannerReady: {
-    marginBottom: theme.spacing.md,
-    borderRadius: theme.borderRadius.xl,
-    backgroundColor: Colors.light.card,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    borderLeftWidth: 4,
-    borderLeftColor: Colors.light.success,
-    ...theme.shadows.sm,
-  },
-  instructionHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    marginBottom: 16,
-  },
-  instructionTitle: {
-    fontWeight: '700',
-    color: Colors.light.text,
-    fontSize: 16,
-    marginBottom: 6,
-  },
-  instructionText: {
-    color: Colors.light.textSecondary,
-    lineHeight: 20,
-  },
-  progressIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 12,
-    backgroundColor: Colors.light.info + '15',
-    borderRadius: theme.borderRadius.md,
-    marginTop: 12,
-  },
-  progressText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: brand,
-    flex: 1,
-  },
-  stepsContainer: {
-    marginTop: 16,
-    padding: 12,
-    backgroundColor: Colors.light.card,
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 8,
-  },
-  stepsTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.light.text,
-    marginBottom: 4,
-  },
-  stepRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-  },
-  stepNumber: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: brand,
-    width: 20,
-  },
-  stepText: {
-    fontSize: 14,
-    color: Colors.light.text,
-    flex: 1,
-    lineHeight: 20,
-  },
-  disabledReasonBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    padding: 16,
-    backgroundColor: Colors.light.backgroundSecondary,
-    borderRadius: theme.borderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    borderLeftWidth: 3,
-    borderLeftColor: Colors.light.warning,
-    marginBottom: 16,
-  },
-  disabledReasonText: {
-    fontSize: 14,
-    color: Colors.light.text,
-    lineHeight: 20,
-    flex: 1,
-    fontWeight: '600',
-  },
-  actionButtonDisabled: {
-    elevation: 0,
-    opacity: 0.72,
-  },
-  disabledHintText: {
-    fontSize: 13,
-    color: Colors.light.textSecondary,
-    textAlign: 'center',
-    marginTop: 8,
-    marginBottom: 8,
-  },
   // Estilos para card consolidado de informações
-  compactInfoGrid: {
-    gap: 16,
-  },
-  infoBlocksContainer: {
-    gap: theme.spacing.xs,
-  },
-  infoBlock: {
-    backgroundColor: Colors.light.backgroundSecondary,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    borderRadius: theme.borderRadius.lg,
-    padding: theme.spacing.md,
-  },
-  infoBlockHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 6,
-  },
-  infoBlockLabel: {
-    fontSize: theme.fontSize.xs,
-    fontWeight: '600',
-    color: Colors.light.textSecondary,
-  },
-  infoBlockPrimary: {
-    fontSize: theme.fontSize.base,
-    fontWeight: '600',
-    color: Colors.light.text,
-    lineHeight: 20,
-  },
-  infoBlockSecondary: {
-    marginTop: 2,
-    fontSize: 13,
-    color: Colors.light.textSecondary,
-  },
-  compactRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    paddingVertical: 8,
-  },
-  compactLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.light.textSecondary,
-    textTransform: 'uppercase',
-    marginBottom: 4,
-  },
-  compactValue: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: Colors.light.text,
-    lineHeight: 20,
-  },
-  compactSecondary: {
-    fontSize: 13,
-    color: Colors.light.textSecondary,
-    marginTop: 2,
-  },
-  summaryAlertRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 8,
-    flexWrap: 'wrap',
-  },
-  summaryAlert: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: Colors.light.warning + '15',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  summaryAlertText: {
-    fontSize: 12,
-    color: Colors.light.text,
-    fontWeight: '500',
-  },
   // Estilos para item de produto compacto
-  itemHeaderCompact: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.light.border,
-  },
-  itemMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginTop: 4,
-  },
-  itemMetaBadges: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 6,
-  },
-  itemMetaBadge: {
-    backgroundColor: Colors.light.background,
-    borderColor: Colors.light.border,
-    borderWidth: 1,
-    borderRadius: theme.borderRadius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  itemMetaBadgeStrong: {
-    backgroundColor: VALUE_COLORS.neutral + '12',
-    borderColor: VALUE_COLORS.neutral + '30',
-    borderWidth: 1,
-    borderRadius: theme.borderRadius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  itemMeta: {
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-    fontWeight: '500',
-  },
-  itemMetaStrong: {
-    fontSize: 12,
-    color: VALUE_COLORS.neutral,
-    fontWeight: '700',
-  },
-  itemVariant: {
-    fontSize: 12,
-    color: brand,
-    fontWeight: '600',
-    marginTop: 2,
-    marginBottom: 2,
-  },
 });

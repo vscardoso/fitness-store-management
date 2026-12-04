@@ -56,6 +56,7 @@ def _build_item_dict(item_data: dict) -> dict:
         "variant_sku": variant.sku if variant else None,
         "variant_size": variant.size if variant else None,
         "variant_color": variant.color if variant else None,
+        "variant_code": variant.display_code if variant else None,   # o que está impresso na etiqueta (#101-1)
         "created_at": db_item.created_at,
         "updated_at": db_item.updated_at,
     }
@@ -220,6 +221,8 @@ async def list_conditional_shipments(
                     total_value_sent=shipment.total_value_sent,
                     total_value_kept=shipment.total_value_kept,
                     created_at=shipment.created_at,
+                    departure_datetime=shipment.departure_datetime,  # a lista mostra "Sai hoje às 14:00"
+                    return_datetime=shipment.return_datetime,
                 )
             )
         
@@ -709,6 +712,8 @@ async def check_overdue_shipments(
                     total_value_sent=shipment.total_value_sent,
                     total_value_kept=shipment.total_value_kept,
                     created_at=shipment.created_at,
+                    departure_datetime=shipment.departure_datetime,  # a lista mostra "Sai hoje às 14:00"
+                    return_datetime=shipment.return_datetime,
                 )
             )
 

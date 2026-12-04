@@ -70,6 +70,7 @@ class ConditionalShipmentItemResponse(ConditionalShipmentItemBase):
     variant_sku: Optional[str] = None
     variant_size: Optional[str] = None
     variant_color: Optional[str] = None
+    variant_code: Optional[str] = None  # código da etiqueta (#101-1)
     
     model_config = {"from_attributes": True}
 

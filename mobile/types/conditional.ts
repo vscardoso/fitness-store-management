@@ -50,6 +50,8 @@ export interface ConditionalShipmentItem {
   variant_sku?: string;
   variant_size?: string;
   variant_color?: string;
+  /** código impresso na etiqueta (#101-1) */
+  variant_code?: string | null;
 }
 
 /**
