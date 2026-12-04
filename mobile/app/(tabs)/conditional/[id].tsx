@@ -978,11 +978,19 @@ export default function ConditionalShipmentDetailsScreen() {
                         </View>
                       </View>
                     </View>
+                    {/* envio cancelado: a peça já voltou ao estoque no cancelamento (envios antigos ficaram com a peça marcada
+                        como "enviada" e a tela mostrava "1 pendente") */}
+                    {shipment.status === 'CANCELLED' ? (
+                      <View style={[styles.itemStatusBadge, styles.itemStatusBadgeDone]}>
+                        <Text style={[styles.itemStatusBadgeText, styles.itemStatusBadgeTextDone]}>Voltou ao estoque</Text>
+                      </View>
+                    ) : (
                     <View style={[styles.itemStatusBadge, isItemFullyProcessed ? styles.itemStatusBadgeDone : styles.itemStatusBadgePending]}>
                       <Text style={[styles.itemStatusBadgeText, isItemFullyProcessed ? styles.itemStatusBadgeTextDone : styles.itemStatusBadgeTextPending]}>
                         {isItemFullyProcessed ? 'Concluído' : `${pendingCount} ${pendingCount === 1 ? 'pendente' : 'pendentes'}`}
                       </Text>
                     </View>
+                    )}
                   </View>
 
                   {/* Inputs de processamento - Apenas permitir edição se status for SENT */}
@@ -1136,7 +1144,12 @@ export default function ConditionalShipmentDetailsScreen() {
                   )}
 
                   {/* Resumo read-only quando finalizado */}
-                  {isFinalStatus(shipment.status) && (
+                  {shipment.status === 'CANCELLED' && (
+                    <View style={styles.readOnlySummary}>
+                      <Text style={styles.readOnlyLabel}>Envio cancelado: {item.quantity_sent} un {item.quantity_sent === 1 ? 'voltou' : 'voltaram'} ao estoque</Text>
+                    </View>
+                  )}
+                  {isFinalStatus(shipment.status) && shipment.status !== 'CANCELLED' && (
                     <View style={styles.readOnlySummary}>
                       <Text style={styles.readOnlyLabel}>Quantidade Comprada: {processing.quantity_kept} un</Text>
                       <Text style={styles.readOnlyLabel}>Quantidade Devolvida: {processing.quantity_returned} un</Text>

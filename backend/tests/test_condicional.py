@@ -326,6 +326,10 @@ async def test_cancelar_pendente_e_enviado_devolve_tudo(test_client, async_sessi
     r = await test_client.delete(f"{URL}/{s2['id']}", headers=h, params={"reason": "Cliente desistiu"})
     assert r.status_code == 200, r.text
     assert await _estoque(async_session, ids.v) == 10
+    # a peça fica marcada como devolvida no próprio envio (a tela dizia "1 pendente" num envio cancelado)
+    d = (await test_client.get(f"{URL}/{s2['id']}", headers=h)).json()
+    assert d["status"] == "CANCELLED"
+    assert all(i["status"] == "RETURNED" and i["quantity_returned"] == i["quantity_sent"] for i in d["items"]), d["items"]
 
 
 async def test_cancelar_duas_vezes_e_finalizado(test_client, async_session, test_user):

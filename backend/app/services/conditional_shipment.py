@@ -831,6 +831,9 @@ class ConditionalShipmentService:
                     remaining -= qty
                 if sources_to_reverse:
                     await fifo_service.reverse_sale(sources_to_reverse, reason="condicional_volta")
+                # a peça voltou ao estoque: marca no próprio envio (antes ficava "enviada" e a tela dizia "1 pendente")
+                item.quantity_returned = (item.quantity_returned or 0) + quantity_to_return
+                item.status = "RETURNED"
 
             shipment = await self.shipment_repo.update_status(
                 db, shipment_id, tenant_id, "CANCELLED", commit=False
