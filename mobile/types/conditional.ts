@@ -9,7 +9,8 @@ export type ShipmentStatus =
   | 'OVERDUE'                    // Enviado, prazo vencido (legado/compat)
   | 'RETURNED_NO_SALE'           // Devolveu tudo, não vendeu nada
   | 'COMPLETED_PARTIAL_SALE'     // Vendeu alguns, devolveu outros
-  | 'COMPLETED_FULL_SALE';       // Vendeu tudo
+  | 'COMPLETED_FULL_SALE'        // Vendeu tudo
+  | 'CANCELLED';                 // Cancelado (as peças voltaram ao estoque)
 
 export type ShipmentItemStatus =
   | 'SENT'
@@ -190,6 +191,7 @@ export const SHIPMENT_STATUS_COLORS: Record<ShipmentStatus, string> = {
   RETURNED_NO_SALE: '#F44336',       // Vermelho - Sem venda
   COMPLETED_PARTIAL_SALE: '#FF9800', // Laranja - Venda parcial
   COMPLETED_FULL_SALE: '#4CAF50',    // Verde - Venda total
+  CANCELLED: '#9E9E9E',              // Cinza - Cancelado
 };
 
 /**
@@ -202,6 +204,7 @@ export const SHIPMENT_STATUS_ICONS: Record<ShipmentStatus, string> = {
   RETURNED_NO_SALE: 'return-up-back-outline',
   COMPLETED_PARTIAL_SALE: 'checkmark-circle-outline',
   COMPLETED_FULL_SALE: 'checkmark-done-outline',
+  CANCELLED: 'close-circle-outline',
 };
 
 /**
@@ -214,16 +217,19 @@ export const SHIPMENT_STATUS_LABELS: Record<ShipmentStatus, string> = {
   RETURNED_NO_SALE: 'Sem Venda',
   COMPLETED_PARTIAL_SALE: 'Venda Parcial',
   COMPLETED_FULL_SALE: 'Venda Total',
+  CANCELLED: 'Cancelado',
 };
 
 /**
  * Helper: verifica se é um status final (já processado)
  */
 export function isFinalStatus(status: ShipmentStatus): boolean {
+  // cancelado também é final: não tem mais prazo nem atraso (a tela mostrava "13d de atraso" num envio cancelado)
   return [
     'RETURNED_NO_SALE',
     'COMPLETED_PARTIAL_SALE',
-    'COMPLETED_FULL_SALE'
+    'COMPLETED_FULL_SALE',
+    'CANCELLED',
   ].includes(status);
 }
 

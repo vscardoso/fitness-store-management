@@ -32,8 +32,7 @@ import {
   SHIPMENT_STATUS_LABELS,
   SHIPMENT_STATUS_COLORS,
   formatDeadline,
-  getDeadlineColor,
-} from '@/types/conditional';
+  getDeadlineColor, isFinalStatus } from '@/types/conditional';
 import { formatCurrency } from '@/utils/format';
 import { Colors, VALUE_COLORS, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
@@ -193,10 +192,7 @@ export default function ConditionalShipmentsScreen() {
     const statusColor = SHIPMENT_STATUS_COLORS[item.status] ?? Colors.light.info;
     const statusLabel = SHIPMENT_STATUS_LABELS[item.status];
     const deadlineColor = item.deadline ? getDeadlineColor(item.deadline) : undefined;
-    const isFinished =
-      item.status === 'COMPLETED_FULL_SALE' ||
-      item.status === 'COMPLETED_PARTIAL_SALE' ||
-      item.status === 'RETURNED_NO_SALE';
+    const isFinished = isFinalStatus(item.status);   // inclui cancelado (mostrava prazo vencido num envio cancelado)
     const initials = (item.customer_name || '?')
       .split(' ')
       .map(w => w[0])
@@ -205,7 +201,8 @@ export default function ConditionalShipmentsScreen() {
       .toUpperCase();
 
     // Cor do valor baseada no status
-    const valueColor = isFinished ? VALUE_COLORS.positive : VALUE_COLORS.neutral;
+    // cancelado não vendeu nada: valor em cinza (em verde parecia venda)
+    const valueColor = item.status === 'CANCELLED' ? Colors.light.textTertiary : isFinished ? VALUE_COLORS.positive : VALUE_COLORS.neutral;
 
     return (
       <TouchableOpacity

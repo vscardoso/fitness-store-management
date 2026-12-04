@@ -668,7 +668,7 @@ export default function ConditionalShipmentDetailsScreen() {
 
   const deadlineText = shipment.deadline ? formatDeadline(shipment.deadline) : 'Sem prazo';
   const deadlineColor = shipment.deadline ? getDeadlineColor(shipment.deadline) : VALUE_COLORS.positive;
-  const isOverdue = shipment.status === 'OVERDUE' || shipment.is_overdue;
+  const isOverdue = !isFinalStatus(shipment.status) && (shipment.status === 'OVERDUE' || shipment.is_overdue);
   const overdueDays = shipment.days_remaining < 0 ? Math.abs(shipment.days_remaining) : 0;
 
   return (
