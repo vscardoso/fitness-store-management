@@ -81,3 +81,13 @@ jobs:
         run: |
           curl -fsS https://app.provadorfit.com.br/manifest.json | grep -q Provador
           curl -fsS https://app.provadorfit.com.br/ | grep -q 'rel="manifest"'
+
+      - name: Limpar bundles antigos do VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          # O scp acima nunca apaga nada: cada publicação deixa um bundle de ~6 MB (eram 2 GB em 6 semanas).
+          # Só roda depois de o site novo responder; guarda 7 dias para quem está com o app aberto numa versão anterior.
+          # Se falhar, a publicação já foi concluída: vira aviso, não derruba o deploy.
+          bash deploy/test_limpar_bundles_web.sh
+          ssh -i ~/.ssh/deploy_key -o ServerAliveInterval=30 root@"$VPS_HOST" 'bash -s -- /var/www/provador-app 7' < deploy/limpar_bundles_web.sh || echo "::warning::Limpeza dos bundles antigos falhou; a publicação foi concluída mesmo assim"
