@@ -36,6 +36,7 @@ import GlobalConfirmModalHost, { installGlobalAlertOverride } from '@/components
 import BankApprovalHost from '@/components/finance/BankApprovalHost';
 import UpdateBanner from '@/components/layout/UpdateBanner';
 import SystemUpdateOverlay from '@/components/layout/SystemUpdateOverlay';
+import WebPushOffer from '@/components/notifications/WebPushOffer';
 import { startHistoryTrail, trailRoute } from '@/utils/navTrail';
 import { startQueryPersist } from '@/utils/queryPersist';
 import { LegalGate } from '@/components/legal/LegalGate';
@@ -277,6 +278,9 @@ function AppLayout() {
 
                 {/* Termos: quem não aceitou a versão atual vai para a tela de aceite */}
                 <LegalGate />
+
+                {/* Avisos no celular: reinscreve o aparelho ao abrir e oferece "Ligar avisos" quando nunca foi pedido */}
+                <WebPushOffer />
 
                 {/* Aviso de versão nova (só no app web) */}
                 <UpdateBanner />

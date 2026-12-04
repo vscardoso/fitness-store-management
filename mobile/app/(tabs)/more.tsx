@@ -56,8 +56,8 @@ function MenuItem({ icon, title, subtitle, onPress, badge, iconColor, iconBg }: 
 }
 
 const PUSH_TEXT: Record<WebPushState, string> = {
-  on: 'Ligadas: venda nova e mensagem no WhatsApp. Toque para desligar',
-  off: 'Toque para receber venda nova e mensagem no WhatsApp',
+  on: 'Ligadas: venda nova, mensagem no WhatsApp e condicional. Toque para desligar',
+  off: 'Toque para receber venda nova, mensagem no WhatsApp e condicional',
   'needs-install': 'Instale o app na tela de início para receber',
   denied: 'Bloqueadas no aparelho: libere nos Ajustes do celular',
   'server-off': 'Ainda não disponíveis',

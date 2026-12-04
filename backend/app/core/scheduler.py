@@ -35,6 +35,25 @@ async def check_sla_notifications_job():
         logger.error(f"Error in SLA check job: {e}", exc_info=True)
 
 
+async def conditional_push_job():
+    """
+    Job: avisa no celular (Web Push) condicional que vence hoje, atrasado (1 por dia) ou que não saiu na hora.
+    Roda a cada 15 minutos; só manda entre 8h e 21h (Brasília) e nunca repete o mesmo aviso.
+    Substitui os 4 jobs antigos (SLA de 1 min, pendentes 2 h, atrasados 4 h, não saiu 30 min), que mandavam pelo
+    push do app nativo (não chega no app instalado pelo navegador) e repetiam o mesmo aviso sem parar.
+    """
+    try:
+        async with async_session_maker() as db:
+            from app.core.rls import bypass_on
+            from app.services.conditional_push_service import run_conditional_push
+            await bypass_on(db)
+            result = await run_conditional_push(db)
+            if result.get("alerts"):
+                logger.info(f"Conditional push: {result}")
+    except Exception as e:
+        logger.error(f"Error in conditional push job: {e}", exc_info=True)
+
+
 async def stock_alerts_push_job():
     """
     Job: sincroniza os alertas de estoque de todas as lojas e manda push dos novos.
@@ -197,12 +216,13 @@ def start_scheduler():
         replace_existing=True,
     )
 
-    # Job 1: Verificar SLAs a cada 1 minuto (notifica antes do SLA)
+
+    # Avisos de condicional no celular (vence hoje, atrasado, não saiu) a cada 15 minutos
     scheduler.add_job(
-        check_sla_notifications_job,
-        trigger=IntervalTrigger(minutes=1),
-        id="check_sla_notifications",
-        name="Verificar SLAs e enviar notificações",
+        conditional_push_job,
+        trigger=IntervalTrigger(minutes=15),
+        id="conditional_push",
+        name="Avisar condicionais no celular",
         replace_existing=True,
     )
 
@@ -215,32 +235,8 @@ def start_scheduler():
         replace_existing=True,
     )
 
-    # Job 2: Lembrete de pendentes a cada 2 horas
-    scheduler.add_job(
-        send_pending_reminder_job,
-        trigger=IntervalTrigger(hours=2),
-        id="send_pending_reminder",
-        name="Enviar lembrete de envios pendentes",
-        replace_existing=True,
-    )
 
-    # Job 3: Alerta de atrasados (SENT/PARTIAL) a cada 4 horas
-    scheduler.add_job(
-        send_overdue_alert_job,
-        trigger=IntervalTrigger(hours=4),
-        id="send_overdue_alert",
-        name="Enviar alerta de envios atrasados",
-        replace_existing=True,
-    )
 
-    # Job 4: Alerta de PENDENTES que perderam SLA a cada 30 minutos
-    scheduler.add_job(
-        send_missed_departure_alert_job,
-        trigger=IntervalTrigger(minutes=30),
-        id="send_missed_departure_alert",
-        name="Enviar alerta de envios pendentes que perderam SLA",
-        replace_existing=True,
-    )
 
     # Job 5: Notificar wishlist quando produto volta ao estoque (1h)
     scheduler.add_job(
@@ -279,11 +275,8 @@ def start_scheduler():
     )
 
     scheduler.start()
-    logger.info("Background scheduler started with 7 jobs")
-    logger.info("   - SLA check (before deadline): every 1 minute")
-    logger.info("   - Pending reminder: every 2 hours")
-    logger.info("   - Overdue alert (SENT): every 4 hours")
-    logger.info("   - Missed departure alert (PENDING): every 30 minutes")
+    logger.info("Background scheduler started")
+    logger.info("   - Conditional push (vence hoje, atrasado, não saiu): every 15 minutes")
 
 
 def shutdown_scheduler():
