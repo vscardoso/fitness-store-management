@@ -6,7 +6,7 @@
   "npm-mobile": {
     "postcss": "Ferramenta de build do Expo (não vai no app). Ainda aparece no Expo 54 (conferido em 2026-11-05). Rever na troca de versão do Expo.",
     "image-size": "Usado pelo Metro/Expo CLI no build (não vai no app). Rever na troca de versão do Expo.",
-    "ws": "Servidor de desenvolvimento do Metro (não vai no app). Rever na troca de versão do Expo."
+    "tar": "Só o Expo CLI (@expo/cli) usa, para extrair arquivos que ele mesmo baixa (modelo de projeto, app de simulador); não roda no app nem no servidor. Todas as versões 7.x estão afetadas e a correção é o tar 8, que exige Node 22 e troca de versão maior dentro do Expo CLI (o Deploy App Web e o EAS Update usam Node 20). Conferido em 2026-12-07. Rever na troca de versão do Expo."
   },
   "npm-web": {
     "postcss": "Build do Next 15 (site ainda não publicado). Correção só no Next 16. Rever antes de publicar o site."
