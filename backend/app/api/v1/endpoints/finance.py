@@ -299,10 +299,12 @@ async def unpay_payable(payable_id: int, reason: Optional[str] = Query(None), db
 
 
 @router.post("/payables/{payable_id}/cancel", summary="Cancelar conta em aberto")
-async def cancel_payable(payable_id: int, db: AsyncSession = Depends(get_db),
+async def cancel_payable(payable_id: int, data: Optional[Dict[str, Any]] = Body(None), db: AsyncSession = Depends(get_db),
                          tenant_id: int = Depends(get_current_tenant_id), current_user: User = Depends(get_current_active_user)):
+    """Corpo opcional `{"reason": "..."}`: o motivo vai junto no histórico de alterações (o corpo é registrado lá)."""
+    reason = data.get("reason") if isinstance(data, dict) else None
     try:
-        return await FinanceService(db).cancel_payable(tenant_id, payable_id)
+        return await FinanceService(db).cancel_payable(tenant_id, payable_id, current_user, None if reason is None else str(reason))
     except FinanceError as e:
         raise _http(e)
 

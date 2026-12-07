@@ -1345,6 +1345,8 @@ class FinanceService:
             "paid_on": p.paid_on.isoformat() if p.paid_on else None, "paid_account_id": p.paid_account_id,
             "origin": p.origin, "notes": p.notes,
             "counts_as_expense": bool(p.counts_as_expense), "expense_category_id": p.expense_category_id,
+            "canceled_at": p.canceled_at.isoformat() if p.canceled_at else None,
+            "canceled_by": p.canceled_by_name, "cancel_reason": p.cancel_reason,
         }
 
     async def list_payables(self, tenant_id: int, status: Optional[str] = None) -> Dict[str, Any]:
@@ -1436,11 +1438,20 @@ class FinanceService:
         await self.db.commit()
         return await self.balances(tenant_id)
 
-    async def cancel_payable(self, tenant_id: int, payable_id: int) -> Dict[str, Any]:
+    async def cancel_payable(self, tenant_id: int, payable_id: int, user: Optional[User] = None,
+                             reason: Optional[str] = None) -> Dict[str, Any]:
+        """Cancela uma conta em aberto e guarda quem cancelou, quando e por quê. O motivo é opcional aqui (o app novo sempre
+        pergunta; uma tela antiga aberta ainda cancela sem ele): sem motivo, a conta guarda só quem e quando."""
+        reason = " ".join((reason or "").split())
+        if len(reason) > 200:
+            raise FinanceError("O motivo pode ter até 200 letras.")
         p = await self._payable(tenant_id, payable_id, lock=True)
         if p.status != PAYABLE_OPEN:
             raise FinanceConflict("Só conta em aberto pode ser cancelada.")
         p.status = PAYABLE_CANCELED
+        p.canceled_at = datetime.utcnow()
+        p.canceled_by_name = _who(user)
+        p.cancel_reason = reason or None
         self.db.add(p)
         await self.db.commit()
         await self.db.refresh(p)

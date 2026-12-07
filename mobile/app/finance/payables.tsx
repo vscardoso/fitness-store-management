@@ -26,6 +26,7 @@ import { formatCurrency, formatDate } from '@/utils/format';
 import { parseApiError, showApiError } from '@/utils/apiError';
 import { moneyInput, parseMoneyBr } from '@/utils/cashMoney';
 import { isoToDate } from '@/utils/dateBr';
+import { cancelInfo } from '@/utils/payableCancel';
 import {
   cancelPayable, createPayable, getFinanceOverview, isoDay, listPayables, payPayable, unpayPayable, updatePayable, type Payable,
 } from '@/services/financeService';
@@ -36,6 +37,9 @@ type Filter = 'open' | 'paid' | 'canceled';
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'open', label: 'Em aberto' }, { id: 'paid', label: 'Pagas' }, { id: 'canceled', label: 'Canceladas' },
 ];
+// Atalhos para o motivo do cancelamento (a pessoa pode escrever outro; o servidor guarda até 200 letras)
+const CANCEL_REASONS = ['Lancei errado', 'Mudei o vencimento', 'Não vou mais pagar'];
+const CANCEL_REASON_MIN = 3;
 
 export default function PayablesScreen() {
   const queryClient = useQueryClient();
@@ -54,7 +58,7 @@ export default function PayablesScreen() {
   } | null>(null);
   const { data: categories } = useQuery({ queryKey: ['expense-categories'], queryFn: getExpenseCategories, enabled: !!form });
   const [paying, setPaying] = useState<{ p: Payable; account: number | null; day: Date | undefined } | null>(null);
-  const [canceling, setCanceling] = useState<Payable | null>(null);
+  const [canceling, setCanceling] = useState<{ p: Payable; reason: string } | null>(null);
   const [unpaying, setUnpaying] = useState<Payable | null>(null);
   const [detail, setDetail] = useState<Payable | null>(null);
   // Corrigir uma despesa já lançada (o que é, valor, vencimento, observação); paga também acerta a conta de onde saiu
@@ -76,10 +80,11 @@ export default function PayablesScreen() {
     onError: (e) => setSheetError(parseApiError(e) || 'Não foi possível pagar.'),
   });
   const doCancel = useMutation({
-    mutationFn: (id: number) => cancelPayable(id),
+    mutationFn: () => cancelPayable(canceling!.p.id, canceling!.reason.trim()),
     onSuccess: async () => { setCanceling(null); await refresh(); },
-    onError: (e) => { setCanceling(null); showApiError(e, 'Não foi possível cancelar'); },
+    onError: (e) => setSheetError(parseApiError(e) || 'Não foi possível cancelar.'),
   });
+  const openCancel = (p: Payable) => { setSheetError(''); setCanceling({ p, reason: '' }); };
 
   const doEdit = useMutation({
     mutationFn: () => updatePayable(editing!.p.id, {
@@ -160,9 +165,10 @@ export default function PayablesScreen() {
             <Text style={[styles.itemSub, p.status === 'open' && p.overdue && { color: Colors.light.error, fontWeight: theme.fontWeight.bold }]}>
               {p.status === 'paid'
                 ? `Paga em ${formatDate(p.paid_on!)}${accountName(p.paid_account_id) ? ` · ${accountName(p.paid_account_id)}` : ''}`
-                : p.status === 'canceled' ? 'Não será paga'
+                : p.status === 'canceled' ? cancelInfo(p).who
                 : `${p.overdue ? 'Venceu' : 'Vence'} em ${formatDate(p.due_date)}`}
             </Text>
+            {p.status === 'canceled' && <Text style={styles.itemSub}>{cancelInfo(p).reason}</Text>}
             <View style={styles.itemActions}>
               <AppButton variant="text" size="sm" label="Mais opções" onPress={() => setDetail(p)} />
             </View>
@@ -206,7 +212,7 @@ export default function PayablesScreen() {
         actions={detail?.status === 'open' ? [
           { label: 'Pagar', variant: 'primary', onPress: () => { const p = detail; setDetail(null); openPay(p); } },
           { label: 'Corrigir', variant: 'secondary', onPress: () => { const p = detail; setDetail(null); openEdit(p); } },
-          { label: 'Cancelar conta', variant: 'danger', onPress: () => { const p = detail; setDetail(null); setCanceling(p); } },
+          { label: 'Cancelar conta', variant: 'danger', onPress: () => { const p = detail; setDetail(null); openCancel(p); } },
         ] : detail?.status === 'paid' ? [
           { label: 'Corrigir', variant: 'secondary', onPress: () => { const p = detail; setDetail(null); openEdit(p); } },
           { label: 'Desfazer pagamento', variant: 'danger', onPress: () => { const p = detail; setDetail(null); setUnpaying(p); } },
@@ -303,9 +309,26 @@ export default function PayablesScreen() {
         )}
       </BottomSheet>
 
-      <ConfirmDialog visible={!!canceling} title="Cancelar esta conta?" type="warning" confirmText="Cancelar conta" cancelText="Voltar"
-        message={canceling ? `${canceling.description}: ${formatCurrency(canceling.amount)}. Ela sai das contas em aberto e não mexe em nenhum saldo.` : ''}
-        loading={doCancel.isPending} onConfirm={() => canceling && doCancel.mutate(canceling.id)} onCancel={() => setCanceling(null)} />
+      <BottomSheet visible={!!canceling} onDismiss={() => setCanceling(null)} title="Cancelar esta conta?" icon="close-circle-outline"
+        subtitle={canceling ? `${canceling.p.description}: ${formatCurrency(canceling.p.amount)}` : undefined}
+        actions={[{ label: 'Cancelar conta', variant: 'danger', loading: doCancel.isPending,
+          disabled: (canceling?.reason.trim().length ?? 0) < CANCEL_REASON_MIN,
+          onPress: () => { setSheetError(''); doCancel.mutate(); } }]}>
+        {!!canceling && (
+          <View style={{ gap: 10 }}>
+            {!!sheetError && <Text style={styles.error}>{sheetError}</Text>}
+            <Text style={styles.itemSub}>Ela sai das contas em aberto e não mexe em nenhum saldo.</Text>
+            <TextInput mode="outlined" label="Por que está cancelando?" value={canceling.reason} maxLength={200}
+              onChangeText={(t) => setCanceling({ ...canceling, reason: t })} activeOutlineColor={brand.primary} />
+            <View style={styles.filters}>
+              {CANCEL_REASONS.map((r) => (
+                <Chip key={r} text={r} on={canceling.reason === r} color={brand.primary} onPress={() => setCanceling({ ...canceling, reason: r })} />
+              ))}
+            </View>
+            <Text style={styles.itemSub}>Fica registrado com o seu nome e a hora.</Text>
+          </View>
+        )}
+      </BottomSheet>
 
       <ConfirmDialog visible={!!unpaying} title="Desfazer o pagamento?" type="warning" confirmText="Desfazer" cancelText="Voltar"
         message={unpaying ? `${unpaying.description}: ${formatCurrency(unpaying.amount)} volta para ${accounts.find((a) => a.id === unpaying.paid_account_id)?.name ?? 'a conta'} e a conta fica em aberto de novo.` : ''}

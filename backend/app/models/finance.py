@@ -91,6 +91,10 @@ class Payable(BaseModel):
     counts_as_expense: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"),
                                                     comment="ao pagar, entra no resultado do mês como despesa")
     expense_category_id: Mapped[Optional[int]] = mapped_column(ForeignKey("expense_categories.id"), nullable=True)
+    # Quem cancelou, quando e por quê (também fica no histórico de alterações; aqui a tela lê sem depender dele)
+    canceled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    canceled_by_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    cancel_reason: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
 
 
 # ── Fase 2: dinheiro que entra ou sai da conta sem ser venda nem despesa ─────────────────────────────────────────────

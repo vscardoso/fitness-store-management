@@ -144,6 +144,56 @@ async def test_transferencia_conta_a_pagar_e_despesa_tiram_da_conta(test_client,
     assert _conta((await test_client.get(f"{API}/accounts", headers=h)).json(), "Gaveta")["balance"] == 20.0
 
 
+async def test_cancelar_despesa_a_pagar_guarda_quem_quando_e_por_que(test_client, async_session, test_user):
+    t_id, h, p, va, vb = await _cenario(async_session, test_user)
+    await _zerar_implantacao(async_session, t_id)
+    assert (await _implantar(test_client, h)).status_code == 200
+
+    async def nova(nome):
+        r = await test_client.post(f"{API}/payables", headers=h, json={"description": nome, "amount": "80", "due_date": "2026-12-24"})
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
+
+    # com motivo: guarda quem, quando e o motivo (espaços repetidos viram um só)
+    a = await nova("Internet")
+    antes = (await test_client.get(f"{API}/payables", headers=h)).json()["open_total"]
+    r = await test_client.post(f"{API}/payables/{a}/cancel", headers=h, json={"reason": "  Lancei   errado  "})
+    assert r.status_code == 200, r.text
+    c = r.json()
+    assert c["status"] == "canceled" and c["cancel_reason"] == "Lancei errado"
+    assert c["canceled_by"] == (test_user.full_name or test_user.email) and c["canceled_at"]
+    # a lista de canceladas devolve a mesma coisa, e a conta sai do "a pagar"
+    lista = (await test_client.get(f"{API}/payables?status=canceled", headers=h)).json()["items"]
+    na_lista = next(x for x in lista if x["id"] == a)
+    assert (na_lista["canceled_by"], na_lista["cancel_reason"], na_lista["canceled_at"]) == (c["canceled_by"], "Lancei errado", c["canceled_at"])
+    assert (await test_client.get(f"{API}/payables", headers=h)).json()["open_total"] == antes - 80.0
+
+    # cancelar de novo não muda nada (continua com o primeiro motivo)
+    assert (await test_client.post(f"{API}/payables/{a}/cancel", headers=h, json={"reason": "Outro"})).status_code == 409
+    na_lista = next(x for x in (await test_client.get(f"{API}/payables?status=canceled", headers=h)).json()["items"] if x["id"] == a)
+    assert na_lista["cancel_reason"] == "Lancei errado" and na_lista["canceled_at"] == c["canceled_at"]
+
+    # tela antiga, sem corpo: cancela do mesmo jeito, só sem motivo
+    b = await nova("Aluguel")
+    r = await test_client.post(f"{API}/payables/{b}/cancel", headers=h)
+    assert r.status_code == 200 and r.json()["cancel_reason"] is None and r.json()["canceled_by"] and r.json()["canceled_at"]
+    # motivo só de espaços também vale como "sem motivo"
+    d = await nova("Luz")
+    r = await test_client.post(f"{API}/payables/{d}/cancel", headers=h, json={"reason": "   "})
+    assert r.status_code == 200 and r.json()["cancel_reason"] is None
+
+    # motivo grande demais: recusado e a conta continua em aberto
+    e = await nova("Café")
+    r = await test_client.post(f"{API}/payables/{e}/cancel", headers=h, json={"reason": "x" * 201})
+    assert r.status_code == 400 and "200 letras" in r.json()["detail"]
+    aberta = next(x for x in (await test_client.get(f"{API}/payables?status=open", headers=h)).json()["items"] if x["id"] == e)
+    assert aberta["status"] == "open" and aberta["canceled_at"] is None and aberta["canceled_by"] is None
+    assert (await test_client.post(f"{API}/payables/{e}/cancel", headers=h, json={"reason": "x" * 200})).status_code == 200
+
+    # conta paga ou de outra loja não cancela
+    assert (await test_client.post(f"{API}/payables/999999/cancel", headers=h, json={"reason": "teste"})).status_code == 404
+
+
 async def test_papeis_e_conta_de_outra_loja(test_client, async_session, test_user):
     from app.models.user import User, UserRole
     t_id, h, p, va, vb = await _cenario(async_session, test_user)

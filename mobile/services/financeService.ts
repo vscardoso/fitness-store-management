@@ -101,6 +101,10 @@ export interface Payable {
   /** despesa da loja: ao pagar entra no resultado do mês; falso = compra de mercadoria ou dívida de antes da implantação */
   counts_as_expense: boolean;
   expense_category_id: number | null;
+  /** só nas canceladas: quando (instante do servidor), quem e por quê. Conta cancelada antes do registro de motivo vem sem motivo. */
+  canceled_at: string | null;
+  canceled_by: string | null;
+  cancel_reason: string | null;
 }
 
 export interface PayableList {
@@ -178,8 +182,9 @@ export const unpayPayable = async (id: number): Promise<Payable> =>
     {} as Payable,
   );
 
-export const cancelPayable = async (id: number): Promise<Payable> =>
-  (await api.post<Payable>(`/finance/payables/${id}/cancel`)).data;
+/** Cancela uma conta em aberto; o servidor guarda quem cancelou, quando e o motivo (até 200 letras). */
+export const cancelPayable = async (id: number, reason?: string): Promise<Payable> =>
+  (await api.post<Payable>(`/finance/payables/${id}/cancel`, reason ? { reason } : undefined)).data;
 
 /** Date -> "AAAA-MM-DD" no fuso do aparelho (a data que a pessoa escolheu, sem virar o dia por UTC). */
 export function isoDay(d: Date): string {

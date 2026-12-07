@@ -220,7 +220,7 @@ export const DINHEIRO: HelpEntry[] = [
       'Use os filtros “Em aberto”, “Pagas” e “Canceladas”. Havendo conta vencida, toque em “Ver só as vencidas”, na faixa vermelha do topo, para ver só elas.',
       'Na hora de pagar, toque em “Pagar”, escolha a conta e o dia e toque em “Confirmar pagamento”.',
       'Errou o valor, o vencimento ou o nome? Toque em “Mais opções”, escolha “Corrigir” e toque em “Salvar correção”. Pagou da conta errada ou no dia errado? Em “Mais opções”, escolha “Desfazer pagamento” e pague de novo.',
-      'Conta que não vai mais ser paga: toque em “Mais opções” e escolha “Cancelar conta”.',
+      'Conta que não vai mais ser paga: toque em “Mais opções”, escolha “Cancelar conta”, diga por que está cancelando e toque em “Cancelar conta” de novo.',
     ],
     parts: [
       { label: 'A pagar', text: 'o total que ainda falta pagar, com a quantidade e o valor das vencidas ao lado.' },
@@ -230,7 +230,7 @@ export const DINHEIRO: HelpEntry[] = [
     goodToKnow: [
       'Despesa da loja (aluguel, luz) entra no resultado do mês no dia em que é paga. Compra de mercadoria não entra: o custo das peças já conta pela entrada de estoque.',
       'As que vieram da implantação são dívidas de antes e só tiram o dinheiro da conta.',
-      'Cancelar só vale para conta em aberto e não mexe em saldo. Conta paga: desfaça o pagamento antes.',
+      'Cancelar só vale para conta em aberto e não mexe em saldo (conta paga: desfaça o pagamento antes). No filtro “Canceladas” aparece quem cancelou, quando e por quê; nas canceladas antes dessa novidade o motivo não foi registrado.',
       'Corrigir o valor de uma conta já paga acerta na hora o dinheiro da conta de onde saiu e a despesa do mês. A gaveta e a maquininha nunca ficam negativas.',
     ],
     roles: ['admin'],
