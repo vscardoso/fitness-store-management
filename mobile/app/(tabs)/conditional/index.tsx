@@ -7,7 +7,7 @@
  * - Busca por nome (sem acento, palavras em qualquer ordem) ou telefone.
  */
 import { useState, useCallback, useMemo } from 'react';
-import { View, StyleSheet, FlatList, RefreshControl, TouchableOpacity, Text, TextInput } from 'react-native';
+import { View, StyleSheet, FlatList, RefreshControl, TouchableOpacity, Text, TextInput, useWindowDimensions } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -51,6 +51,7 @@ export default function ConditionalShipmentsScreen() {
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<FilterKey>('open');
+  const narrow = useWindowDimensions().width < 360;   // 320 px: letra menor para as 4 opções caberem inteiras
 
   const { data: shipments, isLoading, isError, refetch, isRefetching } = useQuery({
     queryKey: ['conditional-shipments', 'all'],
@@ -85,7 +86,7 @@ export default function ConditionalShipmentsScreen() {
 
   const FILTERS: { key: FilterKey; label: string; count: number; danger?: boolean }[] = [
     { key: 'open', label: 'Abertos', count: groups.open.length },
-    { key: 'attention', label: 'Pedem atenção', count: groups.attention.length, danger: true },
+    { key: 'attention', label: 'Atenção', count: groups.attention.length, danger: true },
     { key: 'done', label: 'Finalizados', count: groups.done.length },
     { key: 'all', label: 'Todos', count: groups.all.length },
   ];
@@ -108,9 +109,11 @@ export default function ConditionalShipmentsScreen() {
         accessibilityLabel={`${item.customer_name ?? 'Cliente'}, ${badge.text}, ${detail}, ${formatCurrency(value)}`}
       >
         <View style={[styles.card, late && styles.cardLate]}>
-          <View style={[styles.avatar, done && styles.avatarDone]}>
-            <Text style={[styles.avatarText, done && styles.avatarTextDone]}>{initials(item.customer_name)}</Text>
-          </View>
+          {!narrow && (   // 320 px: sem as iniciais, para o nome e a situação caberem inteiros
+            <View style={[styles.avatar, done && styles.avatarDone]}>
+              <Text style={[styles.avatarText, done && styles.avatarTextDone]}>{initials(item.customer_name)}</Text>
+            </View>
+          )}
           <View style={styles.cardMiddle}>
             <Text style={styles.customerName} numberOfLines={1}>{item.customer_name || `Cliente #${item.customer_id}`}</Text>
             <View style={[styles.badge, { backgroundColor: tone.bg }]}>
@@ -168,7 +171,8 @@ export default function ConditionalShipmentsScreen() {
           )}
         </View>
 
-        <View style={styles.filtersRow} accessibilityRole="tablist">
+        {/* filtro em UMA linha (controle segmentado): número só no "Atenção", e só quando há algo pedindo ação */}
+        <View style={styles.segment} accessibilityRole="tablist">
           {FILTERS.map((f) => {
             const on = filter === f.key;
             const alert = f.danger && f.count > 0;
@@ -176,17 +180,18 @@ export default function ConditionalShipmentsScreen() {
               <TouchableOpacity
                 key={f.key}
                 onPress={() => setFilter(f.key)}
-                style={[styles.filter, on && styles.filterOn, alert && !on && styles.filterAlert]}
+                style={[styles.segItem, on && styles.segItemOn]}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
+                accessibilityLabel={`${f.label}, ${f.count}`}
                 activeOpacity={0.75}
               >
-                <Text style={[styles.filterText, on && styles.filterTextOn, alert && !on && styles.filterTextAlert]} numberOfLines={1}>
-                  {f.label}
-                </Text>
-                <View style={[styles.count, on && styles.countOn, alert && styles.countAlert]}>
-                  <Text style={[styles.countText, (on || alert) && styles.countTextOn]}>{f.count}</Text>
-                </View>
+                <Text style={[styles.segText, narrow && styles.segTextNarrow, on && styles.segTextOn]} numberOfLines={1}>{f.label}</Text>
+                {alert && (
+                  <View style={styles.segBadge}>
+                    <Text style={styles.segBadgeText}>{f.count}</Text>
+                  </View>
+                )}
               </TouchableOpacity>
             );
           })}
@@ -243,27 +248,23 @@ const createStyles = (brand: string) => StyleSheet.create({
     backgroundColor: Colors.light.card,
   },
   searchInput: { flex: 1, fontSize: theme.fontSize.md, color: Colors.light.text, paddingVertical: 10 },
-  filtersRow: {
-    flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm,
-    marginHorizontal: theme.spacing.md, marginTop: theme.spacing.sm, marginBottom: theme.spacing.sm,
+  segment: {
+    flexDirection: 'row', gap: 2, padding: 3, marginHorizontal: theme.spacing.md, marginTop: theme.spacing.sm,
+    marginBottom: theme.spacing.sm, borderRadius: theme.borderRadius.lg, backgroundColor: Colors.light.backgroundSecondary,
   },
-  filter: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingLeft: 14, paddingRight: 8,
-    borderRadius: theme.borderRadius.full, borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.card,
+  segItem: {
+    flexGrow: 1, flexBasis: 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
+    minHeight: 40, paddingHorizontal: 6, borderRadius: theme.borderRadius.md,
   },
-  filterOn: { borderColor: brand, backgroundColor: brand + '12' },
-  filterAlert: { borderColor: Colors.light.errorLight, backgroundColor: Colors.light.errorSoft },
-  filterText: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
-  filterTextOn: { color: brand },
-  filterTextAlert: { color: Colors.light.errorDark },
-  count: {
-    minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundSecondary,
+  segItemOn: { backgroundColor: Colors.light.card, ...theme.shadows.sm },
+  segText: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.medium, color: Colors.light.textSecondary },
+  segTextNarrow: { fontSize: theme.fontSize.xs },
+  segTextOn: { color: brand, fontWeight: theme.fontWeight.bold },
+  segBadge: {
+    minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: Colors.light.error,
   },
-  countOn: { backgroundColor: brand },
-  countAlert: { backgroundColor: Colors.light.errorDark },
-  countText: { fontSize: theme.fontSize.xs, fontWeight: theme.fontWeight.bold, color: Colors.light.textSecondary },
-  countTextOn: { color: Colors.light.white },
+  segBadgeText: { fontSize: theme.fontSize.xs, fontWeight: theme.fontWeight.bold, color: Colors.light.white },
   listContent: { paddingHorizontal: theme.spacing.md, paddingTop: 4, paddingBottom: 120 },
   card: {
     flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md, padding: theme.spacing.md,

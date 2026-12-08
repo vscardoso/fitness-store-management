@@ -170,12 +170,12 @@ export const VENDER: HelpEntry[] = [
     purpose: 'Acompanha as peças que foram para a cliente experimentar em casa.',
     steps: [
       'Em “Abertos” ficam os envios que ainda não terminaram, com os atrasados e os que vencem hoje primeiro.',
-      'Toque em “Pedem atenção” para ver só os atrasados, os que vencem hoje e os que não saíram na hora marcada.',
+      'Toque em “Atenção” para ver só os atrasados, os que vencem hoje e os que não saíram na hora marcada.',
       'Busque pelo nome ou pelo telefone da cliente.',
       'Toque no envio para marcar como enviado ou registrar a devolução. Para um envio novo, toque no + (ou em “Novo condicional” com a lista vazia).',
     ],
     parts: [
-      { label: 'Filtros', text: 'cada um mostra quantos envios tem; “Pedem atenção” fica vermelho quando há algum.' },
+      { label: 'Filtros', text: 'Abertos, Atenção, Finalizados e Todos, numa linha só; “Atenção” mostra em vermelho quantos envios pedem ação.' },
       { label: 'Selo do envio', text: 'diz a situação em palavras: atrasado há quantos dias, vence hoje e a hora, quando volta, venda parcial, cancelado.' },
     ],
     related: ['condicional-novo', 'condicional-detalhe'],
