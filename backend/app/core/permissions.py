@@ -79,7 +79,7 @@ RULES: list[tuple[Optional[set], str, UserRole]] = [
 
     # ── caixa (PDV) ──────────────────────────────────────────────────────────
     ({"GET", "POST"}, r"^/sales/?$", CASHIER),
-    ({"GET"}, r"^/sales/(daily-total|number/\{sale_number\}|\{sale_id\})$", CASHIER),
+    ({"GET"}, r"^/sales/(daily-total|period-summary|number/\{sale_number\}|\{sale_id\})$", CASHIER),
     ({"GET"}, r"^/sales/\{sale_id\}/receipt(/pdf)?$", CASHIER),
     ({"POST"}, r"^/sales/\{sale_id\}/receipt/send-whatsapp$", CASHIER),
     ({"POST"}, r"^/pdv/(orders|payment|pix/start|pix/generate-qr|pix/\{sale_id\}|terminal/start)$", CASHIER),

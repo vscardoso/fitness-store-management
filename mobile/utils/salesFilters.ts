@@ -60,3 +60,15 @@ export function flagsToParams(flags: SalesFlags): Record<string, string | boolea
   if (flags.noCustomer) p.no_customer = true;
   return p;
 }
+
+/** Grupos da folha "Filtrar" (a lista mostra só os filtros ligados, cada um com X para tirar). */
+export const FLAG_GROUPS: { title: string; ids: string[] }[] = [
+  { title: 'Crediário', ids: ['fiado-overdue', 'fiado-open', 'fiado-paid'] },
+  { title: 'Forma de pagamento', ids: ['pay-cash', 'pay-pix', 'pay-card'] },
+  { title: 'Outros', ids: ['refunded', 'no-customer'] },
+];
+
+/** Filtros ligados, na ordem da folha. */
+export function activeChips(flags: SalesFlags): FlagChip[] {
+  return FLAG_CHIPS.filter((c) => isChipOn(flags, c));
+}

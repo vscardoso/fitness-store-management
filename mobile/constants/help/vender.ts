@@ -118,21 +118,22 @@ export const VENDER: HelpEntry[] = [
     open: '/sales',
     purpose: 'Lista as vendas do período para consultar e abrir uma delas.',
     steps: [
-      'Escolha o período no filtro (o padrão é este mês).',
-      'Busque pelo número da venda para achar uma específica.',
+      'Escolha o período no topo (o padrão é este mês).',
+      'Busque pelo nome da cliente, pelo número da venda ou pelo código da peça.',
+      'Toque em “Filtrar” para ver só crediário vencido, em aberto ou pago, uma forma de pagamento, devolvidas ou sem cliente.',
       'Toque na venda para ver os detalhes, fazer troca ou devolução.',
     ],
     parts: [
-      { label: 'Situação', text: 'cada venda aparece como “Concluída”, “Cancelada”, “Dev. Parcial” ou “Devolvida”.' },
-      { label: 'Receita no período', text: 'soma só das vendas concluídas do período escolhido.' },
-      { label: 'Como foi pago', text: 'embaixo do valor de cada venda: PIX, cartão de crédito (com as parcelas), cartão de débito, dinheiro ou crediário.' },
+      { label: 'Vendido no período', text: 'o que a loja vendeu no período, já sem as devoluções: o mesmo número do início.' },
+      { label: 'Cada venda', text: 'nome da cliente e valor; embaixo, dia, hora, número curto e quantas peças.' },
+      { label: 'Selos', text: 'venda normal não tem selo; aparecem só “Cancelada”, “Devolvida”, “Devolução parcial” e quanto falta no crediário.' },
     ],
     web: [
       'No computador a lista vira tabela: clique no título de uma coluna para ordenar.',
       'A busca acha também por cliente, vendedor e forma de pagamento, e os filtros separam concluídas, devolvidas e canceladas.',
     ],
     related: ['venda-detalhe', 'pdv'],
-    sources: ['app/(tabs)/sales/index.tsx', 'components/sale/DesktopSalesTable.tsx'],
+    sources: ['app/(tabs)/sales/index.tsx', 'components/sale/DesktopSalesTable.tsx', 'utils/saleRefund.ts'],
   },
   {
     id: 'venda-detalhe',

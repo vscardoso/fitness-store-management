@@ -265,6 +265,37 @@ async def list_sales(
 
 
 @router.get(
+    "/period-summary",
+    response_model=dict,
+    summary="Resumo de vendas do período (lista de vendas)",
+)
+async def get_period_summary(
+    start_date: date = Query(..., description="Primeiro dia (horário do Brasil)"),
+    end_date: date = Query(..., description="Último dia (horário do Brasil)"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    tenant_id: int = Depends(get_current_tenant_id),
+):
+    """Mesma conta do início e do relatório (money_ledger): vendas válidas do período menos as devoluções do período.
+    A lista de vendas antes somava só as vendas já carregadas na tela (50 por vez) e ignorava a devolução parcial."""
+    from app.services.money_ledger import period_totals
+    if end_date < start_date:
+        raise HTTPException(status_code=400, detail="A data final é antes da inicial.")
+    t = await period_totals(db, tenant_id, start_date, end_date)
+    return {
+        "start_date": start_date.isoformat(),
+        "end_date": end_date.isoformat(),
+        "revenue": float(t.revenue),          # vendido menos devolvido
+        "gross_sales": float(t.gross_sales),
+        "refunds": float(t.refunds),
+        "sales_count": t.sales_count,         # sem as vendas de troca
+        "returns_count": t.returns_count,
+        "average_ticket": round(t.average_ticket, 2),
+        "pieces_sold": t.pieces_sold - t.pieces_returned,
+    }
+
+
+@router.get(
     "/daily-total",
     response_model=dict,
     summary="Total de vendas do dia",

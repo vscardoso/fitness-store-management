@@ -125,6 +125,21 @@ export const assignSaleCustomer = async (id: number, customerId: number): Promis
 /**
  * Obter total de vendas do dia
  */
+export interface SalesPeriodSummary {
+  start_date: string; end_date: string;
+  revenue: number; gross_sales: number; refunds: number;
+  sales_count: number; returns_count: number; average_ticket: number; pieces_sold: number;
+}
+
+/** Total do período da lista de Vendas: mesma conta do início (vendido menos devolvido), feita no servidor. */
+export const getSalesPeriodSummary = async (start_date: string, end_date: string): Promise<SalesPeriodSummary> => {
+  const { data } = await api.get('/sales/period-summary', {
+    params: { start_date, end_date },
+    headers: { 'X-Skip-Loading': 'true' },
+  });
+  return data;
+};
+
 export const getDailySalesTotal = async (date?: string): Promise<{ total: number }> => {
   try {
     const { data } = await api.get('/sales/reports/daily', {

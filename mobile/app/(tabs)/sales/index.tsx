@@ -1,38 +1,26 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
-import {
-  View,
-  StyleSheet,
-  FlatList,
-  RefreshControl,
-  TouchableOpacity,
-  Text,
-  TextInput,
-  ScrollView,
-} from 'react-native';
-import { useInfiniteQuery, keepPreviousData } from '@tanstack/react-query';
+import { View, StyleSheet, FlatList, RefreshControl, TouchableOpacity, Text, TextInput } from 'react-native';
+import { useInfiniteQuery, useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useRouter, useFocusEffect } from 'expo-router';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-  withSpring,
-  Easing,
-} from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import PageHeader from '@/components/layout/PageHeader';
-import { getSales } from '@/services/saleService';
+import { getSales, getSalesPeriodSummary } from '@/services/saleService';
 import { formatCurrency, formatClock, formatDayMonth } from '@/utils/format';
-import { Colors, REFUNDED_COLOR, VALUE_COLORS, theme } from '@/constants/Colors';
+import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import EmptyState from '@/components/ui/EmptyState';
 import FAB from '@/components/FAB';
-import PeriodFilter, { PeriodFilterValue } from '@/components/PeriodFilter';
+import PeriodFilter, { PERIOD_OPTIONS, PeriodFilterValue } from '@/components/PeriodFilter';
+import BottomSheet from '@/components/ui/BottomSheet';
+import AppButton from '@/components/ui/AppButton';
 import type { Sale } from '@/types';
 import { useIsDesktop } from '@/hooks/useLayout';
 import DesktopSalesTable from '@/components/sale/DesktopSalesTable';
 import { saleCodesText } from '@/utils/saleCodes';
 import { paymentSummary, fiadoPaymentText } from '@/utils/paymentLabel';
-import { FLAG_CHIPS, NO_FLAGS, flagsToParams, hasFlags, isChipOn, toggleChip } from '@/utils/salesFilters';
+import { FLAG_CHIPS, FLAG_GROUPS, NO_FLAGS, activeChips, flagsToParams, hasFlags, isChipOn, toggleChip } from '@/utils/salesFilters';
+import { piecesText, shortSaleNumber, summaryLine } from '@/utils/saleListView';
+import { saleRefundView } from '@/utils/saleRefund';
 import type { SalesFlags } from '@/utils/salesFilters';
 
 import { Money } from '@/components/ui/PriceDisplay';
@@ -41,14 +29,6 @@ import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 const PAY_ICON: Record<string, string> = {
   card: 'card-outline', cash: 'cash-outline', pix: 'qr-code-outline', fiado: 'time-outline', points: 'gift-outline',
   transfer: 'swap-horizontal-outline', mixed: 'wallet-outline',
-};
-
-const statusMap: Record<string, { label: string; color: string; icon: string }> = {
-  pending:            { label: 'Pendente',     color: Colors.light.warning,             icon: 'time-outline' },
-  completed:          { label: 'Concluída',    color: VALUE_COLORS.positive, icon: 'checkmark-circle-outline' },
-  cancelled:          { label: 'Cancelada',    color: VALUE_COLORS.negative, icon: 'close-circle-outline' },
-  partially_refunded: { label: 'Dev. Parcial', color: Colors.light.warning,             icon: 'return-down-back-outline' },
-  refunded:           { label: 'Devolvida',    color: REFUNDED_COLOR,             icon: 'refresh-outline' },
 };
 
 /** Notebook (app web com 1024 px ou mais): tabela. Celular: a lista de cartões de sempre. */
@@ -63,13 +43,8 @@ function MobileSalesListScreen() {
   const [flags, setFlags] = useState<SalesFlags>(NO_FLAGS);
   const [search, setSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodFilterValue>('this_month');
-
-  // ── Animação de entrada ──
-  const headerOpacity  = useSharedValue(0);
-  const headerScale    = useSharedValue(0.94);
-  const contentOpacity = useSharedValue(0);
-  const contentTransY  = useSharedValue(24);
 
   const dateRange = useMemo(() => {
     const now = new Date();
@@ -86,6 +61,7 @@ function MobileSalesListScreen() {
     const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     return { start_date: fmt(start), end_date: fmt(now) };
   }, [selectedPeriod]);
+  const periodLabel = PERIOD_OPTIONS.find((o) => o.value === selectedPeriod)?.label ?? 'Este Mês';
 
   // a busca só vai ao servidor 400 ms depois da última letra, e a lista antiga fica na tela até a nova chegar (sem tela de carregando por letra)
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -109,37 +85,23 @@ function MobileSalesListScreen() {
   });
   const sales = useMemo(() => pages?.pages.flat(), [pages]);
 
+  // total do período vem do servidor (mesma conta do início): antes somava só as 50 vendas carregadas e pulava devolução parcial
+  const { data: summary, refetch: refetchSummary } = useQuery({
+    queryKey: ['sales', 'period-summary', dateRange],
+    queryFn: () => getSalesPeriodSummary(dateRange.start_date, dateRange.end_date),
+    placeholderData: keepPreviousData,
+  });
+
   useFocusEffect(
     useCallback(() => {
       refetch();
-
-      headerOpacity.value  = 0;
-      headerScale.value    = 0.94;
-      contentOpacity.value = 0;
-      contentTransY.value  = 24;
-
-      headerOpacity.value = withTiming(1, { duration: 380, easing: Easing.out(Easing.quad) });
-      headerScale.value   = withSpring(1, { damping: 16, stiffness: 200 });
-      const t = setTimeout(() => {
-        contentOpacity.value = withTiming(1, { duration: 340 });
-        contentTransY.value  = withSpring(0, { damping: 18, stiffness: 200 });
-      }, 140);
-      return () => clearTimeout(t);
-    }, [refetch])
+      refetchSummary();
+    }, [refetch, refetchSummary])
   );
-
-  const headerAnimStyle  = useAnimatedStyle(() => ({
-    opacity: headerOpacity.value,
-    transform: [{ scale: headerScale.value }],
-  }));
-  const contentAnimStyle = useAnimatedStyle(() => ({
-    opacity: contentOpacity.value,
-    transform: [{ translateY: contentTransY.value }],
-  }));
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await refetch();
+    await Promise.all([refetch(), refetchSummary()]);
     setRefreshing(false);
   };
 
@@ -147,76 +109,55 @@ function MobileSalesListScreen() {
     if (hasNextPage && !isFetchingNextPage) fetchNextPage();
   };
 
-  // ── Métricas rápidas ──
-  const salesCount     = sales?.length || 0;
-  const completedCount = sales?.filter((s: Sale) => s.status === 'completed').length || 0;
-  const totalRevenue   = sales?.reduce((acc: number, s: Sale) =>
-    s.status === 'completed' ? acc + Number(s.total_amount) : acc, 0) || 0;
+  const filtering = hasFlags(flags) || debouncedSearch.length > 0;
+  const shownCount = sales?.length || 0;
+  const active = activeChips(flags);
 
   const renderItem = ({ item }: { item: Sale }) => {
-    const status = statusMap[item.status] || statusMap.pending;
-    const formattedDate = formatDayMonth(item.created_at);
-    const formattedTime = formatClock(item.created_at);
+    const view = saleRefundView(item, formatCurrency);
     const pay0 = paymentSummary(item as any);
     // "Concluída" não quer dizer paga: no crediário o cartão diz se já foi pago, quanto falta ou se venceu
     const fiadoTxt = fiadoPaymentText(pay0.text, item.fiado_status, item.fiado_outstanding, formatCurrency);
-    const pay = { ...pay0, text: fiadoTxt.text };
-    const payColor = fiadoTxt.tone === 'paid' ? Colors.light.successDark : fiadoTxt.tone === 'overdue' ? Colors.light.error : Colors.light.textSecondary;
+    const payTone = fiadoTxt.tone === 'overdue' ? TONES.danger : fiadoTxt.tone === 'open' ? TONES.warn : fiadoTxt.tone === 'paid' ? TONES.ok : TONES.neutral;
+    const statusTone = view.kind === 'partial' ? TONES.warn : TONES.danger;
+    const meta = [`${formatDayMonth(item.created_at)} · ${formatClock(item.created_at)}`, shortSaleNumber(item.sale_number), piecesText(item as any)]
+      .filter(Boolean).join(' · ');
+    const codes = saleCodesText(item, 3);
+    const name = item.customer_name || 'Sem cliente';
 
     return (
       <TouchableOpacity
         activeOpacity={0.7}
         onPress={() => router.push(`/sales/${item.id}`)}
-        style={styles.cardWrapper}
+        accessibilityRole="button"
+        accessibilityLabel={`${name}, ${formatCurrency(view.amount)}, ${meta}${fiadoTxt.text ? `, ${fiadoTxt.text}` : ''}${view.tag ? `, ${view.tag}` : ''}`}
       >
         <View style={styles.saleCard}>
-          {/* Faixa lateral colorida por status */}
-          <View style={[styles.statusStripe, { backgroundColor: status.color }]} />
-
-          <View style={styles.cardInner}>
-            {/* Linha superior: número + badge */}
-            <View style={styles.cardTop}>
-              <View style={styles.saleNumberRow}>
-                <Ionicons name="receipt-outline" size={15} color={brandingColors.primary} />
-                <Text style={styles.saleNumber} numberOfLines={1}>{item.sale_number}</Text>
-              </View>
-              <View style={[styles.statusBadge, { backgroundColor: status.color + '18' }]}>
-                <Ionicons name={status.icon as any} size={11} color={status.color} />
-                <Text style={[styles.statusText, { color: status.color }]}>{status.label}</Text>
-              </View>
-            </View>
-
-            {/* Valor em destaque + como foi pago (PIX, cartão, dinheiro, crediário) */}
-            <View style={styles.amountRow}>
-              <View style={styles.amountWrap}>
-                <Money style={[styles.amount, { color: brandingColors.primary }]} value={Number(item.total_amount)} />
-              </View>
-              {!!pay.text && (
-                <View style={[styles.payPill, !!fiadoTxt.tone && { maxWidth: '72%', borderColor: payColor }]} accessibilityLabel={`Pagamento: ${pay.text}`}>
-                  <Ionicons name={(fiadoTxt.tone === 'paid' ? 'checkmark-circle-outline' : PAY_ICON[pay.kind ?? 'mixed']) as any} size={13} color={payColor} />
-                  <Text style={[styles.payPillText, { color: payColor }]} numberOfLines={1}>{pay.text}</Text>
+          <View style={styles.cardTop}>
+            <Text style={[styles.customer, !item.customer_name && styles.customerNone]} numberOfLines={1}>{name}</Text>
+            <Money
+              style={[styles.amount, view.negative && styles.amountNegative]}
+              value={view.amount}
+            />
+          </View>
+          <Text style={styles.metaText} numberOfLines={1}>{meta}</Text>
+          {!!codes && <Text style={styles.codesText} numberOfLines={1}>{codes}</Text>}
+          {(!!fiadoTxt.text || !!view.tag) && (
+            <View style={styles.tagsRow}>
+              {!!view.tag && (
+                <View style={[styles.tag, { backgroundColor: statusTone.bg }]}>
+                  <Text style={[styles.tagText, { color: statusTone.fg }]} numberOfLines={1}>{view.tag}</Text>
+                </View>
+              )}
+              {!!fiadoTxt.text && (
+                <View style={[styles.tag, { backgroundColor: payTone.bg }]}>
+                  <Ionicons name={(fiadoTxt.tone === 'paid' ? 'checkmark-circle-outline' : PAY_ICON[pay0.kind ?? 'mixed']) as any} size={12} color={payTone.fg} />
+                  <Text style={[styles.tagText, { color: payTone.fg }]} numberOfLines={1}>{fiadoTxt.text}</Text>
                 </View>
               )}
             </View>
-
-            {!!saleCodesText(item, 3) && (
-              <Text style={styles.metaText} numberOfLines={1}>{saleCodesText(item, 3)}</Text>
-            )}
-
-            {/* Linha inferior: cliente + data/hora */}
-            <View style={styles.cardBottom}>
-              <View style={[styles.metaRow, { flex: 1, minWidth: 0 }]}>
-                <Ionicons name="person-outline" size={12} color={Colors.light.textTertiary} />
-                <Text style={styles.metaText} numberOfLines={1}>
-                  {item.customer_name || 'Sem cliente'}
-                </Text>
-              </View>
-              <View style={[styles.metaRow, { flexShrink: 0 }]}>
-                <Ionicons name="time-outline" size={12} color={Colors.light.textTertiary} />
-                <Text style={styles.metaText}>{formattedDate} · {formattedTime}</Text>
-              </View>
-            </View>
-          </View>
+          )}
+          {!!view.sub && <Text style={styles.subText} numberOfLines={1}>{view.sub}</Text>}
         </View>
       </TouchableOpacity>
     );
@@ -225,7 +166,7 @@ function MobileSalesListScreen() {
   if (isLoading && !isRefetching) {
     return (
       <View style={styles.container}>
-        <PageHeader showBackButton hideBackOnDesktop backFallback="/(tabs)/more" title="Vendas" subtitle="Carregando..." />
+        <PageHeader showBackButton hideBackOnDesktop backFallback="/(tabs)/more" title="Vendas" subtitle={periodLabel} />
         <ScreenLoader message="Carregando vendas..." />
       </View>
     );
@@ -234,352 +175,215 @@ function MobileSalesListScreen() {
   if (isError) {
     return (
       <View style={styles.container}>
-        <PageHeader showBackButton hideBackOnDesktop backFallback="/(tabs)/more" title="Vendas" subtitle="0 vendas" />
+        <PageHeader showBackButton hideBackOnDesktop backFallback="/(tabs)/more" title="Vendas" subtitle={periodLabel} />
         <EmptyState
           icon="alert-circle-outline"
-          title="Erro ao carregar vendas"
-          description="Verifique sua conexão e tente novamente"
+          title="Não foi possível carregar as vendas"
+          description="Confira a internet e tente de novo."
+          actionLabel="Tentar de novo"
+          onAction={() => { void refetch(); }}
         />
       </View>
     );
   }
 
-  return (
-    <View style={styles.container}>
-
-      {/* ── Header animado ── */}
-      <Animated.View style={headerAnimStyle}>
-        <PageHeader showBackButton hideBackOnDesktop backFallback="/(tabs)/more"
-          title="Vendas"
-          subtitle={`${salesCount} ${salesCount === 1 ? 'venda' : 'vendas'}`}
-        />
-      </Animated.View>
-
-      {/* ── Conteúdo animado ── */}
-      <Animated.View style={[{ flex: 1 }, contentAnimStyle]}>
-
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryHeader}>
-            <View style={styles.summaryTitleWrap}>
-              <View style={styles.summaryIcon}>
-                <Ionicons name="trending-up-outline" size={16} color={VALUE_COLORS.positive} />
-              </View>
-              <Text style={styles.summaryLabel}>Receita no período</Text>
-            </View>
-            <PeriodFilter
-              value={selectedPeriod}
-              onChange={(value) => { setSelectedPeriod(value); }}
-              compact
-            />
-          </View>
-
-          <View style={styles.summaryBody}>
-            <Money style={styles.summaryValue} value={Number(totalRevenue)} />
-            <Text style={styles.summaryMeta}>
-              {salesCount} {salesCount === 1 ? 'venda' : 'vendas'} • {completedCount} concluídas
-            </Text>
-          </View>
-
-          <View style={styles.moduleBadge}>
-            <Ionicons name="calendar-outline" size={14} color={Colors.light.textSecondary} />
-            <Text style={styles.moduleBadgeText}>Filtro de período aplicado na listagem</Text>
-          </View>
+  const header = (
+    <View>
+      {/* Resumo do período: o número é o que a loja vendeu (já sem as devoluções), igual ao início */}
+      <View style={styles.summaryCard}>
+        <View style={styles.summaryHeader}>
+          <Text style={styles.summaryLabel}>Vendido no período</Text>
+          <PeriodFilter value={selectedPeriod} onChange={setSelectedPeriod} compact />
         </View>
+        {summary ? (
+          <>
+            <Money style={styles.summaryValue} value={Number(summary.revenue)} />
+            <Text style={styles.summaryMeta}>{summaryLine(summary, formatCurrency)}</Text>
+          </>
+        ) : (
+          <View style={styles.summaryPlaceholder} />
+        )}
+      </View>
 
-        {/* ── Busca ── */}
+      {/* Busca + Filtrar */}
+      <View style={styles.searchLine}>
         <View style={styles.searchRow}>
           <Ionicons name="search-outline" size={18} color={Colors.light.textTertiary} style={{ flexShrink: 0 }} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Buscar por número, cliente, vendedor ou peça..."
+            placeholder="Cliente, número ou peça"
             placeholderTextColor={Colors.light.textTertiary}
             value={search}
-            onChangeText={(text) => { setSearch(text); }}
+            onChangeText={setSearch}
             autoCorrect={false}
             returnKeyType="search"
+            accessibilityLabel="Buscar venda por cliente, número ou peça"
           />
           {isFetching && search.length > 0 && <ActivityIndicator size="small" />}
           {search.length > 0 && (
-            <TouchableOpacity
-              onPress={() => { setSearch(''); setDebouncedSearch(''); }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
+            <TouchableOpacity onPress={() => { setSearch(''); setDebouncedSearch(''); }}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityRole="button" accessibilityLabel="Limpar busca">
               <Ionicons name="close-circle" size={18} color={Colors.light.textTertiary} />
             </TouchableOpacity>
           )}
         </View>
-
-        {/* ── Filtros sugeridos: o app oferece os recortes que a loja mais usa; combinam com a busca e o período ── */}
-        <View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow} keyboardShouldPersistTaps="handled">
-            {hasFlags(flags) && (
-              <TouchableOpacity onPress={() => setFlags(NO_FLAGS)} style={[styles.flagChip, styles.flagChipClear]} activeOpacity={0.7}
-                accessibilityRole="button" accessibilityLabel="Limpar filtros" testID="flag-clear">
-                <Ionicons name="close-outline" size={14} color={Colors.light.textSecondary} />
-                <Text style={styles.flagChipText}>Limpar</Text>
-              </TouchableOpacity>
-            )}
-            {FLAG_CHIPS.map((c) => {
-              const on = isChipOn(flags, c);
-              const color = on ? Colors.light.onPrimary : c.tone === 'danger' ? Colors.light.error : Colors.light.textSecondary;
-              return (
-                <TouchableOpacity
-                  key={c.id}
-                  onPress={() => setFlags((f) => toggleChip(f, c))}
-                  activeOpacity={0.7}
-                  hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
-                  style={[styles.flagChip, c.tone === 'danger' && !on && styles.flagChipDanger, on && { backgroundColor: c.tone === 'danger' ? Colors.light.error : brandingColors.primary, borderColor: 'transparent' }]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={`${c.label}${on ? ', ligado' : ''}`}
-                  testID={`flag-${c.id}`}
-                >
-                  <Ionicons name={(on ? 'checkmark' : c.icon) as any} size={14} color={color} />
-                  <Text style={[styles.flagChipText, { color }]}>{c.label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        <FlatList
-          data={sales || []}
-          renderItem={renderItem}
-          keyExtractor={item => item.id.toString()}
-          contentContainerStyle={styles.listContent}
-          onEndReached={loadMore}
-          onEndReachedThreshold={0.4}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              colors={[brandingColors.primary]}
-            />
-          }
-          ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ marginVertical: 16 }} /> : null}
-          ListEmptyComponent={
-            <EmptyState
-              icon="receipt-outline"
-              title="Nenhuma venda encontrada"
-              description={hasFlags(flags) ? 'Nenhuma venda com estes filtros neste período. Limpe os filtros ou escolha outro período.' : search ? 'Tente buscar por outro nome, número ou peça' : 'As vendas realizadas aparecerão aqui'}
-              actionLabel={hasFlags(flags) ? 'Limpar filtros' : undefined}
-              onAction={hasFlags(flags) ? () => setFlags(NO_FLAGS) : undefined}
-            />
-          }
+        <AppButton
+          label={active.length ? `Filtrar (${active.length})` : 'Filtrar'}
+          icon="options-outline"
+          variant={active.length ? 'secondary' : 'outlined'}
+          size="md"
+          onPress={() => setFiltersOpen(true)}
+          oneLine
         />
-      </Animated.View>
+      </View>
+
+      {/* Só os filtros ligados aparecem, cada um com X */}
+      {active.length > 0 && (
+        <View style={styles.activeRow}>
+          {active.map((c) => (
+            <TouchableOpacity key={c.id} onPress={() => setFlags((f) => toggleChip(f, c))} style={styles.activeChip}
+              accessibilityRole="button" accessibilityLabel={`Tirar filtro ${c.label}`} testID={`flag-${c.id}`} activeOpacity={0.75}>
+              <Text style={styles.activeChipText}>{c.label}</Text>
+              <Ionicons name="close" size={14} color={Colors.light.textSecondary} />
+            </TouchableOpacity>
+          ))}
+          <TouchableOpacity onPress={() => setFlags(NO_FLAGS)} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+            accessibilityRole="button" accessibilityLabel="Limpar filtros" testID="flag-clear">
+            <Text style={[styles.clearText, { color: brandingColors.primary }]}>Limpar</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {filtering && shownCount > 0 && (
+        <Text style={styles.foundText}>
+          {shownCount}{hasNextPage ? '+' : ''} {shownCount === 1 ? 'venda encontrada' : 'vendas encontradas'}
+        </Text>
+      )}
+    </View>
+  );
+
+  return (
+    <View style={styles.container}>
+      <PageHeader showBackButton hideBackOnDesktop backFallback="/(tabs)/more" title="Vendas" subtitle={periodLabel} />
+
+      <FlatList
+        data={sales || []}
+        renderItem={renderItem}
+        keyExtractor={item => item.id.toString()}
+        ListHeaderComponent={header}
+        contentContainerStyle={styles.listContent}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.4}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[brandingColors.primary]} />
+        }
+        ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ marginVertical: 16 }} /> : null}
+        ListEmptyComponent={
+          <EmptyState
+            icon="receipt-outline"
+            title="Nenhuma venda encontrada"
+            description={hasFlags(flags) ? 'Nenhuma venda com estes filtros neste período. Limpe os filtros ou escolha outro período.' : search ? 'Tente outro nome, número ou peça.' : 'As vendas feitas neste período aparecem aqui.'}
+            actionLabel={hasFlags(flags) ? 'Limpar filtros' : undefined}
+            onAction={hasFlags(flags) ? () => setFlags(NO_FLAGS) : undefined}
+          />
+        }
+      />
+
+      <BottomSheet visible={filtersOpen} onDismiss={() => setFiltersOpen(false)} title="Filtrar vendas" icon="options-outline"
+        actions={[
+          ...(hasFlags(flags) ? [{ label: 'Limpar', variant: 'secondary' as const, onPress: () => setFlags(NO_FLAGS) }] : []),
+          { label: 'Ver vendas', variant: 'primary' as const, onPress: () => setFiltersOpen(false) },
+        ]}>
+        <View style={{ gap: theme.spacing.md }}>
+          {FLAG_GROUPS.map((g) => (
+            <View key={g.title} style={{ gap: theme.spacing.sm }}>
+              <Text style={styles.groupTitle}>{g.title}</Text>
+              <View style={styles.groupRow}>
+                {g.ids.map((id) => {
+                  const c = FLAG_CHIPS.find((x) => x.id === id)!;
+                  const on = isChipOn(flags, c);
+                  return (
+                    <TouchableOpacity key={c.id} onPress={() => setFlags((f) => toggleChip(f, c))} activeOpacity={0.75}
+                      style={[styles.sheetChip, on && { backgroundColor: brandingColors.primary, borderColor: brandingColors.primary }]}
+                      accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={c.label} testID={`sheet-${c.id}`}>
+                      <Ionicons name={(on ? 'checkmark' : c.icon) as any} size={15} color={on ? Colors.light.onPrimary : Colors.light.textSecondary} />
+                      <Text style={[styles.sheetChipText, on && { color: Colors.light.onPrimary }]}>{c.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          ))}
+        </View>
+      </BottomSheet>
 
       <FAB directRoute="/checkout" />
     </View>
   );
 }
 
+const TONES = {
+  danger: { bg: Colors.light.errorSoft, fg: Colors.light.errorDark },
+  warn: { bg: Colors.light.warningLight, fg: Colors.light.warningDark },
+  ok: { bg: Colors.light.successLight, fg: Colors.light.successDark },
+  neutral: { bg: Colors.light.backgroundSecondary, fg: Colors.light.textSecondary },
+};
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.light.backgroundSecondary,
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: theme.spacing.lg,
-  },
-  loadingText: {
-    marginTop: theme.spacing.md,
-    color: Colors.light.textSecondary,
-    fontSize: theme.fontSize.sm,
-  },
+  container: { flex: 1, backgroundColor: Colors.light.backgroundSecondary },
 
   summaryCard: {
-    marginHorizontal: theme.spacing.md,
-    marginTop: theme.spacing.sm,
-    marginBottom: theme.spacing.xs,
-    backgroundColor: Colors.light.card,
-    borderRadius: theme.borderRadius.xl,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    padding: theme.spacing.md,
-    ...theme.shadows.sm,
+    marginTop: theme.spacing.sm, marginBottom: theme.spacing.sm, backgroundColor: Colors.light.card,
+    borderRadius: theme.borderRadius.xl, borderWidth: 1, borderColor: Colors.light.border, padding: theme.spacing.md,
+    gap: 4, ...theme.shadows.sm,
   },
-  summaryHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-  },
-  summaryTitleWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-    flex: 1,
-  },
-  summaryIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: theme.borderRadius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: VALUE_COLORS.positive + '15',
-  },
-  summaryLabel: {
-    fontSize: theme.fontSize.sm,
-    color: Colors.light.textSecondary,
-    fontWeight: '600',
-  },
-  summaryBody: {
-    marginTop: theme.spacing.md,
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: theme.spacing.sm,
-  },
-  summaryValue: {
-    fontSize: theme.fontSize.xxxl,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-    color: VALUE_COLORS.positive,
-  },
-  summaryMeta: {
-    fontSize: theme.fontSize.sm,
-    color: Colors.light.textSecondary,
-    fontWeight: '500',
-  },
-  moduleBadge: {
-    marginTop: theme.spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: theme.borderRadius.sm,
-    backgroundColor: Colors.light.backgroundSecondary,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  moduleBadgeText: {
-    fontSize: theme.fontSize.xs,
-    color: Colors.light.textSecondary,
-    fontWeight: '600',
-  },
+  summaryHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing.sm },
+  summaryLabel: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary, fontWeight: theme.fontWeight.semibold },
+  summaryValue: { fontSize: theme.fontSize.xxxl, fontWeight: theme.fontWeight.extrabold, letterSpacing: -0.5, color: Colors.light.text },
+  summaryMeta: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary },
+  summaryPlaceholder: { height: 58 },
 
-  // ── Busca ──
-  chipsRow: { paddingHorizontal: theme.spacing.md, paddingBottom: theme.spacing.sm, gap: 8, alignItems: 'center' },
-  flagChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, paddingHorizontal: 12, borderRadius: 999,
+  searchLine: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginBottom: theme.spacing.sm },
+  searchRow: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.light.card, borderRadius: theme.borderRadius.lg,
+    paddingHorizontal: theme.spacing.sm, height: 44, gap: theme.spacing.sm, borderWidth: 1, borderColor: Colors.light.border,
+  },
+  searchInput: { flex: 1, minWidth: 0, fontSize: theme.fontSize.md, color: Colors.light.text, paddingVertical: 0 },
+
+  activeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: theme.spacing.sm },
+  activeChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32, paddingLeft: 12, paddingRight: 8, borderRadius: 999,
     backgroundColor: Colors.light.card, borderWidth: 1, borderColor: Colors.light.border,
   },
-  flagChipDanger: { borderColor: Colors.light.error },
-  flagChipClear: { backgroundColor: Colors.light.backgroundSecondary },
-  flagChipText: { fontSize: 13, fontWeight: '600', color: Colors.light.textSecondary },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: theme.spacing.md,
-    marginVertical: theme.spacing.sm,
-    backgroundColor: Colors.light.card,
-    borderRadius: theme.borderRadius.lg,
-    paddingHorizontal: theme.spacing.sm,
-    height: 44,
-    gap: theme.spacing.sm,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: theme.fontSize.sm,
-    color: Colors.light.text,
-    paddingVertical: 0,
-  },
+  activeChipText: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
+  clearText: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, paddingHorizontal: 4 },
+  foundText: { fontSize: theme.fontSize.xs, color: Colors.light.textSecondary, marginBottom: theme.spacing.sm },
 
-  // ── Lista ──
-  listContent: {
-    paddingTop: theme.spacing.xs,
-    paddingHorizontal: theme.spacing.md,
-    paddingBottom: theme.spacing.xxl,
-    gap: theme.spacing.sm,
+  groupTitle: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
+  groupRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sheetChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 999,
+    borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.card,
   },
-  cardWrapper: {},
+  sheetChipText: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
 
-  // ── Card de venda ──
+  listContent: { paddingHorizontal: theme.spacing.md, paddingBottom: 120, gap: theme.spacing.sm },
+
   saleCard: {
-    flexDirection: 'row',
-    backgroundColor: Colors.light.card,
-    borderRadius: theme.borderRadius.xl,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    overflow: 'hidden',
-    ...theme.shadows.sm,
+    backgroundColor: Colors.light.card, borderRadius: theme.borderRadius.xl, borderWidth: 1, borderColor: Colors.light.border,
+    paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.sm + 4, gap: 3, ...theme.shadows.sm,
   },
-  statusStripe: {
-    width: 4,
-    borderTopLeftRadius: theme.borderRadius.xl,
-    borderBottomLeftRadius: theme.borderRadius.xl,
-  },
-  cardInner: {
-    flex: 1,
-    padding: theme.spacing.sm + 6,
-    gap: theme.spacing.xs,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  amountRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  amountWrap: { flex: 1, minWidth: 0 },
-  payPill: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0, maxWidth: '58%', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, backgroundColor: Colors.light.backgroundSecondary, borderWidth: 1, borderColor: Colors.light.border },
-  payPillText: { fontSize: 12, fontWeight: '600', color: Colors.light.textSecondary, flexShrink: 1 },
-  saleNumberRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.xs,
-    flex: 1,
-    minWidth: 0,
-  },
-  saleNumber: {
-    fontSize: theme.fontSize.sm,
-    fontWeight: '700',
-    color: Colors.light.text,
-    flexShrink: 1,
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: 3,
-    borderRadius: theme.borderRadius.sm,
-  },
-  statusText: {
-    fontSize: theme.fontSize.xxs,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
-  },
-  cardBottom: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-    marginTop: theme.spacing.xs,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  metaText: {
-    fontSize: theme.fontSize.xs,
-    color: Colors.light.textSecondary,
-    flexShrink: 1,
-  },
-
-  amount: {
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  customer: { flex: 1, minWidth: 0, fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
+  customerNone: { color: Colors.light.textSecondary, fontWeight: theme.fontWeight.semibold },
+  amount: { fontSize: theme.fontSize.lg, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text, flexShrink: 0 },
+  amountNegative: { color: Colors.light.errorDark },
+  metaText: { fontSize: theme.fontSize.xs, color: Colors.light.textSecondary },
+  codesText: { fontSize: theme.fontSize.xs, color: Colors.light.textTertiary },
+  subText: { fontSize: theme.fontSize.xs, color: Colors.light.textSecondary },
+  tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  tag: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, maxWidth: '100%' },
+  tagText: { fontSize: theme.fontSize.xs, fontWeight: theme.fontWeight.semibold, flexShrink: 1 },
 });
-
