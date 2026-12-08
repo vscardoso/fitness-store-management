@@ -906,3 +906,9 @@ Pedido do Victor: "preciso conseguir alterar os valores lançados no financeiro"
 - Dados de teste deixados no banco local (`ambiente_condicional.db`): 2 parcelas CANCELADAS da Maria Aparecida Souza ("TESTE UX vencida"); não afetam nenhum total.
 
 - **Publicação de 08/12/2026 (b6d3dfe1)**: Deploy VPS e Deploy App Web verdes (troca sem queda; backend saudável com o código novo no container, bundle do app com "Crediário" e sem "fiado" nos textos de tela, `/health` 200). Tudo que estava em homologação nas seções de 07 e 08/12 saiu junto, num único commit. `backend/scripts/qa_ambiente_condicional.py` (semeia o banco de teste local, tem login de teste) ficou FORA do commit de propósito; o banco local `ambiente_condicional.db` continua só no scratchpad. A única falha da suíte local é `test_estoque_pdf` (pdftotext sem texto no Windows), o CI instala `poppler-utils`.
+
+## Lista de Vendas remodelada (2026-12-08)
+
+- Total do topo vem do servidor: `GET /sales/period-summary?start_date&end_date` (caixa para cima, regra em `permissions.py`), pela `money_ledger.period_totals` (o mesmo número do início: vendido menos devolvido). Antes a tela somava só as vendas carregadas. Teste: `tests/test_vendas_resumo_periodo.py`.
+- Cartão da venda (`app/(tabs)/sales/index.tsx`, celular): nome da cliente (ou "Sem cliente") como título, valor que ficou (`saleRefundView`), linha "data · hora · #F89 · N peças" (`utils/saleListView.ts`, `scripts/test-sale-list-view.mts`), códigos das peças, selo só para exceção (cancelada, devolvida, devolução parcial) e forma de pagamento/crediário. "Concluída" e o número longo `VENDA-...` saíram.
+- Filtros: um botão "Filtrar (N)" abre uma folha agrupada (Crediário, Forma de pagamento, Outros; `FLAG_GROUPS` em `utils/salesFilters.ts`), os ativos aparecem como chips com X e "Limpar". Tabela do notebook não mudou.
