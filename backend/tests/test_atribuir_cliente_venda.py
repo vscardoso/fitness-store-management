@@ -72,7 +72,7 @@ async def test_fiado_sem_cliente_e_recusado_na_criacao(test_client, async_sessio
         "items": [{"product_id": p.id, "variant_id": va.id, "quantity": 1, "unit_price": "100.00"}],
         "payments": [{"amount": "100.00", "payment_method": "on_account"}]})
     assert r.status_code == 400, r.text
-    assert "fiado" in r.text.lower() and "cliente" in r.text.lower()
+    assert "crediário" in r.text.lower() and "cliente" in r.text.lower()
 
 
 async def _venda_com(test_client, h, p, v, cid=None, qtd=1):

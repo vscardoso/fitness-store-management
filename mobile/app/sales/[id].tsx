@@ -100,11 +100,11 @@ const paymentLabel: Record<string, string> = {
   pix: 'Pix',
   bank_transfer: 'Transferência',
   installments: 'Parcelado',
-  on_account: 'Fiado',
+  on_account: 'Crediário',
   loyalty_points: 'Pontos de Fidelidade',
 };
 
-const settlementName: Record<string, string> = { cash: 'dinheiro', pix: 'PIX', debit_card: 'débito', credit_card: 'crédito', on_account: 'fiado' };
+const settlementName: Record<string, string> = { cash: 'dinheiro', pix: 'PIX', debit_card: 'débito', credit_card: 'crédito', on_account: 'crediário' };
 
 /**
  * Uma devolução ou troca da venda. Troca mostra o que voltou, o que a cliente levou (a peça nova da venda da troca, com link),
@@ -157,7 +157,7 @@ function ReturnBlock({ ret, onOpenSale, hideExchangeLink }: { ret: SaleReturn; o
           <View style={styles.returnTotal}>
             <Text style={styles.returnTotalLabel}>Diferença</Text>
             <Text style={[styles.returnTotalValue, { color: net > 0.005 ? Colors.light.successDark : Colors.light.textSecondary }]} testID="troca-diferenca">
-              {net > 0.005 ? (ret.settlement_method === 'on_account' ? `Ficou no fiado: ${formatCurrency(net)}` : `Cliente pagou ${formatCurrency(net)}${how ? ` (${how})` : ''}`)
+              {net > 0.005 ? (ret.settlement_method === 'on_account' ? `Ficou no crediário: ${formatCurrency(net)}` : `Cliente pagou ${formatCurrency(net)}${how ? ` (${how})` : ''}`)
                 : net < -0.005 ? `Loja devolveu ${formatCurrency(-net)}${how ? ` (${how})` : ''}` : 'Sem diferença a pagar'}
             </Text>
           </View>
@@ -475,7 +475,7 @@ export default function SaleDetailsScreen() {
                         style={[styles.paymentInstallments, { fontWeight: '700', color: sale.fiado_status === 'paid' ? Colors.light.successDark : sale.fiado_status === 'overdue' ? Colors.light.error : Colors.light.textSecondary }]}
                         testID="fiado-estado"
                       >
-                        {sale.fiado_status === 'paid' ? 'Fiado pago, já recebido'
+                        {sale.fiado_status === 'paid' ? 'Crediário pago, já recebido'
                           : `${sale.fiado_status === 'overdue' ? 'Vencido' : 'Em aberto'}: falta receber ${formatCurrency(Number(sale.fiado_outstanding) || 0)}`}
                       </Text>
                     )}

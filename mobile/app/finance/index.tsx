@@ -1,7 +1,7 @@
 /**
  * Financeiro: uma tela que diz o que fazer agora.
  *  - Dinheiro agora: total e um quadro por conta (gaveta, bancos, maquininha a receber) e o botão Transferir.
- *  - Precisa de você: só o que existe (compras sem conta, repasse da maquininha, fiado vencido, despesa vencida), uma ação por linha.
+ *  - Precisa de você: só o que existe (compras sem conta, repasse da maquininha, crediário vencido, despesa vencida), uma ação por linha.
  *    Compras sem conta e repasse abrem o cartão completo no mesmo lugar.
  *  - Entradas e saídas, O mês e a Previsão (recolhida) levam às telas de detalhe.
  * No notebook (1024 px ou mais) vira duas colunas: dinheiro e pendências à esquerda, atalhos à direita.
@@ -33,6 +33,8 @@ import { getCashCurrent } from '@/services/cashService';
 import { getApprovalsSummary } from '@/services/bankApproval';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { FitText } from '@/components/ui/PriceDisplay';
+import { ACCOUNT_GAP, accountColumns, accountTileWidth } from '@/utils/accountGrid';
+import { accountHint as accountHintText, hintForSpeech } from '@/utils/accountHint';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -51,16 +53,32 @@ function Tile({ icon, title, value, note, warn, onPress, color }: {
   );
 }
 
-/** Quadro de uma conta dentro de "Dinheiro agora". */
-function AccountTile({ account, hint, onPress }: { account: FinanceAccount; hint: string; onPress: () => void }) {
+/** Quadro de uma conta dentro de "Dinheiro agora": ícone, nome, valor e a frase da conta, tudo centralizado. */
+function AccountTile({ account, hint, width, onPress }: { account: FinanceAccount; hint: string; width?: number; onPress: () => void }) {
   const brand = useBrandingColors();
+  const icon: IconName = account.kind === 'cash' ? 'cash-outline' : account.kind === 'card' ? 'card-outline' : 'business-outline';
   return (
-    <TouchableOpacity style={styles.account} onPress={onPress} activeOpacity={0.8} accessibilityRole="button"
-      accessibilityLabel={`${account.name}, ${formatCurrency(account.balance)}, ${hint}`}>
-      <Text style={styles.accountName} numberOfLines={2}>{account.name}</Text>
+    <TouchableOpacity style={[styles.account, width ? { width } : styles.accountUnmeasured]} onPress={onPress} activeOpacity={0.8} accessibilityRole="button"
+      accessibilityLabel={`${account.name}, ${formatCurrency(account.balance)}${hint ? `, ${hintForSpeech(hint)}` : ''}`}>
+      <View style={[styles.accountIcon, { backgroundColor: brand.primary + '18' }]}><Ionicons name={icon} size={16} color={brand.primary} /></View>
+      <View style={styles.accountNameBox}><Text style={styles.accountName} numberOfLines={2}>{account.name}</Text></View>
       <FitText style={[styles.accountValue, account.balance < 0 && { color: Colors.light.error }]} minSize={11}>{formatCurrency(account.balance)}</FitText>
-      <Text style={[styles.accountHint, { color: brand.primary }]} numberOfLines={2}>{hint}</Text>
+      {!!hint && <Text style={[styles.accountHint, { color: brand.primary }]} numberOfLines={2}>{hint}</Text>}
     </TouchableOpacity>
+  );
+}
+
+/** As contas em colunas iguais pela largura medida (utils/accountGrid.ts): nenhuma sozinha numa faixa larga, a última linha centralizada. */
+function AccountGrid({ accounts, hintOf, onOpen }: { accounts: FinanceAccount[]; hintOf: (a: FinanceAccount) => string; onOpen: (a: FinanceAccount) => void }) {
+  const [width, setWidth] = useState(0);
+  const cols = accountColumns(width, accounts.length);
+  const tileWidth = width > 0 ? accountTileWidth(width, cols) : undefined;
+  return (
+    <View style={styles.accountsRow} onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))}>
+      {accounts.map((a) => (
+        <AccountTile key={a.id} account={a} hint={hintOf(a)} width={tileWidth} onPress={() => onOpen(a)} />
+      ))}
+    </View>
   );
 }
 
@@ -109,35 +127,26 @@ export default function FinanceHomeScreen() {
   const approvalsForMe = admin ? (approvals?.waiting_for_me ?? 0) : 0;
   const todoCount = (pending && pending.count > 0 ? 1 : 0) + (cardDue ? 1 : 0) + (fiadoOverdue ? 1 : 0) + (payOverdue ? 1 : 0) + (approvalsForMe > 0 ? 1 : 0);
 
-  const accountHint = (a: FinanceAccount): string => {
-    if (a.kind === 'cash') return cash?.session ? 'conferindo' : 'dinheiro em espécie';
-    if (a.kind === 'card') {
-      const next = card?.items?.[0];
-      return next ? `cai ${next.weekday}, ${next.expected_on.slice(8, 10)}/${next.expected_on.slice(5, 7)}` : 'a receber';
-    }
-    return a.receives_pix ? 'recebe o PIX' : 'banco';
-  };
+  // frase só quando diz algo que o nome e o ícone da conta não dizem (utils/accountHint.ts)
+  const accountHint = (a: FinanceAccount): string =>
+    accountHintText(a, { cashOpen: !!cash?.session, nextCard: card?.items?.[0] ?? null });
 
   // Bloco 1: dinheiro agora
   const money = (
     <View style={styles.hero} testID="finance-money-now">
-      <Text style={styles.eyebrow}>DINHEIRO AGORA</Text>
+      <Text style={[styles.eyebrow, styles.center]}>DINHEIRO AGORA</Text>
       <View style={styles.heroTop}>
-        <Text style={[styles.total, (data?.total ?? 0) < 0 && { color: Colors.light.error }]}>{formatCurrency(data?.total ?? 0)}</Text>
+        <FitText style={[styles.total, (data?.total ?? 0) < 0 && { color: Colors.light.error }]} minSize={20}>{formatCurrency(data?.total ?? 0)}</FitText>
         <TouchableOpacity onPress={() => go('/finance/accounts')} accessibilityRole="link" hitSlop={8}>
           <Text style={[styles.link, { color: brand.primary }]}>Contas e saldos ›</Text>
         </TouchableOpacity>
       </View>
       {(data?.accounts ?? []).some((a) => a.kind === 'card') && (
-        <Text style={styles.splitNote}>
+        <Text style={[styles.splitNote, styles.center]}>
           {`Disponível (gaveta e bancos): ${formatCurrency((data?.accounts ?? []).filter((a) => a.kind !== 'card').reduce((t, a) => t + a.balance, 0))}. A receber da maquininha: ${formatCurrency((data?.accounts ?? []).filter((a) => a.kind === 'card').reduce((t, a) => t + a.balance, 0))}. O total soma os dois.`}
         </Text>
       )}
-      <View style={styles.accountsRow}>
-        {(data?.accounts ?? []).map((a) => (
-          <AccountTile key={a.id} account={a} hint={accountHint(a)} onPress={() => go(a.kind === 'cash' ? '/cash' : '/finance/accounts')} />
-        ))}
-      </View>
+      <AccountGrid accounts={data?.accounts ?? []} hintOf={accountHint} onOpen={(a) => go(a.kind === 'cash' ? '/cash' : '/finance/accounts')} />
       <AppButton variant="primary" size="md" fullWidth icon="swap-horizontal-outline" label="Transferir entre contas" onPress={() => go('/finance/accounts?transfer=1')} />
     </View>
   );
@@ -171,7 +180,7 @@ export default function FinanceHomeScreen() {
         </>
       )}
       {fiadoOverdue && p && (
-        <TodoRow title="Fiado vencido" note={`${formatCurrency(p.fiado_overdue)} de clientes que já passaram do prazo`} action="Receber" onPress={() => go('/finance/receivables')} />
+        <TodoRow title="Crediário vencido" note={`${formatCurrency(p.fiado_overdue)} de clientes que já passaram do prazo`} action="Receber" onPress={() => go('/finance/receivables')} />
       )}
       {payOverdue && payables && (
         <TodoRow title="Despesa vencida" note={`${payables.overdue_count} conta(s), ${formatCurrency(payables.overdue_total)}`} action="Pagar" onPress={() => go('/finance/payables')} />
@@ -185,7 +194,7 @@ export default function FinanceHomeScreen() {
       <View style={styles.section}>
         <Text style={styles.eyebrow}>ENTRADAS E SAÍDAS</Text>
         <View style={styles.tiles}>
-          <Tile icon="book-outline" color={Colors.light.warningDark} title="Fiado" onPress={() => go('/finance/receivables')}
+          <Tile icon="book-outline" color={Colors.light.warningDark} title="Crediário" onPress={() => go('/finance/receivables')}
             value={p ? formatCurrency(p.fiado_open) : undefined}
             note={fiadoOverdue ? `a receber · ${formatCurrency(p!.fiado_overdue)} vencido` : 'a receber'} warn={fiadoOverdue} />
           <Tile icon="receipt-outline" color={Colors.light.error} title="Despesas" onPress={() => go('/(tabs)/expenses')}
@@ -233,7 +242,7 @@ export default function FinanceHomeScreen() {
           <>
             <CashStatusCard />
             <View style={styles.tiles}>
-              <Tile icon="book-outline" color={Colors.light.warningDark} title="Fiado" note="receber e lançar fiado antigo" onPress={() => go('/finance/receivables')} />
+              <Tile icon="book-outline" color={Colors.light.warningDark} title="Crediário" note="receber e lançar crediário antigo" onPress={() => go('/finance/receivables')} />
               <Tile icon="reader-outline" color={brand.primary} title="Relatório mensal" note="vendas, lucro e estoque do mês, com PDF" onPress={() => go('/reports/monthly')} />
             </View>
           </>
@@ -254,7 +263,7 @@ export default function FinanceHomeScreen() {
               )}
             </View>
             <View style={styles.tiles}>
-              <Tile icon="book-outline" color={Colors.light.warningDark} title="Fiado" note="receber e lançar fiado antigo" onPress={() => go('/finance/receivables')} />
+              <Tile icon="book-outline" color={Colors.light.warningDark} title="Crediário" note="receber e lançar crediário antigo" onPress={() => go('/finance/receivables')} />
               <Tile icon="reader-outline" color={brand.primary} title="Relatório mensal" note="vendas, lucro e estoque do mês, com PDF" onPress={() => go('/reports/monthly')} />
             </View>
           </>
@@ -290,15 +299,20 @@ const styles = StyleSheet.create({
   section: { gap: 8 },
   eyebrow: { fontSize: 11, fontWeight: theme.fontWeight.extrabold, letterSpacing: 1, color: Colors.light.textSecondary },
   hero: { backgroundColor: Colors.light.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: Colors.light.border, gap: 12 },
-  heroTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
-  total: { fontSize: 30, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
+  center: { textAlign: 'center' },
+  heroTop: { alignItems: 'center', gap: 4 },
+  total: { fontSize: 32, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text, textAlign: 'center' },
   splitNote: { fontSize: 12, lineHeight: 17, color: Colors.light.textSecondary },
   link: { fontSize: 13, fontWeight: theme.fontWeight.bold },
-  accountsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  account: { flexGrow: 1, flexBasis: 100, minWidth: 0, backgroundColor: Colors.light.background, borderRadius: 12, padding: 10, borderWidth: 1, borderColor: Colors.light.border, gap: 2 },
-  accountName: { fontSize: 12, color: Colors.light.textSecondary },
-  accountValue: { fontSize: 16, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
-  accountHint: { fontSize: 11, fontWeight: theme.fontWeight.bold },
+  accountsRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: ACCOUNT_GAP },
+  account: { backgroundColor: Colors.light.background, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 8, borderWidth: 1, borderColor: Colors.light.border, gap: 2, alignItems: 'center' },
+  accountUnmeasured: { flexBasis: 0, flexGrow: 1, minWidth: 0 },
+  accountIcon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  // duas linhas reservadas para o nome, encostado no valor: o valor fica na mesma altura em todos os quadros
+  accountNameBox: { alignSelf: 'stretch', minHeight: 32, justifyContent: 'flex-end' },
+  accountName: { fontSize: 12, lineHeight: 16, color: Colors.light.textSecondary, textAlign: 'center' },
+  accountValue: { fontSize: 16, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text, textAlign: 'center' },
+  accountHint: { fontSize: 11, fontWeight: theme.fontWeight.bold, textAlign: 'center' },
   todo: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.light.warningLight, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: Colors.light.warning },
   todoTitle: { fontSize: 14, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
   todoNote: { fontSize: 12, lineHeight: 17, color: Colors.light.textSecondary },

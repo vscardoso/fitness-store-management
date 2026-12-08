@@ -78,7 +78,7 @@ async def test_mes_antes_da_contagem_e_acesso_so_do_administrador(test_client, a
 
 
 async def test_ponte_explica_onde_foi_cada_real_e_nao_sobra_nada_sem_explicacao(test_client, async_session, test_user):
-    """O dono pensa: vendi X, gastei Y, sobra X-Y. As contas mostram outro valor por causa de fiado, cartão, gasto sem conta,
+    """O dono pensa: vendi X, gastei Y, sobra X-Y. As contas mostram outro valor por causa de crediário, cartão, gasto sem conta,
     retirada, correção à mão... A ponte lista cada motivo; a sobra sem explicação tem que ser ZERO."""
     from tests.test_compra_abate_conta import ENT, _corpo
     from tests.test_fiado import _cliente, _venda
@@ -97,7 +97,7 @@ async def test_ponte_explica_onde_foi_cada_real_e_nao_sobra_nada_sem_explicacao(
     await _pagar_com(test_client, h, p, va, "credit_card", "50.00")                # cartão (fica na maquininha)
     cid = await _cliente(async_session, t_id)
     r = await _venda(test_client, h, p, va, cid, [{"amount": "80.00", "payment_method": "on_account"}], preco="80.00")
-    assert r.status_code in (200, 201), r.text                                      # fiado: vendeu, não entrou
+    assert r.status_code in (200, 201), r.text                                      # crediário: vendeu, não entrou
     rec = await _rec(test_client, h)
     b = rec["bridge"]
     assert b["sold"] == 430.0 and ponte(rec) == {**({"purchases_noacct": pre} if pre else {}), "fiado_sold": -80.0}

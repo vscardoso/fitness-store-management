@@ -240,6 +240,10 @@ class ConditionalShipmentService:
                     f"Item {it.id}: total processado ({destino}) excede quantidade enviada ({it.quantity_sent})"
                 )
 
+        if return_data.payments and not any(u.quantity_kept > 0 for u in return_data.items):
+            # recusa ANTES de mexer em qualquer item ou estoque
+            raise ValueError("Nenhuma peça ficou com a cliente, então não há o que cobrar. Tire os pagamentos e finalize de novo.")
+
         # 2. Atualizar itens e devolver estoque
         total_kept = 0
         total_returned = 0
@@ -365,21 +369,23 @@ class ConditionalShipmentService:
         # 4. Criar venda AUTOMATICAMENTE se houver itens mantidos (comprados)
         # MUDANÇA: Sempre cria venda quando houver produtos comprados, independente de create_sale
         # Isso garante que toda compra seja registrada como venda imediatamente
-        sale_created = False
+        created_sale = None
         if items_for_sale:
-            payment_method = return_data.payment_method or PaymentMethod.PIX
-            await self._create_sale_from_shipment(
-                db, shipment, tenant_id, user_id, items_for_sale, payment_method, commit=False
+            created_sale = await self._create_sale_from_shipment(
+                db, shipment, tenant_id, user_id, items_for_sale, return_data
             )
-            sale_created = True
+            created_sale_id, created_sale_number = created_sale.id, created_sale.sale_number
 
         # Um único commit: itens, estoque devolvido, perdas, status e venda juntos (ou nada)
         await db.commit()
         await self._sync_inventory(db, tenant_id, product_ids)
-        if sale_created:
+        if created_sale is not None:
             from app.core.dashboard_cache import invalidate_dashboard_cache
             invalidate_dashboard_cache(tenant_id)  # a venda do condicional aparece no início na hora
         await db.refresh(shipment)
+        if created_sale is not None:
+            shipment._created_sale_id = created_sale_id
+            shipment._created_sale_number = created_sale_number
         return shipment
 
     async def _lock_shipment(self, db: AsyncSession, shipment_id: int) -> None:
@@ -547,100 +553,70 @@ class ConditionalShipmentService:
         tenant_id: int,
         user_id: int,
         items: List[dict],
-        payment_method: PaymentMethod = PaymentMethod.PIX,
-        commit: bool = True,
+        return_data: ProcessReturnRequest,
     ) -> Sale:
         """
-        Cria venda automaticamente a partir dos itens mantidos.
-        
-        Args:
-            db: Sessão do banco
-            shipment: ConditionalShipment
-            tenant_id: ID do tenant
-            user_id: ID do usuário
-            items: Lista de itens {product_id, quantity, unit_price}
-            
-        Returns:
-            Sale criada
+        Cria a venda das peças que a cliente ficou PELO MESMO CAMINHO DA VENDA DO PDV (`SaleService.create_sale`):
+        várias formas de pagamento, parcelas do crédito, crediário (parcelas a receber), pontos de fidelidade, troco em
+        dinheiro, desconto por forma de pagamento, piso de preço e fidelidade são o mesmo código, não uma cópia.
+        A única diferença é que as peças já saíram do estoque quando o envio foi montado: o PDV usa as fontes FIFO
+        guardadas no envio (`reserved_sources`) em vez de baixar de novo, e a venda fica na transação de quem chama.
+
+        Sem `payments` na requisição (app antigo), vale `payment_method` para o total, como antes.
         """
-        # Calcular total
-        total_amount = sum(
-            item["quantity"] * float(item["unit_price"])
-            for item in items
-        )
-        
-        # Criar venda (estoque já foi decrementado no create_shipment via FIFO)
-        import secrets
-        from app.core.timezone import now_brazil
-        _ts = now_brazil().strftime('%Y%m%d%H%M%S%f')[:17]
-        _sfx = secrets.token_hex(2)[:3].upper()
-        sale_number = f"VENDA-CS-{_ts}-{_sfx}"
+        from decimal import ROUND_HALF_UP
+        from app.schemas.sale import PaymentCreate, SaleCreate, SaleItemCreate
+        from app.services.payment_discount_service import PaymentDiscountService
+        from app.services.sale_service import SaleService
 
-        sale = Sale(
-            tenant_id=tenant_id,
-            customer_id=shipment.customer_id,
-            seller_id=user_id,
-            sale_number=sale_number,
-            status=SaleStatus.COMPLETED.value,
-            payment_method=payment_method.value if hasattr(payment_method, 'value') else payment_method,
-            subtotal=Decimal(str(total_amount)),
-            discount_amount=Decimal(0),
-            tax_amount=Decimal(0),
-            total_amount=Decimal(str(total_amount)),
-            loyalty_points_earned=0,
-            notes=f"Venda automática - Envio Condicional #{shipment.id}",
-            is_active=True,
-        )
-
-        db.add(sale)
-        await db.flush()
-
-        # Criar items da venda — FIFO já foi processado no create_shipment
-        for item_data in items:
-            item_subtotal = Decimal(str(item_data["quantity"])) * Decimal(str(float(item_data["unit_price"])))
-            sale_item = SaleItem(
-                sale_id=sale.id,
-                product_id=item_data["product_id"],
-                variant_id=item_data.get("variant_id"),
-                quantity=item_data["quantity"],
-                unit_price=float(item_data["unit_price"]),
-                unit_cost=float(item_data.get("unit_cost") or 0.0),
-                subtotal=float(item_subtotal),
-                discount_amount=0.0,
-                sale_sources={"sources": item_data["sources"]} if item_data.get("sources") else None,
-                tenant_id=tenant_id,
-                is_active=True,
+        cent = Decimal("0.01")
+        sale_items = [
+            SaleItemCreate(
+                product_id=i["product_id"],
+                variant_id=i.get("variant_id"),
+                quantity=i["quantity"],
+                unit_price=Decimal(str(i["unit_price"])),
+                discount_amount=Decimal("0"),
             )
-            db.add(sale_item)
+            for i in items
+        ]
+        goods = sum((si.unit_price * si.quantity for si in sale_items), Decimal("0")).quantize(cent, ROUND_HALF_UP)
+        manual_discount = Decimal(str(return_data.discount_amount or 0)).quantize(cent, ROUND_HALF_UP)
 
-        # Fidelidade igual à venda do PDV (SaleService): pontos pela regra da loja, total gasto e nº de compras
-        customer = await CustomerRepository(db).get(db, shipment.customer_id, tenant_id=tenant_id)
-        if customer:
-            total_dec = Decimal(str(total_amount))
-            from app.services.loyalty_service import LoyaltyService
-            points = await LoyaltyService(db).earn(customer, sale.id, total_dec, tenant_id, note="Condicional")
-            customer.total_spent = float(Decimal(str(customer.total_spent or 0)) + total_dec)
-            customer.total_purchases = (customer.total_purchases or 0) + 1
-            sale.loyalty_points_earned = float(points)
+        payments = list(return_data.payments or [])
+        if not payments:
+            # app antigo: uma forma só para o total, já com o desconto da forma de pagamento (o PDV confere o total exato)
+            method = return_data.payment_method or PaymentMethod.PIX
+            amount = max(Decimal("0"), goods - manual_discount)
+            try:
+                calc = await PaymentDiscountService(db).calculate_discount(
+                    tenant_id=tenant_id, payment_method=getattr(method, "value", method), amount=amount,
+                )
+                amount = amount - Decimal(str(calc.discount_amount))
+            except Exception:  # noqa: BLE001  (sem regra de desconto: segue sem)
+                pass
+            payments = [PaymentCreate(amount=amount, payment_method=method)]
 
-        # Pagamento confirmado: sem ele a venda aparece "sem pagamento" no caixa e nos relatórios
-        from app.models.sale import Payment
-        db.add(Payment(
-            sale_id=sale.id,
-            amount=float(total_amount),
-            payment_method=sale.payment_method,
-            installments=1,
-            status="confirmed",
+        sale_data = SaleCreate(
+            customer_id=shipment.customer_id,
+            payment_method=max(payments, key=lambda p: p.amount).payment_method,
+            discount_amount=manual_discount,
+            tax_amount=Decimal("0"),
+            notes=f"Venda automática - Envio Condicional #{shipment.id}",
+            items=sale_items,
+            payments=payments,
+        )
+        return await SaleService(db).create_sale(
+            sale_data,
+            user_id,
             tenant_id=tenant_id,
-            is_active=True,
-        ))
+            reserved_sources=[list(i.get("sources") or []) for i in items],
+            commit=False,
+            sale_number_prefix="VENDA-CS",
+            loyalty_note="Condicional",
+            check_line_price_floor=False,   # preço combinado com a cliente quando o envio saiu (como era antes da unificação)
+        )
 
-        if commit:
-            await db.commit()
-        else:
-            await db.flush()
-        return sale
-    
     async def mark_as_sent(
         self,
         db: AsyncSession,

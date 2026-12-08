@@ -152,7 +152,7 @@ class CashRegisterService:
                     total += -net
                 continue
             method = (r.refund_method or "original").lower()
-            money_back = _num(r.total_refund) - _num(getattr(r, "receivable_abated", 0))   # o abatido no fiado não sai da gaveta
+            money_back = _num(r.total_refund) - _num(getattr(r, "receivable_abated", 0))   # o abatido no crediário não sai da gaveta
             if money_back <= 0:
                 continue
             if method == "cash":
@@ -170,7 +170,7 @@ class CashRegisterService:
         rows = [(getattr(m, "value", m), a) for m, a in rows if getattr(m, "value", m) != PaymentMethod.ON_ACCOUNT.value]
         total = sum((Decimal(str(a)) for _m, a in rows), D0)
         cash = sum((Decimal(str(a)) for m, a in rows if m == PaymentMethod.CASH.value), D0)
-        return (cash / total) if total > 0 else Decimal("1")   # toda no fiado (já paga em parte): devolve em dinheiro
+        return (cash / total) if total > 0 else Decimal("1")   # toda no crediário (já paga em parte): devolve em dinheiro
 
     def _public(self, s: CashSession, totals: Dict[str, Any], movs: List[CashMovement]) -> Dict[str, Any]:
         return {

@@ -29,7 +29,7 @@ TABELA = [
     # caixa da gaveta: todo papel opera; histórico é do gerente
     ("GET", "/cash/reasons", C), ("GET", "/cash/current", C), ("POST", "/cash/open", C), ("POST", "/cash/movements", C),
     ("POST", "/cash/close", C), ("GET", "/cash/sessions", M), ("GET", f"/cash/sessions/{X}", M),
-    # fiado: consultar e receber é do caixa; o resto é do gerente
+    # crediário: consultar e receber é do caixa; o resto é do gerente
     ("GET", "/receivables", C), ("GET", "/receivables/summary", C), ("GET", f"/receivables/{X}/payments", C),
     ("POST", "/receivables/receive", C), ("POST", "/receivables/opening", M), ("POST", f"/receivables/{X}/cancel", M),
     ("DELETE", f"/receivables/payments/{X}", M),

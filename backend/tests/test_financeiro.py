@@ -194,6 +194,72 @@ async def test_cancelar_despesa_a_pagar_guarda_quem_quando_e_por_que(test_client
     assert (await test_client.post(f"{API}/payables/999999/cancel", headers=h, json={"reason": "teste"})).status_code == 404
 
 
+async def test_aba_pagas_inclui_despesa_lancada_ja_paga(test_client, async_session, test_user):
+    """Caso real (Broa e refrigerante, 07/12/2026): despesa lançada com "Pago com Gaveta" nunca vira conta a pagar e
+    não aparecia na aba "Pagas". Agora "Pagas" = contas quitadas + despesas lançadas já pagas, sem repetir a despesa
+    que nasce do pagamento de uma conta e sem mexer no que ainda falta pagar."""
+    from app.models.expense import Expense
+    from app.models.store import Store
+    t_id, h, p, va, vb = await _cenario(async_session, test_user)
+    await _zerar_implantacao(async_session, t_id)
+    await _so_um_admin(async_session, t_id, test_user)
+    d = (await _implantar(test_client, h)).json()
+    gaveta, nu = _conta(d, "Gaveta")["id"], _conta(d, "Nubank")["id"]
+    hoje = date.today().isoformat()
+    aberto_antes = (await test_client.get(f"{API}/payables", headers=h)).json()["open_total"]
+
+    r = await test_client.post("/api/v1/expenses", headers=h, json={
+        "amount": "22.70", "description": "Broa e refrigerante", "expense_date": hoje, "account_id": gaveta})
+    assert r.status_code in (200, 201), r.text
+    broa_id = r.json()["id"]
+    # despesa de OUTRA loja com o mesmo formato nunca aparece
+    outra = Store(name="Outra loja", slug=f"outra-{datetime.utcnow().timestamp()}", domain="outra", is_active=True)
+    async_session.add(outra)
+    await async_session.flush()
+    async_session.add(Expense(tenant_id=outra.id, amount=9, description="Despesa alheia", expense_date=date.today(), is_active=True))
+    await async_session.commit()
+
+    def _pagas():
+        return test_client.get(f"{API}/payables?status=paid", headers=h)
+
+    # só a Broa (e nenhuma conta ainda paga): vem como despesa lançada, com conta e dia
+    lista = (await _pagas()).json()["items"]
+    assert [x["description"] for x in lista] == ["Broa e refrigerante"], lista
+    broa = lista[0]
+    assert (broa["kind"], broa["status"], broa["amount"], broa["paid_on"], broa["paid_account_id"]) == ("expense", "paid", 22.7, hoje, gaveta)
+    assert broa["id"] == broa_id and broa["overdue"] is False and broa["cancel_reason"] is None
+
+    # a Broa não é conta em aberto: "A pagar" não muda e ela não entra nem em "Em aberto" nem em "Canceladas"
+    assert (await test_client.get(f"{API}/payables", headers=h)).json()["open_total"] == aberto_antes
+    for outro in ("open", "canceled"):
+        itens = (await test_client.get(f"{API}/payables?status={outro}", headers=h)).json()["items"]
+        assert all(x["description"] != "Broa e refrigerante" for x in itens)
+
+    # pagar uma conta cria uma despesa com payable_id: a conta aparece UMA vez (não duas) e a Broa continua lá
+    aluguel = next(x for x in (await test_client.get(f"{API}/payables", headers=h)).json()["items"] if x["description"] == "Aluguel")
+    assert aluguel["kind"] == "payable"
+    assert (await test_client.post(f"{API}/payables/{aluguel['id']}/pay", headers=h, json={"account_id": nu})).status_code == 200
+    lista = (await _pagas()).json()["items"]
+    assert sorted(x["description"] for x in lista) == ["Aluguel", "Broa e refrigerante"], lista
+    assert {x["description"]: x["kind"] for x in lista} == {"Aluguel": "payable", "Broa e refrigerante": "expense"}
+    assert (await test_client.get(f"{API}/payables", headers=h)).json()["open_total"] == aberto_antes - 1200.0
+
+    # o "A pagar" do topo é o em aberto da loja toda: não pode zerar nas abas Pagas e Canceladas (achado em 07/12/2026)
+    esperado = aberto_antes - 1200.0
+    assert esperado > 0
+    for aba in ("open", "paid", "canceled"):
+        corpo = (await test_client.get(f"{API}/payables?status={aba}", headers=h)).json()
+        assert corpo["open_total"] == esperado, (aba, corpo["open_total"], esperado)
+
+    # desfazer o pagamento tira a conta de "Pagas" (a despesa dela é desativada) e a Broa fica
+    assert (await test_client.post(f"{API}/payables/{aluguel['id']}/unpay", headers=h, params={"reason": MOTIVO_BANCO})).status_code == 200
+    assert [x["description"] for x in (await _pagas()).json()["items"]] == ["Broa e refrigerante"]
+
+    # apagar a despesa tira da aba
+    assert (await test_client.delete(f"/api/v1/expenses/{broa_id}", headers=h)).status_code == 204
+    assert (await _pagas()).json()["items"] == []
+
+
 async def test_papeis_e_conta_de_outra_loja(test_client, async_session, test_user):
     from app.models.user import User, UserRole
     t_id, h, p, va, vb = await _cenario(async_session, test_user)

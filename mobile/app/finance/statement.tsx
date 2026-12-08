@@ -121,7 +121,7 @@ function DayCard({ day, expanded, toggle }: { day: StatementDay; expanded: Set<s
       )}
       {!!day.fiado_launched?.length && (
         <View style={styles.memo}>
-          <Text style={styles.memoTitle}>Vendas no fiado deste dia (não entrou dinheiro)</Text>
+          <Text style={styles.memoTitle}>Vendas no crediário deste dia (não entrou dinheiro)</Text>
           {day.fiado_launched.map((f, i) => (
             <View key={i} style={styles.item}>
               <Text style={styles.itemLabel}>{f.label}</Text>

@@ -124,7 +124,7 @@ async def test_fiado_caixa_recebe_mas_nao_desfaz_nem_cancela(m):
         assert (await c.post(f"{API}/receivables/opening", headers=h[papel],
                              json={"customer_id": m["cli"], "amount": "5", "due_date": HOJE})).status_code == 403
     assert (await c.get(f"{API}/receivables?customer_id={m['cli']}", headers=h["admin"])).json()["summary"] == d["summary"]
-    # a venda do fiado não pode ser cancelada com parcela recebida (e só admin cancela)
+    # a venda do crediário não pode ser cancelada com parcela recebida (e só admin cancela)
     assert (await c.post(f"{API}/sales/{r.json()['id']}/cancel?reason=teste%20de%20papel", headers=h["manager"])).status_code == 403
     r2 = await c.post(f"{API}/sales/{r.json()['id']}/cancel?reason=teste%20de%20papel", headers=h["admin"])
     assert r2.status_code == 400, r2.text            # já houve recebimento: usar Devolução

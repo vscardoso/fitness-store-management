@@ -186,7 +186,7 @@ async def list_sales(
     end_date: Optional[date] = Query(None, description="Data final (YYYY-MM-DD)"),
     sale_number: Optional[str] = Query(None, description="Buscar por número da venda"),
     q: Optional[str] = Query(None, max_length=80, description="Busca livre: número, cliente, vendedor ou peça (sem acento, sem diferença de maiúscula)"),
-    fiado: Optional[str] = Query(None, pattern="^(open|overdue|paid)$", description="Só vendas com fiado: open (a vencer), overdue (vencido) ou paid (pago)"),
+    fiado: Optional[str] = Query(None, pattern="^(open|overdue|paid)$", description="Só vendas com crediário: open (a vencer), overdue (vencido) ou paid (pago)"),
     payment: Optional[str] = Query(None, pattern="^(cash|pix|card|on_account)$", description="Só vendas pagas (também) nesta forma"),
     refunded: bool = Query(False, description="Só vendas devolvidas ou devolvidas em parte"),
     no_customer: bool = Query(False, description="Só vendas sem cliente"),
@@ -551,7 +551,7 @@ async def assign_sale_customer(
     """
     Só vale para venda concluída e sem cliente (trocar de cliente não entra).
     Soma a venda no total comprado do cliente e gera os pontos de fidelidade dela agora (o cancelamento depois estorna os dois).
-    Fiado nunca entra aqui: venda no fiado já não é criada sem cliente.
+    Crediário nunca entra aqui: venda no crediário já não é criada sem cliente.
     """
     sale = await SaleRepository(db).get_with_details(sale_id, tenant_id=tenant_id)
     if not sale:
@@ -564,7 +564,7 @@ async def assign_sale_customer(
     if not customer:
         raise HTTPException(status_code=404, detail="Cliente não encontrada")
     if any(str(getattr(p.payment_method, "value", p.payment_method)).lower() == "on_account" for p in (sale.payments or [])):
-        raise HTTPException(status_code=400, detail="Venda no fiado precisa de cliente desde o começo; esta não pode ser atribuída depois.")
+        raise HTTPException(status_code=400, detail="Venda no crediário precisa de cliente desde o começo; esta não pode ser atribuída depois.")
     sale.customer_id = customer.id
     customer.total_spent = float(Decimal(str(customer.total_spent or 0)) + Decimal(str(sale.total_amount)))
     customer.total_purchases = (customer.total_purchases or 0) + 1

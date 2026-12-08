@@ -74,7 +74,7 @@ const ENTIDADE: Record<string, string> = {
   suppliers: 'o fornecedor', categories: 'a categoria', products: 'o produto', 'product-variants': 'a variação do produto',
   'stock-entries': 'a entrada de estoque', 'stock-import': 'a importação de estoque', inventory: 'o estoque',
   returns: 'uma devolução', team: 'a equipe', customers: 'o cadastro de clientes', store: 'as configurações da loja',
-  finance: 'o financeiro', expenses: 'as despesas', receivables: 'o fiado', cash: 'o caixa', looks: 'o lookbook',
+  finance: 'o financeiro', expenses: 'as despesas', receivables: 'o crediário', cash: 'o caixa', looks: 'o lookbook',
   wishlist: 'a lista de desejos', 'label-printers': 'as impressoras de etiqueta', 'payment-discounts': 'os descontos por forma de pagamento',
   pdv: 'o ponto de venda', 'conditional-shipments': 'o envio condicional', reports: 'a conferência de estoque',
   'supplier-returns': 'a devolução ao fornecedor', whatsapp: 'o WhatsApp', 'catalog-feed': 'o catálogo do WhatsApp',
@@ -107,7 +107,7 @@ const DETAIL_LABEL: Record<string, string> = {
   kind: 'Tipo', person: 'Pessoa', account_id: 'Código da conta', from_account_id: 'Código da conta de origem',
   to_account_id: 'Código da conta de destino', customer_id: 'Código da cliente', sale_id: 'Código da venda',
   product_id: 'Código do produto', variant_id: 'Código da variação', entry_id: 'Código da entrada',
-  item_id: 'Código do item', payable_id: 'Código da conta a pagar', receivable_id: 'Código do fiado',
+  item_id: 'Código do item', payable_id: 'Código da conta a pagar', receivable_id: 'Código do crediário',
   payment_id: 'Código do recebimento', user_id: 'Código da pessoa', full_name: 'Nome completo',
   name: 'Nome', installments: 'Parcelas', due_date: 'Vencimento', occurred_on: 'Data do lançamento',
   received_on: 'Data do recebimento', start_date: 'Contar a partir de', opening_amount: 'Valor de abertura',
@@ -254,7 +254,7 @@ export function describeAudit(item: AuditItem): AuditSentence {
       text = `${who} cancelou a conta a pagar${q(nome)}`;
       break;
     case 'RECEIVABLE_RECEIVED':
-      text = `${who} recebeu ${money(c.amount)} de fiado`;
+      text = `${who} recebeu ${money(c.amount)} de crediário`;
       break;
     case 'RECEIVABLE_OPENING_CREATED':
       {
@@ -263,14 +263,14 @@ export function describeAudit(item: AuditItem): AuditSentence {
             c.installments.every((i: any) => i?.amount != null && i.amount !== '' && Number.isFinite(Number(i.amount)))) {
           value = c.installments.reduce((sum: number, i: any) => sum + Math.round(Number(i.amount) * 100), 0) / 100;
         }
-        text = `${who} lançou um fiado antigo${value != null && value !== '' ? ` de ${money(value)}` : ''}`;
+        text = `${who} lançou um crediário antigo${value != null && value !== '' ? ` de ${money(value)}` : ''}`;
       }
       break;
     case 'RECEIVABLE_CANCELLED':
-      text = `${who} cancelou um fiado lançado`;
+      text = `${who} cancelou um crediário lançado`;
       break;
     case 'RECEIVABLE_PAYMENT_UNDONE':
-      text = `${who} desfez um recebimento de fiado`;
+      text = `${who} desfez um recebimento de crediário`;
       break;
     case 'CASH_SESSION_OPENED':
       text = `${who} abriu o caixa com ${money(c.opening_amount)}`;

@@ -7,6 +7,7 @@ from typing import Optional, List
 from decimal import Decimal
 from app.models.enums import ShipmentStatus
 from app.models.sale import PaymentMethod
+from app.schemas.sale import PaymentCreate
 
 
 # ============================================================================
@@ -174,7 +175,18 @@ class ProcessReturnRequest(BaseModel):
     )
     payment_method: PaymentMethod | None = Field(
         PaymentMethod.PIX,
-        description="Forma de pagamento para venda gerada (cash, credit_card, debit_card, pix, bank_transfer, installments, loyalty_points)"
+        description="LEGADO (app antigo): uma forma só para o total. Quem manda `payments` não precisa dele."
+    )
+    # Mesmo formato do PDV (`POST /sales`): várias formas, parcelas do crédito, crediário (vencimentos), pontos e troco em dinheiro.
+    payments: Optional[List[PaymentCreate]] = Field(
+        None,
+        max_length=20,
+        description="Pagamentos da venda das peças que ficaram (iguais aos do PDV). Sem eles vale `payment_method` para o total."
+    )
+    discount_amount: Decimal = Field(
+        default=Decimal("0"),
+        ge=0,
+        description="Desconto geral em reais sobre as peças que ficaram (igual ao do PDV)"
     )
     notes: Optional[str] = Field(None, max_length=1000, description="Observações sobre a devolução")
 
@@ -217,6 +229,10 @@ class ConditionalShipmentResponse(ConditionalShipmentBase):
     items: List[ConditionalShipmentItemResponse] = []
     customer_name: Optional[str] = None
     customer_phone: Optional[str] = None
+
+    # Só na resposta de `process-return` quando as peças que ficaram viraram venda (a tela abre o comprovante dela)
+    sale_id: Optional[int] = None
+    sale_number: Optional[str] = None
 
     created_at: datetime
     updated_at: datetime

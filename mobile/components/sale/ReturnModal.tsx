@@ -53,7 +53,7 @@ interface ReturnModalProps {
   onSuccess: () => void;
   /** Estorno por erro de lançamento (só admin): vale fora do prazo e devolve o dinheiro mesmo em loja que só troca */
   correction?: boolean;
-  /** A venda tem cliente: só assim a diferença da troca pode ir para o fiado */
+  /** A venda tem cliente: só assim a diferença da troca pode ir para o crediário */
   hasCustomer?: boolean;
 }
 
@@ -204,7 +204,7 @@ export default function ReturnModal({
   })();
   const hasExchange = replacements.size > 0 || extras.length > 0;
   const netToPay = hasExchange ? totalNew - totalRefund : 0;
-  // Fiado só vale com diferença a pagar e cliente na venda; fora disso volta para dinheiro (o servidor recusa fiado sem diferença)
+  // Crediário só vale com diferença a pagar e cliente na venda; fora disso volta para dinheiro (o servidor recusa crediário sem diferença)
   const effectiveSettlement = settlement === 'on_account' && !(hasCustomer && netToPay > 0.005) ? 'cash' : settlement;
   const missingReplacement = !allowRefund && !hasExchange;
   // Loja que não devolve dinheiro: com peça marcada e nenhuma peça nova, o próximo passo é escolher a peça
@@ -245,7 +245,7 @@ export default function ReturnModal({
 
     const diffText = netToPay <= 0.005 ? 'Sem diferença a pagar.'
       : effectiveSettlement === 'on_account'
-        ? `A diferença de ${formatCurrency(netToPay)} vai para o fiado da cliente (1 parcela, vence em 30 dias), somada ao que ela já deve.`
+        ? `A diferença de ${formatCurrency(netToPay)} vai para o crediário da cliente (1 parcela, vence em 30 dias), somada ao que ela já deve.`
         : `O cliente paga agora ${formatCurrency(netToPay)} de diferença (${settlementLabel(effectiveSettlement)}).`;
     haptics.warning();
     setDialog({
@@ -334,7 +334,7 @@ A devolução já está registrada.`,
         type: 'success',
         title: hasExchange ? 'Troca Concluída' : 'Devolução Concluída',
         message: hasExchange
-          ? `Troca concluída.${netToPay > 0.005 ? ` ${effectiveSettlement === 'on_account' ? 'Diferença no fiado' : 'Diferença recebida'}: ${formatCurrency(netToPay)} (${settlementLabel(effectiveSettlement)}).` : ''}\n\nO estoque foi atualizado. Os detalhes da troca e o comprovante estão na tela da venda.`
+          ? `Troca concluída.${netToPay > 0.005 ? ` ${effectiveSettlement === 'on_account' ? 'Diferença no crediário' : 'Diferença recebida'}: ${formatCurrency(netToPay)} (${settlementLabel(effectiveSettlement)}).` : ''}\n\nO estoque foi atualizado. Os detalhes da troca e o comprovante estão na tela da venda.`
           : `A devolução de ${formatCurrency(totalRefund)} foi processada com sucesso.\n\nO estoque foi atualizado automaticamente.`,
         confirmText: 'OK',
         cancelText: canNotify ? 'Avisar o cliente' : '',
@@ -359,7 +359,7 @@ A devolução já está registrada.`,
   };
 
   const settlementLabel = (m: string) =>
-    ({ cash: 'dinheiro', pix: 'PIX', debit_card: 'débito', credit_card: 'crédito', on_account: 'fiado' } as Record<string, string>)[m] || m;
+    ({ cash: 'dinheiro', pix: 'PIX', debit_card: 'débito', credit_card: 'crédito', on_account: 'crediário' } as Record<string, string>)[m] || m;
 
   // Dias restantes
   const daysRemaining = eligibility 
@@ -590,7 +590,7 @@ A devolução já está registrada.`,
                   </View>
                 )}
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>{netToPay >= 0 ? (effectiveSettlement === 'on_account' ? 'Vai para o fiado' : 'Cliente paga agora') : allowRefund ? 'Diferença a devolver' : 'Falta completar'}</Text>
+                  <Text style={styles.summaryLabel}>{netToPay >= 0 ? (effectiveSettlement === 'on_account' ? 'Vai para o crediário' : 'Cliente paga agora') : allowRefund ? 'Diferença a devolver' : 'Falta completar'}</Text>
                   <Text style={[styles.summaryValue, styles.summaryTotal, { color: brandingColors.primary }]}>
                     {formatCurrency(Math.abs(netToPay))}
                   </Text>

@@ -358,9 +358,9 @@ async def test_peca_nova_com_desconto_em_loja_sem_reembolso_exige_completar_o_va
 
 
 async def test_troca_diferenca_no_fiado_vira_parcela_a_receber(test_client, async_session, test_user):
-    """Venda de cliente, troca por peça mais cara: a diferença vai para o fiado (pagamento on_account + 1 parcela), sem entrar no caixa."""
+    """Venda de cliente, troca por peça mais cara: a diferença vai para o crediário (pagamento on_account + 1 parcela), sem entrar no caixa."""
     t_id, h, p, va, vb = await _cenario(async_session, test_user, price_b="130.00")
-    c = await test_client.post("/api/v1/customers/", headers=h, json={"full_name": "Cliente Fiado Troca", "phone": "34988880077"})
+    c = await test_client.post("/api/v1/customers/", headers=h, json={"full_name": "Cliente Crediário Troca", "phone": "34988880077"})
     assert c.status_code in (200, 201), c.text
     cid = c.json()["id"]
     r = await test_client.post("/api/v1/sales/", headers=h, json={
@@ -382,11 +382,11 @@ async def test_troca_diferenca_no_fiado_vira_parcela_a_receber(test_client, asyn
     assert len(pagos) == 1 and float(pagos[0].amount) == 30.0 and str(pagos[0].payment_method).lower().endswith("on_account")
     recs = (await async_session.execute(select(Receivable).where(Receivable.sale_id == body["exchange_sale_id"]))).scalars().all()
     assert len(recs) == 1 and float(recs[0].amount) == 30.0 and recs[0].customer_id == cid and recs[0].status == "open"
-    # o comprovante da venda original diz que a diferença ficou no fiado, não que foi paga
+    # o comprovante da venda original diz que a diferença ficou no crediário, não que foi paga
     rc = await test_client.get(f"/api/v1/sales/{sale_id}/receipt", headers=h)
     assert rc.status_code == 200, rc.text
     txt = rc.json().get("text") or rc.text
-    assert "Diferença no fiado" in txt and "Diferença paga" not in txt
+    assert "Diferença no crediário" in txt and "Diferença paga" not in txt
     pdf = await test_client.get(f"/api/v1/sales/{sale_id}/receipt/pdf?size=80", headers=h)
     assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
 

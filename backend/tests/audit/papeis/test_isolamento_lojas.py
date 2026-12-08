@@ -207,7 +207,7 @@ async def test_B_nao_le_nem_mexe_em_nada_da_loja_A(test_client, async_session, d
     # o caixa e o estoque de A não foram tocados pelas vendas de B (as tentativas falharam)
     from app.models.entry_item import EntryItem
     rest = (await async_session.execute(select(EntryItem.quantity_remaining).where(EntryItem.variant_id == m["va"].id))).scalars().all()
-    assert sum(rest) == 10 - 3 - 1 + 1, rest   # 10 - venda 3 - fiado 1 + 1 devolvida
+    assert sum(rest) == 10 - 3 - 1 + 1, rest   # 10 - venda 3 - crediário 1 + 1 devolvida
 
 
 async def test_listagens_de_B_nao_mostram_nada_de_A_mesmo_forjando_cabecalhos(test_client, duas_lojas):

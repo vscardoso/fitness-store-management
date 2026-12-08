@@ -3,7 +3,7 @@
 Invariantes: nunca 500; o dinheiro/estoque nunca passa do real; a mesma peça/parcela/conta não é devolvida, recebida ou paga duas vezes.
 
 ATENÇÃO (SQLite x Postgres): as travas do app são do Postgres (`pg_advisory_xact_lock` em `stock_lock.py` e `SELECT ... FOR UPDATE`
-em caixa, fiado e financeiro); no SQLite elas são NO-OP. Por isso, quando uma invariante de dinheiro/estoque quebra no SQLite o teste
+em caixa, crediário e financeiro); no SQLite elas são NO-OP. Por isso, quando uma invariante de dinheiro/estoque quebra no SQLite o teste
 vira XFAIL com a explicação ("sem trava no SQLite") e só o Postgres (tests/pg) confirma ou refuta. A regra "nunca 500" vale nos dois.
 """
 import asyncio
@@ -135,7 +135,7 @@ async def test_cancelar_e_devolver_ao_mesmo_tempo(mundo):
     inv(m["db"], estoque <= total_antes, f"estoque {estoque} > {total_antes}: peça inventada (cancelou E devolveu); códigos {dict(contagem(rs))}")
 
 
-# ── fiado ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+# ── crediário ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 async def test_cinco_recebimentos_do_mesmo_fiado_ao_mesmo_tempo(mundo):
     m = mundo
@@ -143,7 +143,7 @@ async def test_cinco_recebimentos_do_mesmo_fiado_ao_mesmo_tempo(mundo):
     await _fiado(m, cid, "100.00")
     corpo = {"customer_id": cid, "amount": "100", "payment_method": "cash"}
     rs = await _gather(m["c"], [("POST", "/receivables/receive", m["h"][p], corpo) for p in ("cashier", "seller", "manager", "admin", "cashier")])
-    sem500(rs, "receber fiado")
+    sem500(rs, "receber crediário")
     aberto = await _em_aberto(m, cid)
     inv(m["db"], contagem(rs)[200] == 1, f"{contagem(rs)[200]} recebimentos de R$ 100 aceitos para R$ 100 devidos")
     inv(m["db"], aberto == 0, f"em aberto {aberto}, esperado 0")
@@ -160,7 +160,7 @@ async def test_recebimentos_de_30_em_divida_de_100_nunca_passam_de_100(mundo):
     await _fiado(m, cid, "100.00")
     corpo = {"customer_id": cid, "amount": "30", "payment_method": "pix"}
     rs = await _gather(m["c"], [("POST", "/receivables/receive", m["h"]["cashier"], corpo)] * 10)
-    sem500(rs, "receber fiado em partes")
+    sem500(rs, "receber crediário em partes")
     ok = contagem(rs)[200]
     aberto = await _em_aberto(m, cid)
     inv(m["db"], ok <= 3, f"{ok} recebimentos de R$ 30 aceitos (máx 3 para R$ 100)")

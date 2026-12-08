@@ -361,7 +361,7 @@ async def test_projecao_do_fiado_e_papeis(test_client, async_session, test_user)
     assert pj["payables_open"] == 2000.0
     assert round(pj["after_paying_everything"], 2) == round(pj["money_now"] + pj["fiado_open"] - pj["payables_open"], 2)
     assert round(pj["if_overdue_received"], 2) == round(pj["money_now"] + pj["fiado_overdue"], 2)
-    cli = await test_client.post("/api/v1/customers/", headers=h, json={"full_name": "Cliente Fiado Aud", "phone": "34999990000"})
+    cli = await test_client.post("/api/v1/customers/", headers=h, json={"full_name": "Cliente Crediário Aud", "phone": "34999990000"})
     assert cli.status_code in (200, 201), cli.text
     r = await test_client.post("/api/v1/sales/", headers=h, json={
         "payment_method": "on_account", "customer_id": cli.json()["id"],
@@ -370,7 +370,7 @@ async def test_projecao_do_fiado_e_papeis(test_client, async_session, test_user)
                       "first_due_date": (HOJE + timedelta(days=7)).isoformat()}]})
     assert r.status_code in (200, 201), r.text
     d2 = (await test_client.get(f"{API}/accounts", headers=h)).json()
-    assert d2["total"] == 1400.0                         # fiado nao e dinheiro
+    assert d2["total"] == 1400.0                         # crediário nao e dinheiro
     assert d2["projection"]["fiado_open"] == 100.0
     assert d2["projection"]["after_paying_everything"] == 1400.0 + 100 - 2000.0
     gerente = await _token(async_session, t_id, UserRole.MANAGER)

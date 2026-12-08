@@ -1,11 +1,11 @@
 /**
  * Nome da(s) forma(s) de pagamento de uma venda, para tabelas e listas. Mostra todas as formas usadas ("Dinheiro + PIX") e
- * conhece todas as do sistema, inclusive Fiado e Pontos (a tabela do notebook não conhecia Fiado e mostrava "-").
+ * conhece todas as do sistema, inclusive Crediário e Pontos (a tabela do notebook não conhecia Crediário e mostrava "-").
  * Sem imports do React Native (testes: node scripts/test-payment-label.mts).
  */
 export const PAYMENT_LABEL: Record<string, string> = {
   cash: 'Dinheiro', pix: 'PIX', debit_card: 'Débito', credit_card: 'Crédito', transfer: 'Transferência', bank_transfer: 'Transferência',
-  installments: 'Parcelado', on_account: 'Fiado', loyalty_points: 'Pontos',
+  installments: 'Parcelado', on_account: 'Crediário', loyalty_points: 'Pontos',
 };
 
 export function paymentText(sale: { payment_method?: unknown; payments?: Array<{ payment_method?: unknown; method?: unknown }> | null }): string {
@@ -16,7 +16,7 @@ export function paymentText(sale: { payment_method?: unknown; payments?: Array<{
 
 const LONG_LABEL: Record<string, string> = {
   cash: 'Dinheiro', pix: 'PIX', debit_card: 'Cartão de débito', credit_card: 'Cartão de crédito', transfer: 'Transferência',
-  bank_transfer: 'Transferência', installments: 'Parcelado', on_account: 'Fiado', loyalty_points: 'Pontos de fidelidade',
+  bank_transfer: 'Transferência', installments: 'Parcelado', on_account: 'Crediário', loyalty_points: 'Pontos de fidelidade',
 };
 
 /**
@@ -39,23 +39,23 @@ export function paymentLine(
 export type FiadoStatus = 'paid' | 'open' | 'overdue' | null | undefined;
 
 /**
- * "Concluída" não quer dizer paga: no fiado quem diz é a parcela. Troca a palavra "Fiado" do resumo por "Fiado pago",
- * "Fiado · falta R$ X" ou "Fiado vencido · falta R$ X". Sem estado (venda sem fiado, parcela cancelada) devolve o texto como veio.
+ * "Concluída" não quer dizer paga: no crediário quem diz é a parcela. Troca a palavra "Crediário" do resumo por "Crediário pago",
+ * "Crediário · falta R$ X" ou "Crediário vencido · falta R$ X". Sem estado (venda sem crediário, parcela cancelada) devolve o texto como veio.
  */
 export function fiadoPaymentText(
   text: string, status: FiadoStatus, outstanding: number | null | undefined, money: (n: number) => string,
 ): { text: string; tone: 'paid' | 'open' | 'overdue' | null } {
-  if (!text || !status || !/Fiado/.test(text)) return { text, tone: null };
+  if (!text || !status || !/Crediário/.test(text)) return { text, tone: null };
   const falta = money(Number(outstanding) || 0);
-  const label = status === 'paid' ? 'Fiado pago' : status === 'overdue' ? `Fiado vencido · falta ${falta}` : `Fiado · falta ${falta}`;
-  return { text: text.replace('Fiado', label), tone: status };
+  const label = status === 'paid' ? 'Crediário pago' : status === 'overdue' ? `Crediário vencido · falta ${falta}` : `Crediário · falta ${falta}`;
+  return { text: text.replace('Crediário', label), tone: status };
 }
 
 export type PaymentKind = 'card' | 'cash' | 'pix' | 'fiado' | 'points' | 'transfer' | 'mixed';
 
 const SUMMARY_LABEL: Record<string, string> = {
   cash: 'Dinheiro', pix: 'PIX', debit_card: 'Cartão de débito', credit_card: 'Cartão de crédito', transfer: 'Transferência',
-  bank_transfer: 'Transferência', installments: 'Parcelado', on_account: 'Fiado', loyalty_points: 'Pontos',
+  bank_transfer: 'Transferência', installments: 'Parcelado', on_account: 'Crediário', loyalty_points: 'Pontos',
 };
 const SUMMARY_KIND: Record<string, PaymentKind> = {
   cash: 'cash', pix: 'pix', debit_card: 'card', credit_card: 'card', installments: 'card', on_account: 'fiado',

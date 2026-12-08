@@ -154,10 +154,23 @@ class SaleService:
         tenant_id: int,
         keep_pending: bool = False,
         gift_user=None,
+        reserved_sources: Optional[List[List[dict]]] = None,
+        commit: bool = True,
+        sale_number_prefix: str = "VENDA",
+        loyalty_note: Optional[str] = None,
+        check_line_price_floor: bool = True,
     ) -> Sale:
         """
         Cria uma venda completa com validações e movimentação de estoque.
-        
+
+        `reserved_sources` (uma lista de fontes FIFO por item, na ordem de `sale_data.items`) é o caminho do envio
+        condicional: as peças JÁ saíram do estoque quando o envio foi montado, então aqui não se confere nem se baixa
+        estoque de novo, só se usa o custo das fontes que o envio guardou. Todo o resto (desconto por forma, várias
+        formas, parcelas, crediário, pontos, troco, piso de preço, fidelidade) é o mesmo código da venda do PDV.
+        `commit=False` deixa a venda gravada só na transação de quem chamou (o condicional fecha envio e venda juntos).
+        `check_line_price_floor=False` pula só a conferência "preço da peça abaixo do custo" (o condicional vende pelo preço
+        combinado quando o envio saiu); o piso de um DESCONTO dado agora continua valendo.
+
         Processo:
         1. Validar estoque disponível para TODOS os itens
         2. Calcular valores (subtotal, descontos, total)
@@ -181,12 +194,16 @@ class SaleService:
             ValueError: Se validações falharem (estoque, pagamento, etc)
         """
         try:
+            if reserved_sources is not None and len(reserved_sources) != len(sale_data.items):
+                raise ValueError("Peças reservadas não conferem com os itens da venda.")
             # Trava as variações da venda (ordem fixa) antes de ler o saldo: dois pedidos pela mesma peça se enfileiram
-            await lock_stock(
-                self.db,
-                variant_ids=[i.variant_id for i in sale_data.items] + [g.variant_id for g in sale_data.gifts],
-                product_ids=[i.product_id for i in sale_data.items if not i.variant_id],
-            )
+            # (no condicional quem chama já travou o envio e as variações)
+            if reserved_sources is None:
+                await lock_stock(
+                    self.db,
+                    variant_ids=[i.variant_id for i in sale_data.items] + [g.variant_id for g in sale_data.gifts],
+                    product_ids=[i.product_id for i in sale_data.items if not i.variant_id],
+                )
             # Idempotência: a mesma chave na mesma loja em 24 h devolve a venda que já existe (sem baixar estoque de novo).
             # A consulta fica DEPOIS da trava das variações: o segundo pedido espera o primeiro terminar e então a encontra.
             key = getattr(sale_data, "client_request_id", None)
@@ -202,7 +219,7 @@ class SaleService:
             await self._validate_refs(sale_data, tenant_id)
             # 1. Validar estoque disponível via FIFO (entry_items) para TODOS os itens
             print(f" Validando estoque para {len(sale_data.items)} itens...")
-            for item in sale_data.items:
+            for item in (sale_data.items if reserved_sources is None else []):
                 # Verificar disponibilidade via FIFOService (usa entry_items)
                 availability = await self.fifo_service.check_availability(
                     product_id=item.product_id,
@@ -284,12 +301,12 @@ class SaleService:
                     f"Faltam: R$ {(total_amount - payments_total):.2f}"
                 )
             
-            # 3.0 Fiado: precisa de cliente e não tem troco (o valor é o que ela vai dever)
+            # 3.0 Crediário: precisa de cliente e não tem troco (o valor é o que ela vai dever)
             if any(getattr(p.payment_method, 'value', p.payment_method) == 'on_account' for p in sale_data.payments):
                 if not sale_data.customer_id:
-                    raise ValueError("Venda no fiado precisa de cliente: escolha a cliente antes de finalizar.")
+                    raise ValueError("Venda no crediário precisa de cliente: escolha a cliente antes de finalizar.")
                 if payments_total > total_amount:
-                    raise ValueError("No fiado o valor não pode passar do total da venda.")
+                    raise ValueError("No crediário o valor não pode passar do total da venda.")
 
             # 3.1 Troco: pago acima do total só existe em dinheiro, e o pagamento gravado é o que ficou na loja
             #     (o app manda o valor RECEBIDO; antes o troco ficava gravado como pagamento)
@@ -310,7 +327,7 @@ class SaleService:
             import secrets
             _ts = now_brazil().strftime('%Y%m%d%H%M%S%f')[:17]  # até milissegundos (17 chars)
             _sfx = secrets.token_hex(2)[:3].upper()              # ex: "A3F"
-            sale_number = f"VENDA-{_ts}-{_sfx}"
+            sale_number = f"{sale_number_prefix}-{_ts}-{_sfx}"
             
             # 5. Criar Sale
             print(f" Criando venda {sale_number}...")
@@ -355,20 +372,23 @@ class SaleService:
                 
                 #  FIFO: Processar venda e obter fontes (de quais entradas saiu)
                 _fifo_label = f"variante {item_data.variant_id}" if item_data.variant_id else f"produto {item_data.product_id}"
-                print(f"    Processando FIFO para {_fifo_label}...")
-                try:
-                    fifo_sources = await self.fifo_service.process_sale(
-                        product_id=item_data.product_id,
-                        quantity=item_data.quantity,
-                        variant_id=item_data.variant_id,
-                        tenant_id=tenant_id,
-                    )
-                    print(f"    FIFO processado: {len(fifo_sources)} fonte(s)")
-                except ValueError as fifo_error:
-                    print(f"    Erro FIFO: {str(fifo_error)}")
-                    raise ValueError(
-                        f"Erro ao processar FIFO para {_fifo_label}: {str(fifo_error)}"
-                    )
+                if reserved_sources is not None:
+                    fifo_sources = reserved_sources[line_idx]   # já saiu do estoque no envio: só usa as fontes (custo)
+                else:
+                    print(f"    Processando FIFO para {_fifo_label}...")
+                    try:
+                        fifo_sources = await self.fifo_service.process_sale(
+                            product_id=item_data.product_id,
+                            quantity=item_data.quantity,
+                            variant_id=item_data.variant_id,
+                            tenant_id=tenant_id,
+                        )
+                        print(f"    FIFO processado: {len(fifo_sources)} fonte(s)")
+                    except ValueError as fifo_error:
+                        print(f"    Erro FIFO: {str(fifo_error)}")
+                        raise ValueError(
+                            f"Erro ao processar FIFO para {_fifo_label}: {str(fifo_error)}"
+                        )
                 
                 # Calcular custo unitário médio ponderado a partir das fontes FIFO
                 # unit_cost = SUM(quantity_taken * unit_cost) / total_quantity
@@ -379,7 +399,7 @@ class SaleService:
                 unit_cost = total_cost / item_data.quantity if item_data.quantity > 0 else Decimal('0')
 
                 # Nunca abaixo do custo (e 100% de desconto já foi recusado: é brinde). A transação inteira desfaz.
-                if is_below_cost(item_subtotal, total_cost):
+                if check_line_price_floor and is_below_cost(item_subtotal, total_cost):
                     prod = await self.product_repo.get(self.db, item_data.product_id, tenant_id=tenant_id)
                     raise ValueError(below_cost_message(
                         prod.name if prod else f"Produto {item_data.product_id}", item_data.quantity, item_subtotal,
@@ -458,7 +478,7 @@ class SaleService:
                     if points_paid > 0:
                         used = await loyalty.redeem_amount(customer, sale.id, points_paid, tenant_id)
                         sale.loyalty_points_used = float(used)
-                    loyalty_points_earned = await loyalty.earn(customer, sale.id, total_amount - points_paid, tenant_id)
+                    loyalty_points_earned = await loyalty.earn(customer, sale.id, total_amount - points_paid, tenant_id, note=loyalty_note)
 
                     customer.total_spent = float(Decimal(str(customer.total_spent)) + total_amount)
                     customer.total_purchases = customer.total_purchases + 1
@@ -483,6 +503,11 @@ class SaleService:
                         "recipient_name": f"Cliente da venda {sale_number}", "related_sale_id": sale.id})
                 except GiftError as ge:
                     raise ValueError(str(ge))
+
+            if not commit:
+                # quem chamou fecha a transação (condicional: envio, estoque que voltou e venda juntos) e sincroniza o estoque
+                await self.db.flush()
+                return sale
 
             await self.db.commit()
 
@@ -582,7 +607,7 @@ class SaleService:
                     "Para desfazer o que sobrou, use Devolução nas peças restantes."
                 )
             
-            # Fiado: as parcelas em aberto somem junto; com parcela já recebida, recusa (usar Devolução)
+            # Crediário: as parcelas em aberto somem junto; com parcela já recebida, recusa (usar Devolução)
             await ReceivableService(self.db).cancel_for_sale(sale.id)
 
             print(f" Cancelando venda {sale.sale_number}...")

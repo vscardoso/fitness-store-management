@@ -93,7 +93,7 @@ export default function SalesReportScreen() {
     'pix': 'PIX',
     'bank_transfer': 'Transferência',
     'installments': 'Parcelado',
-    'on_account': 'Fiado',
+    'on_account': 'Crediário',
     'loyalty_points': 'Pontos',
   };
 
@@ -881,8 +881,8 @@ export default function SalesReportScreen() {
                 {report.payment_breakdown.some((b) => !!b.fiado) && (
                   <View style={styles.fiadoNote} testID="relatorio-fiado-nota">
                     <Text style={styles.paymentCount}>{FIADO_REPORT_NOTE}</Text>
-                    <TouchableOpacity onPress={() => router.push('/finance/receivables' as any)} accessibilityRole="button" accessibilityLabel="Ver o fiado" hitSlop={8}>
-                      <Text style={[styles.fiadoLink, { color: brandingColors.primary }]}>Ver o fiado</Text>
+                    <TouchableOpacity onPress={() => router.push('/finance/receivables' as any)} accessibilityRole="button" accessibilityLabel="Ver o crediário" hitSlop={8}>
+                      <Text style={[styles.fiadoLink, { color: brandingColors.primary }]}>Ver o crediário</Text>
                     </TouchableOpacity>
                   </View>
                 )}

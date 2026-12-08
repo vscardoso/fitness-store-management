@@ -29,7 +29,7 @@ PAYMENTS = {
     "pix": "PIX",
     "bank_transfer": "Transferência",
     "installments": "Parcelado",
-    "on_account": "Fiado",
+    "on_account": "Crediário",
     "loyalty_points": "Pontos",
 }
 

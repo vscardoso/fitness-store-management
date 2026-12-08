@@ -120,22 +120,44 @@ async def list_grouped_products(
     category_id: Optional[int] = Query(None),
     search: Optional[str] = Query(None),
     has_stock: bool = Query(False),
+    sort: str = Query("name", pattern="^(name|stock)$", description="name = A a Z; stock = com estoque primeiro, depois esgotados (vendeu e zerou), depois só catálogo (zerado que nunca vendeu), cada grupo de A a Z"),
     tenant_id: int = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user)
 ):
     """
     Lista produtos agrupados por nome principal com variantes.
-    
+
     Ao invés de retornar "Legging - P", "Legging - M" como itens separados,
     retorna um item "Legging" com array de variantes.
     """
     try:
         params: dict = {"tid": tenant_id}
-        
+
         # ── Passo 1: paginar product_ids (DISTINCT, sem multiplicar por variantes) ───
-        id_query = """
-            SELECT DISTINCT p.id, p.name
+        # sort=stock: o grupo (com estoque, esgotado, só catálogo) entra na consulta, senão a paginação cortaria no meio
+        # e um produto zerado da página 1 apareceria antes de um com estoque da página 2.
+        # "Esgotado" = já teve venda válida (mesma regra de stock_rules.sold_product_ids, calculada uma vez para a loja).
+        from app.services.stock_rules import sold_product_ids
+        sold_all = await sold_product_ids(db, tenant_id) if sort == "stock" else None
+        select_cols = "p.id, p.name"
+        if sort == "stock":
+            sold_in = ",".join(str(int(i)) for i in sold_all) or "NULL"
+            select_cols += f""",
+                CASE
+                    WHEN EXISTS (
+                        SELECT 1 FROM entry_items ti
+                        JOIN stock_entries ts ON ts.id = ti.entry_id
+                        JOIN product_variants tv ON tv.id = ti.variant_id
+                        WHERE tv.product_id = p.id AND tv.tenant_id = :tid AND tv.is_active = true
+                          AND ti.tenant_id = :tid AND ts.tenant_id = :tid
+                          AND ti.is_active = true AND ts.is_active = true AND ti.quantity_remaining > 0
+                    ) THEN 0
+                    WHEN p.id IN ({sold_in}) THEN 1
+                    ELSE 2
+                END AS stock_group"""
+        id_query = f"""
+            SELECT DISTINCT {select_cols}
             FROM products p
             WHERE p.tenant_id = :tid AND p.is_active = true
         """
@@ -190,7 +212,7 @@ async def list_grouped_products(
                 )
             """
         
-        id_query += " ORDER BY p.name LIMIT :limit OFFSET :skip"
+        id_query += (" ORDER BY stock_group, p.name, p.id" if sort == "stock" else " ORDER BY p.name") + " LIMIT :limit OFFSET :skip"
         params["limit"] = limit
         params["skip"] = skip
         
@@ -302,10 +324,14 @@ async def list_grouped_products(
             result_list.append(data)
         
         # produto zerado só conta como "sem estoque" se já foi vendido (app/services/stock_rules.py)
-        from app.services.stock_rules import sold_product_ids
-        sold = await sold_product_ids(db, tenant_id, [d["id"] for d in result_list])
+        sold = sold_all if sold_all is not None else await sold_product_ids(db, tenant_id, [d["id"] for d in result_list])
         for d in result_list:
             d["has_sales"] = d["id"] in sold
+
+        if sort == "stock":
+            # a segunda consulta vem por nome; a ordem certa é a da primeira (a que decidiu o que cabe nesta página)
+            posicao = {pid: i for i, pid in enumerate(product_ids)}
+            result_list.sort(key=lambda d: posicao[d["id"]])
 
         return result_list
         

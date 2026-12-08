@@ -1,4 +1,4 @@
-"""Lista e tela da venda mostram o estado do fiado: a vencer, vencido ou pago (e quanto falta). Venda sem fiado fica sem estado."""
+"""Lista e tela da venda mostram o estado do crediário: a vencer, vencido ou pago (e quanto falta). Venda sem crediário fica sem estado."""
 from datetime import date, timedelta
 
 import pytest
@@ -55,7 +55,7 @@ async def test_fiado_vencido_e_venda_devolvida_sem_estado(test_client, async_ses
     await async_session.commit()
     assert (await _lista(test_client, h, cid))[sale_id]["fiado_status"] == "overdue"
 
-    # devolve a peça inteira: a parcela é abatida e cancelada, então a venda sai sem estado de fiado
+    # devolve a peça inteira: a parcela é abatida e cancelada, então a venda sai sem estado de crediário
     r = await test_client.post(f"/api/v1/returns/{sale_id}", headers=h, json={
         "reason": "Devolução total", "items": [{"sale_item_id": item_id, "quantity": 1}]})
     assert r.status_code == 201, r.text
@@ -63,7 +63,7 @@ async def test_fiado_vencido_e_venda_devolvida_sem_estado(test_client, async_ses
 
 
 async def test_filtros_sugeridos_da_lista_de_vendas(test_client, async_session, test_user):
-    """Chips da tela de vendas: fiado (pago, em aberto, vencido), forma de pagamento, devolvidas e sem cliente."""
+    """Chips da tela de vendas: crediário (pago, em aberto, vencido), forma de pagamento, devolvidas e sem cliente."""
     from sqlalchemy import update
     from app.models.receivable import Receivable
     t_id, h, p, va, vb = await _cenario(async_session, test_user)
@@ -101,7 +101,7 @@ async def test_filtros_sugeridos_da_lista_de_vendas(test_client, async_session, 
     abertos = await ids(fiado="open")
     vencidos = await ids(fiado="overdue")
     assert len(pagos) == 1 and pagos <= {aberto, vencido, pago}           # a parcela recebida
-    assert pagos | abertos | vencidos == {aberto, vencido, pago}          # todo fiado cai em exatamente um estado
+    assert pagos | abertos | vencidos == {aberto, vencido, pago}          # todo crediário cai em exatamente um estado
     assert not (pagos & abertos) and not (pagos & vencidos) and not (abertos & vencidos)
     assert vencido in vencidos or vencido in pagos
     assert await ids(payment="pix") == {pix, devolvida}

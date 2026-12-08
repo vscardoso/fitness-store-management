@@ -97,7 +97,7 @@ class SaleReturn(BaseModel):
         nullable=False,
         default=0,
         server_default="0",
-        comment="Parte do reembolso que só abateu o fiado em aberto da venda (não é dinheiro devolvido)"
+        comment="Parte do reembolso que só abateu o crediário em aberto da venda (não é dinheiro devolvido)"
     )
     settlement_method: Mapped[str | None] = mapped_column(
         String(20),

@@ -1,7 +1,7 @@
-"""Fiado (contas a receber): parcelas em aberto, receber, desfazer recebimento e fiado antigo da implantação.
+"""Crediário (contas a receber): parcelas em aberto, receber, desfazer recebimento e crediário antigo da implantação.
 
 Permissões (app/core/permissions.py): consultar e receber = caixa (é dinheiro entrando);
-lançar fiado antigo, cancelar lançamento e desfazer recebimento = gerente.
+lançar crediário antigo, cancelar lançamento e desfazer recebimento = gerente.
 """
 from typing import Any, Dict, Optional
 
@@ -14,7 +14,7 @@ from app.models.user import User
 from app.services.finance_service import FinanceConflict, FinanceError, FinanceNotFound
 from app.services.receivable_service import ReceivableService
 
-router = APIRouter(prefix="/receivables", tags=["Fiado"])
+router = APIRouter(prefix="/receivables", tags=["Crediário"])
 
 
 def _http(e: FinanceError) -> HTTPException:
@@ -22,7 +22,7 @@ def _http(e: FinanceError) -> HTTPException:
     return HTTPException(status_code=code, detail=str(e))
 
 
-@router.get("", summary="Parcelas do fiado (open, overdue, paid, canceled, all) e o resumo")
+@router.get("", summary="Parcelas do crediário (open, overdue, paid, canceled, all) e o resumo")
 async def list_receivables(status: Optional[str] = Query("open"), customer_id: Optional[int] = Query(None),
                            db: AsyncSession = Depends(get_db), tenant_id: int = Depends(get_current_tenant_id),
                            current_user: User = Depends(get_current_active_user)):
@@ -54,13 +54,13 @@ async def receive(data: Dict[str, Any] = Body(...), db: AsyncSession = Depends(g
     return await _run(ReceivableService(db).receive(tenant_id, current_user, data))
 
 
-@router.post("/opening", summary="Lançar fiado que já existia antes do app")
+@router.post("/opening", summary="Lançar crediário que já existia antes do app")
 async def opening(data: Dict[str, Any] = Body(...), db: AsyncSession = Depends(get_db),
                   tenant_id: int = Depends(get_current_tenant_id), current_user: User = Depends(get_current_active_user)):
     return await _run(ReceivableService(db).create_opening(tenant_id, current_user, data))
 
 
-@router.post("/{receivable_id}/cancel", summary="Cancelar fiado antigo lançado errado (sem recebimento)")
+@router.post("/{receivable_id}/cancel", summary="Cancelar crediário antigo lançado errado (sem recebimento)")
 async def cancel(receivable_id: int, db: AsyncSession = Depends(get_db),
                  tenant_id: int = Depends(get_current_tenant_id), current_user: User = Depends(get_current_active_user)):
     return await _run(ReceivableService(db).cancel(tenant_id, receivable_id))

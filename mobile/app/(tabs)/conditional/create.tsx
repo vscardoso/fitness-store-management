@@ -18,13 +18,14 @@ import { useBrandingColors } from '@/store/brandingStore';
 import { createShipment } from '@/services/conditionalService';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import DateTimeInput from '@/components/ui/DateTimeInput';
-import ProductSelectionModal from '@/components/sale/ProductSelectionModal';
+import StockPieceList, { pieceKey } from '@/components/conditional/StockPieceList';
 import { CreateShipmentDTO } from '@/types/conditional';
 import { getAllCustomers } from '@/services/customerService';
 import { customerMatches } from '@/utils/customerMatch';
 import { searchCep } from '@/services/cepService';
 import type { ProductGrouped, ProductVariant } from '@/types';
 import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
+import ScreenLoader from '@/components/ui/ScreenLoader';
 import { formatCurrency } from '@/utils/format';
 import { cepMask, phoneMask } from '@/utils/masks';
 import { takePresetConditional } from '@/utils/presetConditional';
@@ -87,7 +88,6 @@ export default function CreateConditionalShipmentScreen() {
     () => fromLook?.items.map((i) => ({ ...i, quantity_sent: 1 })) ?? [],
   );
   const [notes, setNotes] = useState(fromLook?.notes ?? '');
-  const [showProductModal, setShowProductModal] = useState(false);
   
   // Datas de ida e devolução (NOVO)
   const [departureDateTime, setDepartureDateTime] = useState<Date | undefined>();
@@ -189,19 +189,15 @@ export default function CreateConditionalShipmentScreen() {
     },
   });
 
+  // Toque numa cor e tamanho da lista de estoque: soma 1 peça (nunca acima do estoque), com a lista aberta para a próxima
   const handleSelectProductVariant = (product: ProductGrouped, variant: ProductVariant) => {
-    const existing = selectedProducts.find(
-      (p) => p.product_id === product.id && p.variant_id === variant.id
-    );
-    if (existing) {
-      if (existing.quantity_sent >= variant.current_stock) return;
-      setSelectedProducts(selectedProducts.map((p) =>
-        p.product_id === product.id && p.variant_id === variant.id
-          ? { ...p, quantity_sent: p.quantity_sent + 1 }
-          : p
-      ));
-    } else {
-      setSelectedProducts([...selectedProducts, {
+    setSelectedProducts((prev) => {
+      const existing = prev.find((p) => p.product_id === product.id && p.variant_id === variant.id);
+      if (existing) {
+        if (existing.quantity_sent >= variant.current_stock) return prev;
+        return prev.map((p) => (p === existing ? { ...p, quantity_sent: p.quantity_sent + 1 } : p));
+      }
+      return [...prev, {
         product_id: product.id,
         name: product.name,
         price: Number(variant.price) || 0,
@@ -210,10 +206,15 @@ export default function CreateConditionalShipmentScreen() {
         variant_id: variant.id,
         variant_size: variant.size || undefined,
         variant_color: variant.color || undefined,
-      }]);
-    }
-    setShowProductModal(false);
+      }];
+    });
   };
+
+  // quantidade de cada peça já no envio (a lista de estoque mostra "N no envio")
+  const inShipment = useMemo(
+    () => Object.fromEntries(selectedProducts.map((p) => [pieceKey(p.product_id, p.variant_id), p.quantity_sent])),
+    [selectedProducts],
+  );
 
   // Leitura contínua (câmera, leitor USB/Bluetooth ou código digitado): cada etiqueta bipada soma 1 peça no envio.
   // A lista vai por ref: leituras seguidas não podem ler a lista antiga (a segunda leitura apagaria a primeira).
@@ -576,7 +577,7 @@ export default function CreateConditionalShipmentScreen() {
             </Text>
 
             {loadingCustomers ? (
-              <ActivityIndicator style={{ marginTop: 32 }} />
+              <ScreenLoader inline message="Carregando clientes..." />
             ) : customers.length === 0 ? (
               <View style={styles.emptyState}>
                 <Ionicons name="people-outline" size={64} color={Colors.light.textSecondary} />
@@ -660,12 +661,12 @@ export default function CreateConditionalShipmentScreen() {
                           <Text style={styles.customerName}>
                             {customer.full_name}
                           </Text>
-                          {customer.phone && (
+                          {!!customer.phone && (
                             <Text style={styles.customerPhone}>
                               {phoneMask(customer.phone)}
                             </Text>
                           )}
-                          {customer.city && (
+                          {!!customer.city && (
                             <Text style={styles.customerCity}>
                               {customer.city}{customer.state ? `/${customer.state}` : ''}
                             </Text>
@@ -687,116 +688,82 @@ export default function CreateConditionalShipmentScreen() {
         </ScrollView>
       )}
 
-      {/* Step 2: Adicionar Produtos */}
+      {/* Step 2: Peças. A lista de peças com estoque já vem aberta; o leitor e as peças escolhidas rolam junto com ela */}
       {step === 2 && (
-        <View style={[styles.content, styles.step2Content]}>
-          <View style={styles.stepHeader}>
-            <Text style={styles.stepTitle}>Adicione os Produtos</Text>
-            <Text style={styles.stepDescription}>
-              Bipe as etiquetas das peças ou escolha na lista
-            </Text>
-          </View>
-
-          <ScanBar
-            onCode={handleScanCode}
-            status={scanStatus}
-            placeholder="Bipe ou digite o código da etiqueta"
-            paused={showProductModal}
-          />
-
-          {/* Produtos Selecionados */}
-          {selectedProducts.length > 0 && (
-            <View style={styles.selectedProductsCard}>
-              <View style={styles.selectedProductsCardContent}>
-                <Text style={styles.sectionTitle}>
-                  Produtos Selecionados ({selectedProducts.length})
+        <StockPieceList
+          style={[styles.content, bleed.scrollStyle]}
+          contentContainerStyle={bleed.contentStyle}
+          inShipment={inShipment}
+          onAdd={handleSelectProductVariant}
+          header={(
+            <View>
+              <View style={styles.stepHeader}>
+                <Text style={styles.stepTitle}>Adicione os Produtos</Text>
+                <Text style={styles.stepDescription}>
+                  Bipe as etiquetas das peças ou toque numa peça da lista
                 </Text>
-                <ScrollView
-          contentContainerStyle={bleed.contentStyle} 
-                  style={[styles.selectedProductsScroll, bleed.scrollStyle]}
-                  showsVerticalScrollIndicator={false}
-                  nestedScrollEnabled={true}
-                >
-                  {selectedProducts.map((product) => (
-                    <View key={`${product.product_id}_${product.variant_id || ''}`} style={styles.selectedProduct}>
-                      <View style={styles.selectedProductInfo}>
-                        <Text style={styles.selectedProductName} numberOfLines={1}>
-                          {product.name}
-                        </Text>
-                        {(product.variant_size || product.variant_color) && (
-                          <Text style={styles.selectedProductVariant}>
-                            {[product.variant_color, product.variant_size].filter(Boolean).join(' · ')}
-                          </Text>
-                        )}
-                        <Text style={styles.selectedProductPrice}>
-                          {formatCurrency(Number(product.price) || 0)}
-                        </Text>
-                      </View>
-                      <View style={styles.quantityControls}>
-                        <TouchableOpacity
-                          style={[styles.qtyBtn, { backgroundColor: Colors.light.error }]}
-                          onPress={() => handleQuantityChange(product.product_id, product.variant_id, -1)}
-                          activeOpacity={0.75}
-                        >
-                          <Ionicons name="remove" size={14} color={Colors.light.white} />
-                        </TouchableOpacity>
-                        <Text style={styles.quantityText}>{product.quantity_sent}</Text>
-                        <TouchableOpacity
-                          style={[styles.qtyBtn, { backgroundColor: brandingColors.primary }]}
-                          onPress={() => handleQuantityChange(product.product_id, product.variant_id, 1)}
-                          activeOpacity={0.75}
-                        >
-                          <Ionicons name="add" size={14} color={Colors.light.white} />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.qtyBtnDelete}
-                          onPress={() => handleRemoveProduct(product.product_id, product.variant_id)}
-                          activeOpacity={0.75}
-                        >
-                          <Ionicons name="trash-outline" size={14} color={Colors.light.error} />
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  ))}
-                </ScrollView>
               </View>
+
+              <ScanBar
+                onCode={handleScanCode}
+                status={scanStatus}
+                placeholder="Bipe ou digite o código da etiqueta"
+              />
+
+              {/* Produtos Selecionados */}
+              {selectedProducts.length > 0 && (
+                <View style={[styles.selectedProductsCard, { marginTop: 12 }]}>
+                  <View style={styles.selectedProductsCardContent}>
+                    <Text style={styles.sectionTitle}>
+                      Produtos Selecionados ({selectedProducts.length})
+                    </Text>
+                    {selectedProducts.map((product) => (
+                      <View key={`${product.product_id}_${product.variant_id || ''}`} style={styles.selectedProduct}>
+                        <View style={styles.selectedProductInfo}>
+                          <Text style={styles.selectedProductName} numberOfLines={1}>
+                            {product.name}
+                          </Text>
+                          {!!(product.variant_size || product.variant_color) && (
+                            <Text style={styles.selectedProductVariant}>
+                              {[product.variant_color, product.variant_size].filter(Boolean).join(' · ')}
+                            </Text>
+                          )}
+                          <Text style={styles.selectedProductPrice}>
+                            {formatCurrency(Number(product.price) || 0)}
+                          </Text>
+                        </View>
+                        <View style={styles.quantityControls}>
+                          <TouchableOpacity
+                            style={[styles.qtyBtn, { backgroundColor: Colors.light.error }]}
+                            onPress={() => handleQuantityChange(product.product_id, product.variant_id, -1)}
+                            activeOpacity={0.75}
+                          >
+                            <Ionicons name="remove" size={14} color={Colors.light.white} />
+                          </TouchableOpacity>
+                          <Text style={styles.quantityText}>{product.quantity_sent}</Text>
+                          <TouchableOpacity
+                            style={[styles.qtyBtn, { backgroundColor: brandingColors.primary }]}
+                            onPress={() => handleQuantityChange(product.product_id, product.variant_id, 1)}
+                            activeOpacity={0.75}
+                          >
+                            <Ionicons name="add" size={14} color={Colors.light.white} />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.qtyBtnDelete}
+                            onPress={() => handleRemoveProduct(product.product_id, product.variant_id)}
+                            activeOpacity={0.75}
+                          >
+                            <Ionicons name="trash-outline" size={14} color={Colors.light.error} />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              )}
             </View>
           )}
-
-          {/* Botão para adicionar produtos via modal */}
-          <TouchableOpacity
-            onPress={() => setShowProductModal(true)}
-            style={styles.addProductButton}
-            activeOpacity={0.8}
-          >
-            <LinearGradient
-              colors={brandingColors.gradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.primaryActionButtonGradient}
-            >
-              <Ionicons name="add" size={18} color={Colors.light.white} />
-              <Text style={styles.primaryActionButtonText}>Adicionar Produto</Text>
-            </LinearGradient>
-          </TouchableOpacity>
-
-          {selectedProducts.length === 0 && (
-            <View style={styles.emptyState}>
-              <Ionicons name="shirt-outline" size={64} color={Colors.light.textSecondary} />
-              <Text style={styles.emptyStateTitle}>Nenhum produto selecionado</Text>
-              <Text style={styles.emptyStateDescription}>
-                Bipe as etiquetas ou toque em "Adicionar Produto" para escolher na lista
-              </Text>
-            </View>
-          )}
-
-          <ProductSelectionModal
-            visible={showProductModal}
-            onDismiss={() => setShowProductModal(false)}
-            onSelectProduct={handleSelectProductVariant}
-            hasStock={true}
-          />
-        </View>
+        />
       )}
 
       {/* Step 3: Configurar Envio */}
@@ -980,7 +947,7 @@ export default function CreateConditionalShipmentScreen() {
                 <Text style={styles.reviewValue}>
                   {selectedCustomer?.full_name}
                 </Text>
-                {selectedCustomer?.phone && (
+                {!!selectedCustomer?.phone && (
                   <Text style={styles.reviewSubvalue}>
                     {phoneMask(selectedCustomer.phone)}
                   </Text>
@@ -1000,7 +967,7 @@ export default function CreateConditionalShipmentScreen() {
                       <Text style={styles.reviewProductName}>
                         {product.quantity_sent}x {product.name}
                       </Text>
-                      {(product.variant_size || product.variant_color) && (
+                      {!!(product.variant_size || product.variant_color) && (
                         <Text style={{ fontSize: 12, color: Colors.light.textSecondary, marginTop: 2 }}>
                           {[product.variant_color, product.variant_size].filter(Boolean).join(' · ')}
                         </Text>
@@ -1053,7 +1020,7 @@ export default function CreateConditionalShipmentScreen() {
                     </Text>
                   </View>
                 )}
-                {notes && <Text style={styles.reviewSubvalue}>Obs: {notes}</Text>}
+                {!!notes && <Text style={styles.reviewSubvalue}>Obs: {notes}</Text>}
               </View>
             </View>
           </View>
@@ -1322,13 +1289,9 @@ const createStyles = (brand: string) => StyleSheet.create({
     borderColor: Colors.light.border,
     backgroundColor: Colors.light.card,
     ...theme.shadows.sm,
-    maxHeight: 200,
   },
   selectedProductsCardContent: {
     padding: theme.spacing.md,
-  },
-  selectedProductsScroll: {
-    maxHeight: 150,
   },
   sectionTitle: {
     fontSize: 16,

@@ -1,7 +1,7 @@
 """
 Brinde: peça que sai do estoque e vai para uma pessoa SEM cobrança (junto de uma venda, cortesia, divulgação).
 
-Não é venda: não tem pagamento, não entra na receita, no caixa, no Financeiro, no fiado nem nos pontos de fidelidade.
+Não é venda: não tem pagamento, não entra na receita, no caixa, no Financeiro, no crediário nem nos pontos de fidelidade.
 Brinde NÃO aceita devolução (decisão do dono): só dá para cancelar um lançamento por engano, no mesmo mês.
 O custo da peça (custo posto de cada camada FIFO) vira a linha "Brindes" do Resultado do Mês. Só administrador dá brinde.
 Desenho e decisões: docs/auditoria/BRINDE_DESENHO.md (decisões do dono em 09/11/2026).

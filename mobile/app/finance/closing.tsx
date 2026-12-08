@@ -324,11 +324,11 @@ export default function ClosingScreen() {
         </Block>
         <Block title="Entrou" total={data.entered.total} positive>
           {data.entered.sales.map((s) => <Row key={s.method} label={`Vendas em ${s.label.toLowerCase()}`} value={s.amount} />)}
-          <Row label="Fiado recebido" value={data.entered.receivables_received} />
+          <Row label="Crediário recebido" value={data.entered.receivables_received} />
           {data.entered.other.map((o) => <Row key={o.kind} label={o.label} value={o.amount} />)}
           <Row label="Colocado no caixa" value={data.entered.cash_register_in} />
           {!!data.entered.sales_on_account && (
-            <Text style={styles.small}>Vendido no fiado no mês: {formatCurrency(data.entered.sales_on_account)} (entra quando o cliente pagar).</Text>
+            <Text style={styles.small}>Vendido no crediário no mês: {formatCurrency(data.entered.sales_on_account)} (entra quando o cliente pagar).</Text>
           )}
         </Block>
         <Block title="Saiu" total={-data.left.total || 0}>
@@ -355,7 +355,7 @@ export default function ClosingScreen() {
       <FoldSection title="Falta receber e pagar" summary={pendingNet >= 0 ? `a favor ${formatCurrency(pendingNet)}` : `contra ${formatCurrency(-pendingNet)}`} testID="closing-pending">
         <Text style={styles.small}>{phase === 'closed' ? 'Posição de quando o mês foi fechado.' : 'Posição de hoje.'}</Text>
         {idx === 0 && <Row label="Dinheiro nas contas (gaveta, bancos e maquininha)" value={data.expected_total} plain />}
-        <Row label="Fiado a receber" value={data.to_receive.fiado_open} plain />
+        <Row label="Crediário a receber" value={data.to_receive.fiado_open} plain />
         {!!data.to_receive.fiado_overdue && <Row label="Já vencido" value={data.to_receive.fiado_overdue} plain indent />}
         <Row label="Empréstimos a receber" value={data.to_receive.loans} />
         <Row label="Despesas a pagar" value={-data.to_pay.payables_open} plain />

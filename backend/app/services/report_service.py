@@ -147,8 +147,8 @@ class ReportService:
             )
             for method, v in sorted(led.by_payment.items(), key=lambda kv: -kv[1]["total"])
         ]
-        # Fiado: a linha conta o que foi VENDIDO no fiado no período; a tela Fiado conta o que FALTA receber (de todas as vendas e do
-        # fiado anterior ao app). Aqui a linha diz o que já foi recebido, devolvido e o que falta, para as duas telas fecharem.
+        # Crediário: a linha conta o que foi VENDIDO no crediário no período; a tela Crediário conta o que FALTA receber (de todas as vendas e do
+        # crediário anterior ao app). Aqui a linha diz o que já foi recebido, devolvido e o que falta, para as duas telas fecharem.
         fiado_line = next((p for p in payment_breakdown if p.method == PaymentMethod.ON_ACCOUNT.value), None)
         if fiado_line is not None:
             from app.models.receivable import RECEIVABLE_CANCELED, Receivable

@@ -1,4 +1,4 @@
-// Testes dos textos que ligam o Fiado do relatório de vendas à tela Fiado. Rodar: node scripts/test-fiado-label.mts
+// Testes dos textos que ligam o Crediário do relatório de vendas à tela Crediário. Rodar: node scripts/test-crediário-label.mts
 import assert from 'node:assert/strict';
 import { FIADO_REPORT_NOTE, fiadoSituationText, fiadoSplitText } from '../utils/fiadoLabel.ts';
 
@@ -25,8 +25,8 @@ t('sem a situação (outras formas de pagamento) não mostra nada', () => {
   assert.equal(fiadoSituationText(null, brl), null);
   assert.equal(fiadoSituationText(undefined, brl), null);
 });
-t('tela Fiado: separa venda e fiado anterior ao app só quando há fiado anterior', () => {
-  assert.equal(fiadoSplitText({ open_from_sales: 4162.23, open_from_opening: 1339.4 }, brl), 'Vendas no fiado R$ 4162,23 · Fiado anterior ao app R$ 1339,40');
+t('tela Crediário: separa venda e crediário anterior ao app só quando há crediário anterior', () => {
+  assert.equal(fiadoSplitText({ open_from_sales: 4162.23, open_from_opening: 1339.4 }, brl), 'Vendas no crediário R$ 4162,23 · Crediário anterior ao app R$ 1339,40');
   assert.equal(fiadoSplitText({ open_from_sales: 500, open_from_opening: 0 }, brl), null);
   assert.equal(fiadoSplitText(undefined, brl), null);
   assert.equal(fiadoSplitText({}, brl), null);   // servidor antigo, sem os campos novos
@@ -38,6 +38,6 @@ t('trechos não quebram no meio: só entre um e outro', () => {
 });
 t('a nota do relatório diz o que o valor é e onde ver o que falta', () => {
   assert.ok(FIADO_REPORT_NOTE.includes('vendido no período'));
-  assert.ok(FIADO_REPORT_NOTE.includes('tela Fiado'));
+  assert.ok(FIADO_REPORT_NOTE.includes('tela Crediário'));
 });
 console.log(`${n} testes ok`);

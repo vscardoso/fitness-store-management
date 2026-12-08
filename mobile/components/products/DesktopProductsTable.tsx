@@ -19,6 +19,7 @@ import { matchesProduct, productCode, productCodeNumber } from '@/utils/productS
 import type { ProductGrouped } from '@/types';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { plural } from '@/utils/plural';
+import { sortZeroStockLast } from '@/utils/stockOrder';
 
 const INK = '#160F28';
 const MUTED = '#5B5670';
@@ -64,8 +65,9 @@ export default function DesktopProductsTable() {
     inStock: products.filter((p) => p.total_stock > 0).length,
   }), [products]);
 
+  // sem ordenação escolhida na tabela, os zerados ficam no fim (com estoque, esgotado, só catálogo); clicar num título ordena como pedido
   const rows = useMemo(() => {
-    return products.filter((p) => {
+    return sortZeroStockLast(products.filter((p) => {
       if (categoryId != null && p.category_id !== categoryId) return false;
       if (stock === 'low' && !isLow(p)) return false;
       if (stock === 'with' && p.total_stock <= 0) return false;
@@ -74,7 +76,7 @@ export default function DesktopProductsTable() {
       // cadastro guardado (zerado, nunca vendeu) só aparece no filtro próprio ou na busca
       if (stock === 'all' && !search.trim() && p.total_stock <= 0 && !p.has_sales) return false;
       return matchesProduct(p, search, [categoryName.get(p.category_id ?? -1)]);
-    });
+    }));
   }, [products, search, stock, categoryId, categoryName]);
 
   const columns: DataColumn<ProductGrouped>[] = useMemo(() => [
@@ -223,7 +225,6 @@ export default function DesktopProductsTable() {
             rows={rows}
             rowKey={(p) => p.id}
             onRowPress={(p) => router.push(`/products/${p.id}`)}
-            defaultSort={{ key: 'name', dir: 'asc' }}
             resetKey={`${search}|${stock}|${categoryId}`}
             emptyTitle="Nenhum produto encontrado"
             emptyHint="Tente outro nome ou limpe os filtros."

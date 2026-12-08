@@ -1,6 +1,6 @@
 /**
- * Fiado (a receber): quanto as clientes devem, vencidas em destaque, por cliente. Receber (valor parcial permitido,
- * das parcelas mais antigas para as mais novas), ver e desfazer recebimentos (gerente), lançar fiado antigo e
+ * Crediário (a receber): quanto as clientes devem, vencidas em destaque, por cliente. Receber (valor parcial permitido,
+ * das parcelas mais antigas para as mais novas), ver e desfazer recebimentos (gerente), lançar crediário antigo e
  * cancelar lançamento errado (gerente). O dinheiro recebido cai na conta da forma (backend: /receivables).
  *
  * Organização: resumo (a receber, vencido, vence em 7 dias), faixa "Cobrar agora" só quando há vencido, filtros em chips
@@ -32,6 +32,8 @@ import { moneyInput, parseMoneyBr } from '@/utils/cashMoney';
 import { dateToIso } from '@/utils/dateBr';
 import { FIADO_INTERVALS, type FiadoInterval, defaultFirstDue, dueDates, splitAmount } from '@/utils/fiadoPlan';
 import { fiadoSplitText } from '@/utils/fiadoLabel';
+import { dueInfo, groupSummary, lastPaidDay, payLine, todayIso, type DueTone } from '@/utils/fiadoDue';
+import { FitText } from '@/components/ui/PriceDisplay';
 import {
   RECEIVE_METHODS, cancelReceivable, createOpeningFiado, listReceivablePayments, listReceivables, receiveFiado,
   undoReceivablePayment, type Receivable, type ReceivableFilter, type ReceiveMethod,
@@ -106,7 +108,7 @@ export default function ReceivablesScreen() {
     onError: (e) => { setUndoing(null); showApiError(e, 'Não foi possível desfazer'); },
   });
 
-  // por cliente, na ordem do vencimento mais antigo
+  // por cliente, na ordem do vencimento mais antigo (em "Pagas": quem pagou por último vem primeiro)
   const groups = useMemo(() => {
     const map = new Map<number, { id: number; name: string; items: Receivable[]; owed: number; overdue: boolean }>();
     (data?.items ?? []).forEach((r) => {
@@ -116,11 +118,14 @@ export default function ReceivablesScreen() {
       g.overdue = g.overdue || r.overdue;
       map.set(r.customer_id, g);
     });
-    return Array.from(map.values());
-  }, [data]);
+    const all = Array.from(map.values());
+    if (filter === 'paid') all.sort((a, b) => lastPaidDay(b.items).localeCompare(lastPaidDay(a.items)));
+    return all;
+  }, [data, filter]);
 
   const s = data?.summary;
   const today = new Date();
+  const todayDay = todayIso(today);
   const overdueTotal = s?.overdue_total ?? 0;
   const split = fiadoSplitText(s, formatCurrency);
   const startOpening = () => {
@@ -130,41 +135,35 @@ export default function ReceivablesScreen() {
 
   const label = (r: Receivable) => {
     const part = r.installments_total > 1 ? `Parcela ${r.installment_number} de ${r.installments_total}` : 'Parcela única';
-    const origin = r.origin === 'opening' ? (r.description || 'Fiado antigo') : 'Venda';
+    const origin = r.origin === 'opening' ? (r.description || 'Crediário antigo') : 'Venda';
     return `${origin} · ${part}`;
   };
-  const statusText = (r: Receivable) => {
-    if (r.status === 'paid') return 'Paga';
-    if (r.status === 'canceled') return r.abated_amount > 0 ? 'Abatida por devolução' : 'Cancelada';
-    const when = `${r.overdue ? 'Venceu' : 'Vence'} em ${formatDate(r.due_date)}`;
-    return r.received_amount > 0 || r.abated_amount > 0 ? `${when} · falta ${formatCurrency(r.outstanding)}` : when;
-  };
 
-  // Resumo: o que as clientes devem, o que já venceu e o que vence nos próximos 7 dias
+  // Resumo: o que as clientes devem; embaixo, lado a lado, o que já venceu e o que vence nos próximos 7 dias
   const hero = (
     <View style={styles.hero} testID="fiado-resumo">
-      <Text style={styles.eyebrow}>A RECEBER</Text>
-      <Text style={styles.big}>{formatCurrency(s?.open_total ?? 0)}</Text>
-      <Text style={styles.itemSub}>{(s?.customers ?? 0) === 1 ? '1 cliente' : `${s?.customers ?? 0} clientes`} · {(s?.installments ?? 0) === 1 ? '1 parcela em aberto' : `${s?.installments ?? 0} parcelas em aberto`}</Text>
-      {!!split && <Text style={styles.itemSub} testID="fiado-origem">{split}</Text>}
-      {(overdueTotal > 0 || !!s?.due_this_week) && (
-        <View style={styles.pills}>
-          {overdueTotal > 0 && <Badge label={`Vencido ${formatCurrency(overdueTotal)}`} variant="error" size="md" />}
-          {!!s?.due_this_week && <Badge label={`Vence em 7 dias ${formatCurrency(s.due_this_week)}`} variant="warning" size="md" />}
-        </View>
-      )}
+      <Text style={[styles.eyebrow, styles.center]}>A RECEBER</Text>
+      <View style={styles.heroTop}>
+        <FitText style={styles.big} minSize={20}>{formatCurrency(s?.open_total ?? 0)}</FitText>
+        <Text style={[styles.itemSub, styles.center]}>{(s?.customers ?? 0) === 1 ? '1 cliente' : `${s?.customers ?? 0} clientes`} · {(s?.installments ?? 0) === 1 ? '1 parcela em aberto' : `${s?.installments ?? 0} parcelas em aberto`}</Text>
+        {!!split && <Text style={[styles.itemSub, styles.center]} testID="fiado-origem">{split}</Text>}
+      </View>
+      <View style={styles.stats}>
+        <StatTile label="Vencido" value={overdueTotal} color={Colors.light.errorDark} />
+        <StatTile label="Vence em 7 dias" value={s?.due_this_week ?? 0} color={Colors.light.warningDark} />
+      </View>
       {manager && !customerFilter && (
-        <AppButton variant="outlined" size="sm" icon="add" label="Lançar fiado antigo" onPress={startOpening} />
+        <LinkButton icon="add" label="Lançar crediário antigo" color={brand.primary} onPress={startOpening} center />
       )}
     </View>
   );
 
-  // "Cobrar agora" só existe quando há parcela vencida e a lista não está só nas vencidas
+  // "Cobrar agora" só existe quando há parcela vencida e a lista não está só nas vencidas (o valor já está no resumo)
   const todo = overdueTotal > 0 && filter !== 'overdue' ? (
     <View style={styles.todo} testID="fiado-cobrar">
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.todoTitle}>Cobrar agora</Text>
-        <Text style={styles.itemSub}>{`${formatCurrency(overdueTotal)} de parcelas que já venceram`}</Text>
+        <Text style={styles.itemSub}>Tem parcela que já passou do vencimento</Text>
       </View>
       <AppButton variant="outlined" size="sm" label="Ver vencidas" onPress={() => setFilter('overdue')} />
     </View>
@@ -178,12 +177,59 @@ export default function ReceivablesScreen() {
     </View>
   );
 
+  // Uma parcela: bolinha do tom, o que é, quando vence (ou como foi paga), o que já entrou e as ações em texto
+  const parcel = (r: Receivable) => {
+    const due = dueInfo(r, todayDay);
+    const tone = TONE[due.tone];
+    const pays = r.payments ?? [];
+    const open = r.status !== 'paid' && r.status !== 'canceled';
+    const canCancel = manager && r.origin === 'opening' && r.received_amount === 0 && r.status !== 'canceled';
+    return (
+      <View key={r.id} style={styles.rowHead}>
+        <View style={[styles.dot, { backgroundColor: tone.dot }]} />
+        <View style={styles.rowMain}>
+          <Text style={styles.rowTitle}>{label(r)}</Text>
+          <Text style={[styles.dueText, { color: tone.text }, tone.bold && { fontWeight: theme.fontWeight.bold }]}>{due.text}</Text>
+          {pays.length > 0 && (
+            <View style={styles.paid}>
+              {pays.map((p) => (
+                <View key={p.id} style={styles.payItem}>
+                  <Ionicons name="checkmark-circle" size={14} color={Colors.light.success} />
+                  <Text style={styles.paidText} testID={`fiado-pagto-${r.id}`}>{payLine(p, todayDay, formatCurrency)}</Text>
+                </View>
+              ))}
+              {r.abated_amount > 0 && <Text style={styles.paidText}>{`Abatido por devolução · ${formatCurrency(r.abated_amount)}`}</Text>}
+            </View>
+          )}
+          {(r.received_amount > 0 || canCancel) && (
+            <View style={styles.rowLinks}>
+              {r.received_amount > 0 && <LinkButton label="Ver recebimentos" color={brand.primary} onPress={() => setHistory(r)} />}
+              {canCancel && <LinkButton label="Cancelar lançamento" color={Colors.light.textSecondary} onPress={() => setCanceling(r)} />}
+            </View>
+          )}
+        </View>
+        <View style={styles.amountCol}>
+          <Text style={[styles.amount, r.status === 'canceled' && styles.amountCanceled]}>{formatCurrency(r.amount)}</Text>
+          {open && (r.received_amount > 0 || r.abated_amount > 0) && <Text style={styles.missing}>{`Falta ${formatCurrency(r.outstanding)}`}</Text>}
+        </View>
+      </View>
+    );
+  };
+
+  const EMPTY: Record<ReceivableFilter, { title: string; description: string }> = {
+    open: { title: 'Ninguém deve nada agora', description: 'Quando uma venda for no crediário, ela aparece aqui com o vencimento de cada parcela.' },
+    overdue: { title: 'Nenhuma parcela vencida', description: 'Todas as parcelas estão em dia.' },
+    paid: { title: 'Nada foi pago ainda', description: 'Quando uma cliente pagar uma parcela, ela aparece aqui.' },
+    canceled: { title: 'Nada cancelado', description: 'Parcelas canceladas ou abatidas por devolução aparecem aqui.' },
+    all: { title: 'Nenhum crediário ainda', description: 'Venda no crediário pelo carrinho ou lance um crediário antigo.' },
+  };
+
   const list = isLoading ? <ScreenLoader inline /> : groups.length === 0 ? (
     <EmptyState
       icon="book-outline"
-      title={filter === 'open' ? 'Ninguém deve nada agora' : 'Nada por aqui'}
-      description={filter === 'open' ? 'Quando uma venda for no fiado, ela aparece aqui com o vencimento de cada parcela.' : 'Troque o filtro para ver outras parcelas.'}
-      actionLabel={filter === 'open' && manager && !customerFilter ? 'Lançar fiado antigo' : undefined}
+      title={EMPTY[filter].title}
+      description={EMPTY[filter].description}
+      actionLabel={filter === 'open' && manager && !customerFilter ? 'Lançar crediário antigo' : undefined}
       onAction={startOpening}
     />
   ) : (
@@ -191,9 +237,9 @@ export default function ReceivablesScreen() {
       {groups.map((g) => (
         <View key={g.id} style={[styles.group, g.overdue && styles.itemOverdue]}>
           <View style={styles.groupHead}>
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={styles.itemTitle}>{g.name}</Text>
-              {g.owed > 0 && <Text style={styles.itemSub}>{`Deve ${formatCurrency(g.owed)}`}</Text>}
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              <Text style={styles.itemTitle} numberOfLines={1}>{g.name}</Text>
+              <Text style={styles.itemSub}>{groupSummary(g.items, formatCurrency)}</Text>
               {g.overdue && <View style={styles.pills}><Badge label="Tem parcela vencida" variant="error" size="sm" /></View>}
             </View>
             {g.owed > 0 && (
@@ -201,26 +247,7 @@ export default function ReceivablesScreen() {
                 onPress={() => { setSheetError(''); setReceiving({ customerId: g.id, name: g.name, owed: g.owed, amount: moneyInput(g.owed.toFixed(2)), method: 'pix', day: today }); }} />
             )}
           </View>
-          {g.items.map((r) => (
-            <View key={r.id} style={styles.row}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.rowTitle}>{label(r)}</Text>
-                <Text style={[styles.itemSub, r.overdue && { color: Colors.light.error, fontWeight: theme.fontWeight.bold }]}>{statusText(r)}</Text>
-                <View style={styles.itemActions}>
-                  {r.received_amount > 0 && (
-                    <AppButton variant="text" size="sm" label="Recebimentos" onPress={() => setHistory(r)} />
-                  )}
-                  {manager && r.origin === 'opening' && r.received_amount === 0 && r.status !== 'canceled' && (
-                    <AppButton variant="text" size="sm" label="Cancelar lançamento" textColor={Colors.light.textSecondary} onPress={() => setCanceling(r)} />
-                  )}
-                </View>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={styles.amount}>{formatCurrency(r.amount)}</Text>
-                <Text style={styles.caption}>da parcela</Text>
-              </View>
-            </View>
-          ))}
+          <View style={styles.groupRows}>{g.items.map(parcel)}</View>
         </View>
       ))}
     </>
@@ -228,7 +255,7 @@ export default function ReceivablesScreen() {
 
   return (
     <View style={styles.container}>
-      <PageHeader title="Fiado" subtitle="Quem deve e quando vence" showBackButton backFallback="/(tabs)/more" />
+      <PageHeader title="Crediário" subtitle="Quem deve e quando vence" showBackButton backFallback="/(tabs)/more" />
       <ScrollView contentContainerStyle={[styles.content, desktop]} refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}>
         {isDesktop ? (
           <View style={styles.columns}>
@@ -245,7 +272,7 @@ export default function ReceivablesScreen() {
         )}
       </ScrollView>
 
-      <BottomSheet visible={!!receiving} onDismiss={() => setReceiving(null)} title="Receber fiado"
+      <BottomSheet visible={!!receiving} onDismiss={() => setReceiving(null)} title="Receber crediário"
         subtitle={receiving ? `${receiving.name} deve ${formatCurrency(receiving.owed)}` : undefined} icon="cash-outline"
         actions={[{ label: 'Confirmar recebimento', variant: 'primary', loading: doReceive.isPending,
           disabled: !(parseMoneyBr(receiving?.amount ?? '') ?? 0),
@@ -284,7 +311,7 @@ export default function ReceivablesScreen() {
         </View>
       </BottomSheet>
 
-      <BottomSheet visible={!!opening && !pickCustomer} onDismiss={() => setOpening(null)} title="Lançar fiado antigo"
+      <BottomSheet visible={!!opening && !pickCustomer} onDismiss={() => setOpening(null)} title="Lançar crediário antigo"
         subtitle="O que a cliente já devia antes de a loja usar o app" icon="book-outline"
         actions={[{ label: 'Lançar', variant: 'primary', loading: doOpening.isPending,
           disabled: !opening?.customer || !(parseMoneyBr(opening?.amount ?? '') ?? 0),
@@ -333,12 +360,41 @@ export default function ReceivablesScreen() {
         onSelectCustomer={(c) => { setPickCustomer(false); setOpening((o) => (o ? { ...o, customer: c } : o)); }} />
 
       <ConfirmDialog visible={!!canceling} title="Cancelar este lançamento?" type="warning" confirmText="Cancelar lançamento" cancelText="Voltar"
-        message={canceling ? `${canceling.customer_name}: ${formatCurrency(canceling.amount)} sai do fiado. Use quando foi lançado errado.` : ''}
+        message={canceling ? `${canceling.customer_name}: ${formatCurrency(canceling.amount)} sai do crediário. Use quando foi lançado errado.` : ''}
         loading={doCancel.isPending} onConfirm={() => canceling && doCancel.mutate(canceling.id)} onCancel={() => setCanceling(null)} />
 
       <ConfirmDialog visible={undoing != null} title="Desfazer o recebimento?" type="warning" confirmText="Desfazer" cancelText="Voltar"
         message="O valor volta a ficar em aberto e sai da conta onde tinha entrado."
         loading={doUndo.isPending} onConfirm={() => undoing != null && doUndo.mutate(undoing)} onCancel={() => setUndoing(null)} />
+    </View>
+  );
+}
+
+// Cor de cada tom de vencimento: bolinha e texto (o vencido e o que vence logo chamam atenção, o resto fica calmo)
+const TONE: Record<DueTone, { dot: string; text: string; bold: boolean }> = {
+  late: { dot: Colors.light.error, text: Colors.light.errorDark, bold: true },
+  soon: { dot: Colors.light.warning, text: Colors.light.warningDark, bold: true },
+  later: { dot: Colors.light.textTertiary, text: Colors.light.textSecondary, bold: false },
+  paid: { dot: Colors.light.success, text: Colors.light.successDark, bold: false },
+  muted: { dot: Colors.light.textTertiary, text: Colors.light.textSecondary, bold: false },
+};
+
+/** Ação em texto, alinhada à esquerda do conteúdo (o AppButton de texto tem folga interna e desalinhava). */
+function LinkButton({ label, icon, color, onPress, center, testID }: { label: string; icon?: React.ComponentProps<typeof Ionicons>['name']; color: string; onPress: () => void; center?: boolean; testID?: string }) {
+  return (
+    <TouchableOpacity onPress={onPress} accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={[styles.link, center && styles.linkCenter]} testID={testID}>
+      {!!icon && <Ionicons name={icon} size={15} color={color} />}
+      <Text style={[styles.linkText, { color }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+/** Um número do resumo com a palavra que diz o que é; zero fica cinza (nada vencido não é alerta). */
+function StatTile({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <FitText style={[styles.statValue, { color: value > 0 ? color : Colors.light.textSecondary }]} minSize={11}>{formatCurrency(value)}</FitText>
     </View>
   );
 }
@@ -379,6 +435,27 @@ const styles = StyleSheet.create({
   itemSub: { fontSize: 12, color: Colors.light.textSecondary },
   amount: { fontSize: 15, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
   caption: { fontSize: 11, color: Colors.light.textSecondary },
+  amountCanceled: { color: Colors.light.textTertiary, textDecorationLine: 'line-through' },
   itemActions: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   error: { color: Colors.light.error, fontWeight: theme.fontWeight.semibold },
+  center: { textAlign: 'center' },
+  heroTop: { alignItems: 'center', gap: 4 },
+  stats: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  stat: { flex: 1, minWidth: 0, gap: 2, alignItems: 'center', backgroundColor: Colors.light.background, borderRadius: 12, borderWidth: 1, borderColor: Colors.light.border, paddingVertical: 10, paddingHorizontal: 8 },
+  statLabel: { fontSize: 12, color: Colors.light.textSecondary },
+  statValue: { fontSize: 16, fontWeight: theme.fontWeight.extrabold, textAlign: 'center' },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingVertical: 4 },
+  linkCenter: { alignSelf: 'center' },
+  linkText: { fontSize: 13, fontWeight: theme.fontWeight.bold },
+  dot: { width: 10, height: 10, borderRadius: 5, marginTop: 4 },
+  rowMain: { flex: 1, minWidth: 0, gap: 3 },
+  rowHead: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
+  dueText: { fontSize: 12 },
+  paid: { gap: 3, marginTop: 2 },
+  payItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  paidText: { fontSize: 12, color: Colors.light.textSecondary, flexShrink: 1 },
+  amountCol: { alignItems: 'flex-end', gap: 2, flexShrink: 0 },
+  missing: { fontSize: 12, fontWeight: theme.fontWeight.bold, color: Colors.light.warningDark },
+  rowLinks: { flexDirection: 'row', alignItems: 'center', gap: 16, flexWrap: 'wrap' },
+  groupRows: { gap: 14 },
 });

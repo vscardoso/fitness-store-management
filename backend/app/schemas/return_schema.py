@@ -36,7 +36,7 @@ class SaleReturnCreate(BaseModel):
         description="Método de reembolso: 'original' (mesmo da venda), 'store_credit', 'cash'"
     )
     settlement_method: Literal["cash", "pix", "debit_card", "credit_card", "on_account"] = Field(
-        "cash", description="Troca: como o cliente paga a diferença (se houver); on_account = fiado (vira parcela a receber da cliente)"
+        "cash", description="Troca: como o cliente paga a diferença (se houver); on_account = crediário (vira parcela a receber da cliente)"
     )
     is_correction: bool = Field(
         False,

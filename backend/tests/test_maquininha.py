@@ -111,7 +111,7 @@ async def test_ajuste_avulso_ja_repassado_nao_come_a_venda_de_hoje(test_client, 
     await _zerar_implantacao(async_session, t_id)
     d = (await _implantar(test_client, h)).json()                            # maquininha começa com R$ 300
     maq = _conta(d, "Maquininha a receber")["id"]
-    r = await test_client.post(f"{API}/accounts/{maq}/adjust", headers=h, json={"target_balance": "634.36", "reason": "Entrada fiado"})
+    r = await test_client.post(f"{API}/accounts/{maq}/adjust", headers=h, json={"target_balance": "634.36", "reason": "Entrada crediário"})
     assert r.status_code == 200, r.text                                     # ajuste avulso de +334,36
     r = await test_client.post(f"{API}/card-settlement", headers=h, json={"gross": "634.36", "received": "634.36"})
     assert r.status_code == 200, r.text                                     # repasse de tudo (saldo de partida + ajuste)

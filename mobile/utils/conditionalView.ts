@@ -167,7 +167,8 @@ export function itemDecision(p: ItemDraft | undefined, sent: number): 'none' | '
 /** texto do botão principal da devolução */
 export function finishLabel(missingPieces: number, keptCount: number, keptValue: number): string {
   if (missingPieces > 0) return `Falta marcar ${plural(missingPieces, 'peça', 'peças')}`;
-  return keptCount > 0 ? `Concluir e vender ${money(keptValue)}` : 'Concluir devolução';
+  // ficou peça: o botão leva ao pagamento (checkout do PDV); não grava nada ainda
+  return keptCount > 0 ? `Ir ao pagamento ${money(keptValue)}` : 'Concluir devolução';
 }
 
 /** link do WhatsApp da cliente (Brasil: põe o 55 quando falta); null se o telefone não serve */

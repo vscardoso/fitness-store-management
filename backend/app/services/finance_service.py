@@ -50,7 +50,7 @@ METHOD_TO_KIND = {
 }
 METHOD_LABELS = {
     "cash": "Dinheiro", "pix": "PIX", "bank_transfer": "Transferência", "credit_card": "Cartão de crédito",
-    "debit_card": "Cartão de débito", "installments": "Parcelado", "on_account": "Fiado", "loyalty_points": "Pontos",
+    "debit_card": "Cartão de débito", "installments": "Parcelado", "on_account": "Crediário", "loyalty_points": "Pontos",
 }
 CARD_FEE_CATEGORY = "Taxa da maquininha"
 CARD_AUTO_HOUR = 12      # o repasse do dia só é lançado depois do meio-dia (horário do Brasil); dias anteriores a qualquer hora
@@ -212,11 +212,11 @@ class FinanceService:
                 Payment.sale_id == sale_id, Payment.status == "confirmed", Payment.is_active == True,  # noqa: E712
             ).group_by(Payment.payment_method)
         )).all()
-        # o fiado não é dinheiro: a devolução do fiado abate as parcelas (receivable_abated) e o resto sai pelas outras formas
+        # o crediário não é dinheiro: a devolução do crediário abate as parcelas (receivable_abated) e o resto sai pelas outras formas
         rows = [(getattr(m, "value", m), a) for m, a in rows if getattr(m, "value", m) != PaymentMethod.ON_ACCOUNT.value]
         total = sum((Decimal(str(a)) for _m, a in rows), D0)
         if total <= 0:
-            return {PaymentMethod.CASH.value: Decimal("1")}   # venda toda no fiado já paga em parte: devolve em dinheiro
+            return {PaymentMethod.CASH.value: Decimal("1")}   # venda toda no crediário já paga em parte: devolve em dinheiro
         return {m: Decimal(str(a)) / total for m, a in rows}
 
     async def _refund_rows(self, tenant_id: int, start: datetime, end: Optional[datetime] = None) -> List[Dict[str, Any]]:
@@ -273,7 +273,7 @@ class FinanceService:
     async def flows(self, tenant_id: int, start_day: date, end_day: Optional[date] = None) -> Dict[str, Any]:
         """Tudo o que entrou e saiu de cada conta de start_day até ANTES de end_day (None = até agora).
 
-        Devolve {"accounts": [FinancialAccount], "by_account": {id: {chave: Decimal}}, "sales"/"refunds"/"fiado":
+        Devolve {"accounts": [FinancialAccount], "by_account": {id: {chave: Decimal}}, "sales"/"refunds"/"crediário":
         {forma: Decimal}}. Saldo = saldo de partida + net(by_account[id]).
         """
         accounts = await self._accounts(tenant_id)
@@ -491,7 +491,7 @@ class FinanceService:
         """Resumo do dia por forma de pagamento: total, quantas vendas e a conta onde o dinheiro entrou."""
         def account_for(method: str) -> str:
             if method == PaymentMethod.ON_ACCOUNT.value:
-                return "A receber do cliente (fiado): não entrou dinheiro"
+                return "A receber do cliente (crediário): não entrou dinheiro"
             kind = METHOD_TO_KIND.get(method)
             for a in accounts:
                 if (kind == KIND_CASH and a.kind == KIND_CASH) or (kind == KIND_CARD and a.kind == KIND_CARD) \
@@ -550,7 +550,7 @@ class FinanceService:
                                + (f" · parcela {r['n']}/{r['of']}" if r.get("of") and r["of"] > 1 else ""),
                       "amount": float(r["amount"]), "ref": f"receivable:{r['sale_id'] or ''}"}
                      for r in det["receivable_payments"] if r["method"] in methods]
-        add("receivables", "Fiado recebido de clientes", comp["receivables_received"], len(rec_items) or None, rec_items)
+        add("receivables", "Crediário recebido de clientes", comp["receivables_received"], len(rec_items) or None, rec_items)
         ref_items = [{"label": f"{self._hhmm(r['at'])} · Devolução da venda #{r['sale_id']} · {r['customer'] or 'sem cliente'} · "
                                f"{METHOD_LABELS.get(r['method'], r['method'])}",
                       "amount": float(-_q(r["amount"])), "ref": f"return:{r['return_id']}"}
@@ -654,7 +654,7 @@ class FinanceService:
                                      # saldo de cada conta no fim do dia: o PDF e a tela separam o dinheiro que já está em mãos
                                      # (gaveta e bancos) do que a maquininha ainda vai pagar
                                      "accounts": [{"id": a.id, "name": a.name, "kind": a.kind, "closing": float(_q(running.get(a.id, 0)))} for a in shown],
-                                     # vendas no fiado do dia, uma por uma: não entra dinheiro, vira dinheiro a receber do cliente
+                                     # vendas no crediário do dia, uma por uma: não entra dinheiro, vira dinheiro a receber do cliente
                                      "fiado_launched": [{"label": self._pay_label(r, det), "amount": float(r["amount"]), "ref": f"sale:{r['sale_id']}"} for r in fiado],
                                      # de tudo o que foi vendido no dia: quanto de cada forma de pagamento e em que conta ele entrou
                                      "by_method": self._by_method(det, accounts)})
@@ -726,7 +726,7 @@ class FinanceService:
                            "before_start": False}}
 
     async def reconciliation(self, tenant_id: int, year: Optional[int] = None, month: Optional[int] = None) -> Dict[str, Any]:
-        """A conta do mês fecha? Começou com X, entrou Y (vendas, fiado recebido), saiu Z (despesas, compras, contas pagas,
+        """A conta do mês fecha? Começou com X, entrou Y (vendas, crediário recebido), saiu Z (despesas, compras, contas pagas,
         devoluções), então DEVERIA ter W. O que as contas mostram menos W é o que foi corrigido à mão ("Corrigir saldo",
         contagem do caixa, ajuste do fechamento): aparece como "a conta não fecha", com cada correção, quem fez e o motivo.
         Transferência entre contas não entra (sai de uma e entra na outra)."""
@@ -803,7 +803,7 @@ class FinanceService:
                       opening: Decimal, closing: Decimal, adj_total: Decimal, other_in: Decimal, other_out: Decimal,
                       cash_net: Decimal) -> Dict[str, Any]:
         """A ponte entre "vendas menos gastos" e "o que as contas mostram". O dono pensa: vendi 5 mil, gastei 3 mil, sobram 2 mil.
-        As contas mostram menos (ou mais) porque: fiado ainda não entrou, cartão ainda não caiu, gasto lançado sem conta, retirada
+        As contas mostram menos (ou mais) porque: crediário ainda não entrou, cartão ainda não caiu, gasto lançado sem conta, retirada
         de sócio, correção feita à mão... Cada linha é um desses motivos, com o valor. O que sobra depois das linhas é a "sobra sem
         explicação": se não for zero, tem dinheiro que o app não sabe de onde veio ou para onde foi."""
         from app.services.money_ledger import period_totals
@@ -846,10 +846,10 @@ class FinanceService:
         lines = [
             ("expenses_noacct", "Despesas lançadas sem conta (não saíram de nenhuma conta)", expenses_noacct),
             ("purchases_noacct", "Compras de mercadoria sem conta (ainda não saíram de nenhuma conta)", purchases_noacct),
-            ("fiado_sold", "Vendido no fiado e ainda não recebido", -fiado_sold),
-            ("fiado_received", "Fiado recebido no mês (de vendas deste ou de meses antes)", fiado_received),
+            ("fiado_sold", "Vendido no crediário e ainda não recebido", -fiado_sold),
+            ("fiado_received", "Crediário recebido no mês (de vendas deste ou de meses antes)", fiado_received),
             ("points", "Vendido com pontos de fidelidade (não entra dinheiro)", -points),
-            ("noncash_refunds", "Devoluções que não saíram em dinheiro (crédito, fiado, estorno de outro mês)", noncash_refunds),
+            ("noncash_refunds", "Devoluções que não saíram em dinheiro (crédito, crediário, estorno de outro mês)", noncash_refunds),
             ("exchange_credit", "Troca: o crédito da peça devolvida pagou a peça nova (não entrou dinheiro)", -exchange_credit),
             ("cash_net", "Caixa da gaveta (dinheiro colocado menos tirado)", cash_net),
             ("owner", "Retiradas de sócio, empréstimos e faturas (não são despesa)", other_in - other_out),
@@ -884,8 +884,8 @@ class FinanceService:
         }
 
     async def projection(self, tenant_id: int, balances: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """"E se eu receber todo o fiado?": dinheiro de hoje nas contas + fiado a receber - despesas e contas a pagar em aberto.
-        Só suposição (nada é gravado): o fiado real entra nas contas quando a cliente paga."""
+        """"E se eu receber todo o crediário?": dinheiro de hoje nas contas + crediário a receber - despesas e contas a pagar em aberto.
+        Só suposição (nada é gravado): o crediário real entra nas contas quando a cliente paga."""
         from app.services.receivable_service import ReceivableService
         bal = balances if balances is not None else await self.balances(tenant_id)
         now = _q(bal.get("total", 0))
@@ -1349,13 +1349,42 @@ class FinanceService:
             "canceled_by": p.canceled_by_name, "cancel_reason": p.cancel_reason,
         }
 
+    @staticmethod
+    def _paid_expense_public(e: Expense) -> Dict[str, Any]:
+        """Despesa lançada JÁ PAGA (sem conta a pagar): no mesmo formato da lista, marcada com kind='expense'.
+        Só leitura aqui: corrigir ou apagar continua pela tela de Despesas."""
+        return {
+            "id": e.id, "kind": "expense", "description": e.description, "supplier_id": None, "supplier_name": None,
+            "amount": float(_q(e.amount)), "due_date": e.expense_date.isoformat(), "status": PAYABLE_PAID,
+            "overdue": False, "paid_on": e.expense_date.isoformat(), "paid_account_id": e.account_id,
+            "origin": "manual", "notes": e.notes, "counts_as_expense": True, "expense_category_id": e.category_id,
+            "canceled_at": None, "canceled_by": None, "cancel_reason": None,
+        }
+
     async def list_payables(self, tenant_id: int, status: Optional[str] = None) -> Dict[str, Any]:
         q = select(Payable).where(Payable.tenant_id == tenant_id, Payable.is_active == True)  # noqa: E712
         if status in (PAYABLE_OPEN, PAYABLE_PAID, PAYABLE_CANCELED):
             q = q.where(Payable.status == status)
         rows = (await self.db.execute(q.order_by(Payable.due_date, Payable.id))).scalars().all()
-        items = [self._payable_public(p) for p in rows]
-        open_items = [x for x in items if x["status"] == PAYABLE_OPEN]
+        items = [{**self._payable_public(p), "kind": "payable"} for p in rows]
+        if status == PAYABLE_PAID:
+            # "Pagas" = tudo que a loja já pagou: contas a pagar quitadas + despesas lançadas já pagas ("Pago com"),
+            # que nunca viram conta a pagar. Despesa que nasceu do pagamento de uma conta (payable_id) não repete.
+            launched = (await self.db.execute(
+                select(Expense).where(Expense.tenant_id == tenant_id, Expense.is_active == True,  # noqa: E712
+                                      Expense.payable_id.is_(None))
+            )).scalars().all()
+            items += [self._paid_expense_public(e) for e in launched]
+            items.sort(key=lambda x: (x["paid_on"] or x["due_date"], x["id"]), reverse=True)
+        # O "A pagar" do topo é sempre o que está em aberto na loja toda, em qualquer aba (Pagas e Canceladas não zeram ele)
+        if status in (PAYABLE_PAID, PAYABLE_CANCELED):
+            open_rows = (await self.db.execute(
+                select(Payable).where(Payable.tenant_id == tenant_id, Payable.is_active == True,  # noqa: E712
+                                      Payable.status == PAYABLE_OPEN)
+            )).scalars().all()
+            open_items = [self._payable_public(p) for p in open_rows]
+        else:
+            open_items = [x for x in items if x["status"] == PAYABLE_OPEN]
         return {
             "items": items,
             "open_total": float(_q(sum((Decimal(str(x["amount"])) for x in open_items), D0))),

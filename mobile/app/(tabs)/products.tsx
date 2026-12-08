@@ -31,11 +31,12 @@ import DesktopProductsTable from '@/components/products/DesktopProductsTable';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import CameraScanSheet from '@/components/scan/CameraScanSheet';
 import { normalizeScan } from '@/utils/scanLogic';
+import { sortZeroStockLast, stockKind, type StockKind } from '@/utils/stockOrder';
 
 const PAGE_SIZE = 40;
 
 /** Os cinco filtros da lista. "Estoque baixo" vem do endereço (?filter=low_stock) para o alerta da Início abrir já filtrado. */
-type StockView = 'all' | 'in_stock' | 'sold_out' | 'catalog';
+type StockView = 'all' | StockKind;
 const STOCK_CHIPS: { id: StockView | 'low'; label: string }[] = [
   { id: 'all', label: 'Todos' },
   { id: 'in_stock', label: 'Em estoque' },
@@ -43,11 +44,6 @@ const STOCK_CHIPS: { id: StockView | 'low'; label: string }[] = [
   { id: 'sold_out', label: 'Esgotados' },
   { id: 'catalog', label: 'Só catálogo' },
 ];
-/** Em estoque; esgotado (vendeu e zerou); só catálogo (zerado e nunca vendeu). */
-function stockKind(p: any): 'in_stock' | 'sold_out' | 'catalog' {
-  if ((p.total_stock ?? 0) > 0) return 'in_stock';
-  return p.has_sales ? 'sold_out' : 'catalog';
-}
 
 /** Notebook (app web com 1024 px ou mais): tabela. Celular: a lista de cartões de sempre. */
 export default function ProductsScreen() {
@@ -94,6 +90,7 @@ function MobileProductsScreen() {
       const products = await getGroupedProducts({
         limit: PAGE_SIZE,
         skip: pageParam * PAGE_SIZE,
+        sort: 'stock',     // zerados no fim da lista inteira, não só de cada página
       });
       return products;
     },
@@ -211,12 +208,10 @@ function MobileProductsScreen() {
       filtered = filtered.filter((product: any) => stockKind(product) === view);
     }
 
-    // Todos: nada fica escondido, mas o que é só catálogo vai para o fim da lista
+    // Todos: nada fica escondido, mas o que está zerado vai para o fim: com estoque, depois esgotado, depois só catálogo.
+    // O servidor já entrega a lista paginada nessa ordem (sort=stock); aqui vale também quando a lista vem inteira (busca).
     if (!showLowStock && view === 'all') {
-      filtered = [
-        ...filtered.filter((p: any) => stockKind(p) !== 'catalog'),
-        ...filtered.filter((p: any) => stockKind(p) === 'catalog'),
-      ];
+      filtered = sortZeroStockLast(filtered);
     }
 
     return filtered;

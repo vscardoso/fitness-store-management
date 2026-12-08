@@ -33,12 +33,11 @@ import { useBrandingColors } from '@/store/brandingStore';
 import type {
   ConditionalShipment,
   ConditionalShipmentItem,
-  ProcessReturnItemDTO,
   ProcessReturnDTO,
-  ShipmentItemStatus,
 } from '@/types/conditional';
 import { isFinalStatus } from '@/types/conditional';
-import HScroll from '@/components/ui/HScroll';
+import { useConditionalCartStore } from '@/store/cartStore';
+import { cartProductFor, keptLines, returnItems } from '@/utils/conditionalCheckout';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import FormGrid from '@/components/layout/FormGrid';
 import ScanBar, { type ScanStatus } from '@/components/scan/ScanBar';
@@ -62,28 +61,6 @@ function initials(name?: string | null): string {
   const parts = String(name || '').trim().split(/\s+/).filter((w) => /^\p{L}/u.test(w));   // "Cliente Teste 002" vira CT, não C0
   return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }
-
-/**
- * Traduz os códigos de forma de pagamento para labels legíveis
- */
-const translatePaymentMethod = (method: string): string => {
-  const labels: Record<string, string> = {
-    cash: 'Dinheiro',
-    credit_card: 'Cartão de Crédito',
-    debit_card: 'Cartão de Débito',
-    pix: 'Pix',
-    bank_transfer: 'Transferência Bancária',
-    installments: 'Parcelado',
-    on_account: 'Fiado',
-    loyalty_points: 'Pontos de Fidelidade',
-  };
-  return labels[method] || method;
-};
-
-const installmentOptions = Array.from({ length: 12 }, (_, i) => ({
-  value: i + 1,
-  label: i === 0 ? 'A vista' : `${i + 1}x`,
-}));
 
 const EMPTY_PROCESSING_ITEMS: Record<number, {
   id: number;
@@ -135,12 +112,16 @@ export default function ConditionalShipmentDetailsScreen() {
     onConfirm: () => {},
   });
 
+  // Fecha só escondendo: o título, a mensagem e o tipo ficam como estavam. Copiar o estado antigo (capturado no clique)
+  // devolvia o diálogo ao padrão (amarelo, sem texto) e ele piscava assim durante o fade, antes do aviso de sucesso.
+  const closeConfirmDialog = useCallback(() => {
+    setConfirmDialog((d) => ({ ...d, visible: false }));
+  }, []);
+
   const [successDialog, setSuccessDialog] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [errorDialog, setErrorDialog] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'credit_card' | 'debit_card' | 'pix' | 'bank_transfer' | 'installments' | 'loyalty_points'>('pix');
-  const [installments, setInstallments] = useState(1);
   const headerAnim = useRef(new Animated.Value(0)).current;
   const contentAnim = useRef(new Animated.Value(0)).current;
 
@@ -191,32 +172,19 @@ export default function ConditionalShipmentDetailsScreen() {
   const processReturnMutation = useMutation({
     mutationFn: (data: ProcessReturnDTO) =>
       processReturn(shipmentId, data),
-    onSuccess: (_, variables) => {
-      // devolução mexe em estoque, vendas, despesas e cliente: atualiza tudo
-      queryClient.invalidateQueries();
+    onSuccess: async (_, variables) => {
+      // devolução mexe em estoque, vendas, despesas e cliente: atualiza tudo. O rascunho só é solto depois que o dado do
+      // servidor chega; antes disso a tela mostraria "0 peças" e "Sem registro" por um instante.
+      await queryClient.invalidateQueries();
       resetShipmentDraft(shipmentId);
 
-      // Verificar se há itens comprados para feedback mais preciso
-      const hasKeptItems = summary.keptCount > 0;
-
-      let message = '';
-      if (variables.create_sale) {
-        // Usuário clicou em "Finalizar Venda"
-        message = hasKeptItems
-          ? `Venda de ${formatCurrency(summary.totalKept)} finalizada com sucesso!`
-          : 'Devolução processada com sucesso!';
-      } else {
-        // Usuário clicou em "Salvar Progresso"
-        message = hasKeptItems
-          ? `Progresso salvo! Venda de ${formatCurrency(summary.totalKept)} criada automaticamente.`
-          : 'Progresso salvo com sucesso!';
-      }
-
-      setSuccessMessage(message);
+      // Quando ficou alguma peça a venda é feita no checkout (formas de pagamento do PDV); aqui só chega a devolução
+      // inteira, sem venda: tudo volta ao estoque.
+      setSuccessMessage('Devolução processada com sucesso! As peças voltaram ao estoque.');
       setSuccessDialog(true);
 
       if (variables.create_sale) {
-        setTimeout(() => router.back(), 1500);
+        setTimeout(() => goBackOr(router, '/(tabs)/conditional'), 1500);
       }
     },
     onError: (error: any) => {
@@ -469,33 +437,23 @@ export default function ConditionalShipmentDetailsScreen() {
 
     if (!shipment?.items) return;
 
-    const items: ProcessReturnItemDTO[] = shipment.items.map((item) => {
-      const processing = processingItems[item.id];
+    // Ficou alguma peça: a venda é feita no MESMO checkout do PDV (formas de pagamento, parcelas, crediário, pontos,
+    // troco). Aqui só se monta o carrinho com o que ficou; NADA é gravado até confirmar lá, e na confirmação a venda e a
+    // volta ao estoque das peças não vendidas são gravadas juntas (se o pagamento falhar, nada muda).
+    if (summary.keptCount > 0) {
+      const cart = useConditionalCartStore.getState();
+      cart.clear();
+      keptLines(shipment.items, processingItems).forEach((line) => {
+        cart.addItem(cartProductFor(line) as any, line.quantity);
+      });
+      cart.setCustomer(shipment.customer_id);
+      router.push({ pathname: '/checkout', params: { conditional: String(shipmentId) } });
+      return;
+    }
 
-      let status: ShipmentItemStatus = 'SENT';
-      if (processing.quantity_kept > 0) status = 'KEPT';
-      else if (processing.quantity_returned > 0) status = 'RETURNED';
-      else if (processing.quantity_damaged > 0) status = 'DAMAGED';
-      else if (processing.quantity_lost > 0) status = 'LOST';
-
-      return {
-        id: item.id,
-        quantity_kept: processing.quantity_kept,
-        quantity_returned: processing.quantity_returned,
-        quantity_damaged: processing.quantity_damaged,
-        quantity_lost: processing.quantity_lost,
-        status,
-        notes: processing.notes || undefined,
-      };
-    });
-
-    const effectivePaymentMethod = paymentMethod === 'credit_card' && installments > 1
-      ? 'installments'
-      : paymentMethod;
-
+    // Nada ficou: devolução inteira, sem venda (não há o que pagar)
+    const items = returnItems(shipment.items, processingItems);
     const details = [
-      `Total da venda: ${formatCurrency(summary.totalKept)}`,
-      `Peças compradas: ${summary.keptCount}`,
       `Peças devolvidas: ${summary.returnedCount}`,
     ];
 
@@ -506,34 +464,19 @@ export default function ConditionalShipmentDetailsScreen() {
       details.push(`Peças perdidas: ${summary.lostCount}`);
       details.push(`Despesa prevista por perda: ${formatCurrency(summary.totalLossExpense)}`);
     }
-    if (summary.keptCount > 0) {
-      details.push(`Forma de pagamento: ${translatePaymentMethod(effectivePaymentMethod)}`);
-      if (paymentMethod === 'credit_card') {
-        details.push(`Parcelamento: ${installments === 1 ? 'A vista' : `${installments}x`}`);
-      }
-    }
 
     setConfirmDialog({
       visible: true,
       type: 'success',
       title: 'Confirmar Finalização',
-      message: summary.keptCount > 0
-        ? 'Isso irá criar uma venda para os itens comprados e devolver o estoque não vendido. O envio será marcado como CONCLUÍDO.'
-        : 'Isso irá processar a devolução completa e marcar o envio como CONCLUÍDO.',
+      message: 'Isso irá processar a devolução completa e marcar o envio como CONCLUÍDO.',
       details,
       onConfirm: () => {
-        setConfirmDialog({ ...confirmDialog, visible: false });
-        processReturnMutation.mutate({
-          items,
-          create_sale: true,
-          payment_method: effectivePaymentMethod,
-          notes: paymentMethod === 'credit_card'
-            ? `Pagamento no credito (${installments === 1 ? 'a vista' : `${installments}x`})`
-            : undefined,
-        });
+        closeConfirmDialog();
+        processReturnMutation.mutate({ items, create_sale: true });
       },
     });
-  }, [isFullyProcessed, shipment, processingItems, summary, processReturnMutation, paymentMethod, installments]);
+  }, [isFullyProcessed, shipment, shipmentId, processingItems, summary, processReturnMutation, router]);
 
   /**
    * Cancelar envio
@@ -557,7 +500,7 @@ export default function ConditionalShipmentDetailsScreen() {
       message: 'Todo o estoque será devolvido. Esta ação não pode ser desfeita.',
       details: [`Motivo: ${reason}`],
       onConfirm: () => {
-        setConfirmDialog({ ...confirmDialog, visible: false });
+        closeConfirmDialog();
         cancelMutation.mutate(reason);
       },
     });
@@ -584,7 +527,7 @@ export default function ConditionalShipmentDetailsScreen() {
       message: 'O prazo de devolução será iniciado a partir de agora.',
       details: details.length > 0 ? details : undefined,
       onConfirm: () => {
-        setConfirmDialog({ ...confirmDialog, visible: false });
+        closeConfirmDialog();
         markAsSentMutation.mutate({ carrier, tracking_code, sent_notes });
       },
     });
@@ -676,6 +619,8 @@ export default function ConditionalShipmentDetailsScreen() {
     const done = p ? p.quantity_kept + p.quantity_returned + p.quantity_damaged + p.quantity_lost : 0;
     return acc + Math.max(0, it.quantity_sent - done);
   }, 0);
+  // nada bipado nem marcado ainda: "o resto" seria tudo, então o botão diz "tudo"
+  const nothingMarked = missingPieces === totalPieces;
   const wa = whatsappLink(shipment.customer_phone);
   const busy = processReturnMutation.isPending || cancelMutation.isPending || markAsSentMutation.isPending;
   const showResult = (isFinalStatus(shipment.status) && shipment.status !== 'CANCELLED') || (isOpen && missingPieces < totalPieces);
@@ -834,7 +779,11 @@ export default function ConditionalShipmentDetailsScreen() {
         {isOpen && (
           <View style={styles.box}>
             <Text style={styles.cardTitle}>Bipe as peças que voltaram</Text>
-            <Text style={styles.hint}>Cada etiqueta conta 1 peça devolvida. O que não voltar, marque como "Ficou" ou toque em "Ela ficou com o resto".</Text>
+            <Text style={styles.hint}>
+              {nothingMarked
+                ? 'Bipe a etiqueta de cada peça que voltou (cada leitura conta 1 peça devolvida). Se ela não devolveu nenhuma, toque em "Ela ficou com tudo".'
+                : 'Cada etiqueta conta 1 peça devolvida. O que não voltar, marque como "Ficou" ou toque em "Ela ficou com o resto".'}
+            </Text>
             <ScanBar
               onCode={handleReturnScan}
               status={scanStatus}
@@ -842,7 +791,14 @@ export default function ConditionalShipmentDetailsScreen() {
               paused={activeModal.visible}
             />
             {missingPieces > 0 && (
-              <AppButton variant="outlined" size="md" icon="bag-check-outline" label="Ela ficou com o resto" onPress={handleKeepRest} fullWidth />
+              <AppButton
+                variant="outlined"
+                size="md"
+                icon="bag-check-outline"
+                label={nothingMarked ? 'Ela ficou com tudo' : `Ela ficou com o resto (${missingPieces})`}
+                onPress={handleKeepRest}
+                fullWidth
+              />
             )}
           </View>
         )}
@@ -969,57 +925,7 @@ export default function ConditionalShipmentDetailsScreen() {
           );
         })}
 
-        {/* 5. Pagamento: só quando a cliente ficou com alguma peça */}
-        {isOpen && summary.keptCount > 0 && (
-          <View style={styles.box}>
-            <Text style={styles.cardTitle}>Como ela vai pagar {formatCurrency(summary.totalKept)}</Text>
-            <View style={styles.paymentChips} accessibilityRole="radiogroup">
-              {([
-                { key: 'pix', label: 'Pix' },
-                { key: 'cash', label: 'Dinheiro' },
-                { key: 'credit_card', label: 'Crédito' },
-                { key: 'debit_card', label: 'Débito' },
-              ] as const).map(({ key, label }) => {
-                const on = paymentMethod === key;
-                return (
-                  <TouchableOpacity
-                    key={key}
-                    onPress={() => { setPaymentMethod(key); if (key !== 'credit_card') setInstallments(1); }}
-                    style={[styles.payChip, on && styles.payChipOn]}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: on }}
-                    activeOpacity={0.75}
-                  >
-                    {on && <Ionicons name="checkmark" size={16} color={brandingColors.primary} />}
-                    <Text style={[styles.payChipText, on && { color: brandingColors.primary }]}>{label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            {paymentMethod === 'credit_card' && (
-              <HScroll showsHorizontalScrollIndicator={false}>
-                <View style={styles.installmentChipsRow}>
-                  {installmentOptions.map((opt) => {
-                    const on = installments === opt.value;
-                    return (
-                      <TouchableOpacity
-                        key={opt.value}
-                        style={[styles.installmentChip, on && { backgroundColor: brandingColors.primary + '15', borderColor: brandingColors.primary }]}
-                        onPress={() => setInstallments(opt.value)}
-                        accessibilityRole="radio"
-                        accessibilityState={{ checked: on }}
-                        activeOpacity={0.75}
-                      >
-                        <Text style={[styles.installmentChipText, on && { color: brandingColors.primary }]}>{opt.label}</Text>
-                        {opt.value > 1 && <Text style={styles.installmentChipSubText}>{formatCurrency(summary.totalKept / opt.value)}</Text>}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </HScroll>
-            )}
-          </View>
-        )}
+        {/* o pagamento (Pix, dinheiro, crédito, crediário, pontos, 2 formas) é escolhido no checkout, o mesmo do PDV */}
 
         {/* ação destrutiva longe da principal */}
         {(isPending || isOpen) && (
@@ -1115,7 +1021,7 @@ export default function ConditionalShipmentDetailsScreen() {
         message={confirmDialog.message}
         details={confirmDialog.details}
         onConfirm={confirmDialog.onConfirm}
-        onCancel={() => setConfirmDialog({ ...confirmDialog, visible: false })}
+        onCancel={closeConfirmDialog}
         loading={processReturnMutation.isPending || cancelMutation.isPending}
       />
 
@@ -1188,12 +1094,6 @@ const createStyles = (brand: string) => StyleSheet.create({
   segmentReturned: { backgroundColor: Colors.light.textStrong, borderColor: Colors.light.textStrong },
   segmentText: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
   segmentTextOn: { color: Colors.light.white },
-  payChip: {
-    minHeight: 44, paddingHorizontal: theme.spacing.md, borderRadius: theme.borderRadius.full, borderWidth: 1,
-    borderColor: Colors.light.border, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.light.card,
-  },
-  payChipOn: { borderColor: brand, backgroundColor: brand + '12' },
-  payChipText: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
   footer: {
     paddingHorizontal: theme.spacing.md, paddingTop: theme.spacing.sm, paddingBottom: theme.spacing.md,
     backgroundColor: Colors.light.card, borderTopWidth: 1, borderTopColor: Colors.light.border,
@@ -1277,38 +1177,6 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   quantityInput: {
     flex: 1,
-  },
-  paymentChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  installmentChipsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingVertical: 2,
-  },
-  installmentChip: {
-    minWidth: 66,
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  installmentChipText: {
-    fontSize: theme.fontSize.sm,
-    color: Colors.light.text,
-    fontWeight: '700',
-  },
-  installmentChipSubText: {
-    marginTop: 2,
-    fontSize: theme.fontSize.xs,
-    color: Colors.light.textSecondary,
-    fontWeight: '500',
   },
   modalInput: {
     marginBottom: 16,

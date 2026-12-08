@@ -11,7 +11,7 @@ Regras:
 - Devolução e cancelamento tiram os pontos ganhos na proporção e devolvem os pontos que a cliente tinha usado.
 """
 from datetime import datetime, timedelta, timezone
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import select
@@ -33,6 +33,11 @@ def _d(v: Any) -> Decimal:
 
 def _q(v: Decimal) -> Decimal:
     return v.quantize(CENT, ROUND_HALF_UP)
+
+
+def _pts(v: Any) -> str:
+    """Pontos para texto: inteiro quando é inteiro, senão até 2 casas (314,99). Nunca arredonda para um saldo que não existe."""
+    return f"{_d(v):.2f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
 def _now() -> datetime:
@@ -75,8 +80,9 @@ class LoyaltyService:
 
     @staticmethod
     def value_of(points: Decimal, cfg: Dict[str, Any]) -> Decimal:
-        """Quanto os pontos valem em reais ao usar."""
-        return _q(_d(points) * cfg["point_value"])
+        """Quanto os pontos valem em reais ao usar. Arredonda PARA BAIXO: nunca oferece mais do que o saldo cobre
+        (314,99 pontos a R$ 0,10 valem R$ 31,49; arredondar para R$ 31,50 pediria 315 pontos, que a cliente não tem)."""
+        return (_d(points) * cfg["point_value"]).quantize(CENT, ROUND_DOWN)
 
     # ------------------------------------------------------------------ saldo
     async def _live(self, customer_id: int, tenant_id: int) -> List[LoyaltyEntry]:
@@ -150,7 +156,7 @@ class LoyaltyService:
         await self._lock(customer)
         bal = await self.balance(customer.id, tenant_id)
         if points > bal:
-            raise LoyaltyError(f"A cliente tem {bal:.0f} pontos (vale R$ {self.value_of(bal, cfg):.2f}); você tentou usar {points:.0f}.")
+            raise LoyaltyError(f"A cliente tem {_pts(bal)} pontos (vale R$ {self.value_of(bal, cfg):.2f}); você tentou usar {_pts(points)}.")
         left = points
         for e in await self._live(customer.id, tenant_id):
             if left <= 0:

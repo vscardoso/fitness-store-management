@@ -2,7 +2,7 @@
  * Resultado do mês. Pergunta do lojista: "Quanto sobrou das vendas este mês?"
  * Topo: UM número (lucro do mês = vendeu - custo das peças - gastos - brindes) e de quê é.
  * Abaixo, a conta que fecha nele (soma das linhas = o número do topo), na ordem em que o dinheiro anda.
- * É resultado das vendas, NÃO o dinheiro em mão (fiado e cartão a receber entram): o dinheiro das contas está no Financeiro.
+ * É resultado das vendas, NÃO o dinheiro em mão (crediário e cartão a receber entram): o dinheiro das contas está no Financeiro.
  * Todo valor vem do servidor (ExpenseService._build_period_result). Mês em andamento diz "até hoje".
  * Em 7 dias, 30 dias ou datas escolhidas só entram os gastos com data dentro do período: por isso o lucro final de poucos dias
  * pode sair maior que o do mês. A tela mostra o "Lucro das vendas" (antes dos gastos) e compara com o mês inteiro lado a lado.
@@ -222,7 +222,7 @@ function Account({ data, isMonth }: { data: MonthlyResult; isMonth: boolean }) {
   const n = (v: number) => v.toLocaleString('pt-BR');
   const salesLine = `${n(data.sales_count)} ${data.sales_count === 1 ? 'venda' : 'vendas'} · ${n(data.units_sold)} ${data.units_sold === 1 ? 'peça' : 'peças'}`;
   const TEXT: Record<ResultLine['key'], { label: string; hint: string; sub?: string }> = {
-    revenue: { label: 'Quanto você vendeu', sub: salesLine, hint: `Tudo que as clientes pagaram ${here}, já sem as devoluções. Inclui o que ainda vai receber (fiado e cartão).` },
+    revenue: { label: 'Quanto você vendeu', sub: salesLine, hint: `Tudo que as clientes pagaram ${here}, já sem as devoluções. Inclui o que ainda vai receber (crediário e cartão).` },
     cmv: { label: 'Custo das peças vendidas', hint: 'O que você pagou pelas peças que saíram, com a parte das despesas de cada compra (frete, embalagem, taxa...).' },
     expenses: { label: 'Gastos da loja', hint: `Aluguel, luz, salários, peças perdidas e outros gastos ${isMonth ? 'do mês' : 'do período'}. As despesas de uma compra já estão no custo das peças.` },
     gifts: { label: 'Brindes dados', hint: 'O que você pagou pelas peças que deu sem cobrar.' },

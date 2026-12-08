@@ -556,7 +556,7 @@ export default function AccountsScreen() {
             <Line label="Contas pagas" value={-detail.breakdown.payables_paid} />
             <Line label="Despesas pagas" value={-detail.breakdown.expenses_paid} />
             {!!detail.breakdown.purchases_paid && <Line label="Compras de mercadoria" value={-detail.breakdown.purchases_paid} />}
-            <Line label="Fiado recebido" value={detail.breakdown.receivables_received} />
+            <Line label="Crediário recebido" value={detail.breakdown.receivables_received} />
             <Line label="Outras entradas (sócio, empréstimo)" value={detail.breakdown.other_in} />
             <Line label="Retiradas, empréstimos e fatura" value={-detail.breakdown.other_out} />
             <Line label="Ajustes do fechamento (diferença do caixa)" value={detail.breakdown.closing_adjustments} />

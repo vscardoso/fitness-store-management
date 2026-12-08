@@ -161,7 +161,7 @@ async def test_pagamento_insuficiente_e_recusado_e_nada_e_gravado(test_client, a
     assert _delta(await _ledger(async_session, t_id), antes) == (0, 0, 0)
 
 
-# ───────────────────────── fiado ─────────────────────────
+# ───────────────────────── crediário ─────────────────────────
 
 async def test_fiado_exige_cliente_nao_passa_do_total_e_vira_parcelas(test_client, async_session, test_user):
     t_id, h, p, va, vb = await _cenario(async_session, test_user)
@@ -184,7 +184,7 @@ async def test_fiado_com_cliente_inexistente_ou_primeiro_vencimento_no_passado(t
     cid = await _cliente(async_session, t_id)
     ontem = (date.today() - timedelta(days=30)).isoformat()
     r = await _post(test_client, h, [_item(p, va, 1)], [{"amount": "100.00", "payment_method": "on_account", "first_due_date": ontem}], customer_id=cid)
-    # vencimento no passado: aceitar (fiado antigo) ou recusar com frase; o que nao pode e dar 500
+    # vencimento no passado: aceitar (crediário antigo) ou recusar com frase; o que nao pode e dar 500
     assert r.status_code in (201, 400), r.text
 
 

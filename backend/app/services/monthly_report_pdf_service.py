@@ -110,7 +110,7 @@ def build_monthly_report_pdf(d: Dict[str, Any], store_name: str = "") -> bytes:
         rows = [["Dinheiro nas contas", "Valor"], ["Tinha no começo do mês", brl(fin["start_total"])]]
         for x in en["sales"]:
             rows.append([f"Entrou: vendas em {_esc(x['label']).lower()}", brl(x["amount"])])
-        rows.append(["Entrou: fiado recebido", brl(en["receivables_received"])])
+        rows.append(["Entrou: crediário recebido", brl(en["receivables_received"])])
         for x in en["other"]:
             rows.append([f"Entrou: {_esc(x['label']).lower()}", brl(x["amount"])])
         if en["cash_register_in"]:
@@ -139,11 +139,11 @@ def build_monthly_report_pdf(d: Dict[str, Any], store_name: str = "") -> bytes:
     # 5. a receber e a pagar (hoje)
     r, p = d["to_receive"], d["to_pay"]
     rows = [["Hoje", "Valor"],
-            ["Fiado a receber (total em aberto)", brl(r["fiado_open"])],
-            ["Fiado vencido", brl(r["fiado_overdue"])],
-            ["Fiado que vence nos próximos 7 dias", brl(r["due_this_week"])],
-            [f"Fiado lançado neste mês ({r['launched_count']} parcela(s))", brl(r["launched_in_month"])],
-            ["Fiado recebido neste mês", brl(r["received_in_month"])],
+            ["Crediário a receber (total em aberto)", brl(r["fiado_open"])],
+            ["Crediário vencido", brl(r["fiado_overdue"])],
+            ["Crediário que vence nos próximos 7 dias", brl(r["due_this_week"])],
+            [f"Crediário lançado neste mês ({r['launched_count']} parcela(s))", brl(r["launched_in_month"])],
+            ["Crediário recebido neste mês", brl(r["received_in_month"])],
             ["Despesas e contas a pagar em aberto", brl(p["open_total"])],
             [f"Contas a pagar vencidas ({p['overdue_count']})", brl(p["overdue_total"])]]
     story += [Spacer(1, 5 * mm), KeepTogether([Paragraph("A receber e a pagar", h2), _grid(rows, [120 * mm, 40 * mm], [1])])]

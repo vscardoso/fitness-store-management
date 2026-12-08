@@ -1,10 +1,10 @@
 """
-Fiado (contas a receber de clientes): cada parcela de uma venda no fiado, ou um saldo antigo lançado na implantação.
+Crediário (contas a receber de clientes): cada parcela de uma venda no crediário, ou um saldo antigo lançado na implantação.
 
-- A venda no fiado conta na receita no dia da venda (como hoje). O DINHEIRO só entra numa conta quando a parcela é
+- A venda no crediário conta na receita no dia da venda (como hoje). O DINHEIRO só entra numa conta quando a parcela é
   recebida (`receivable_payments`): dinheiro → gaveta (e no caixa aberto), PIX/transferência → banco do PIX,
   cartão → maquininha a receber (mesma regra das vendas, ver `finance.py`).
-- Devolução de venda no fiado abate primeiro o que a cliente ainda deve (`sale_returns.receivable_abated`); só o que
+- Devolução de venda no crediário abate primeiro o que a cliente ainda deve (`sale_returns.receivable_abated`); só o que
   passar volta como dinheiro.
 """
 from datetime import date
@@ -22,7 +22,7 @@ RECEIVABLE_PAID = "paid"
 RECEIVABLE_CANCELED = "canceled"  # venda cancelada, devolução que abateu tudo ou lançamento desfeito
 
 ORIGIN_SALE = "sale"
-ORIGIN_OPENING = "opening"        # fiado que já existia quando a loja começou a usar o app
+ORIGIN_OPENING = "opening"        # crediário que já existia quando a loja começou a usar o app
 
 # formas aceitas ao receber uma parcela (a mesma conta de destino das vendas)
 RECEIVE_METHODS = ("cash", "pix", "bank_transfer", "debit_card", "credit_card")

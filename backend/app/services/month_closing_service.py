@@ -4,8 +4,8 @@ Fechamento do mês: a planilha da dona em forma de tela (estudo em docs/ESTUDO_F
     começo do mês (saldo de cada conta) + entrou - saiu = deveria ter
     tem (o que ela contou na gaveta e viu no extrato) - deveria ter = diferença (quebra de caixa)
 
-- Regime de caixa: só conta dinheiro que mexeu nas contas. Venda no fiado não é dinheiro (aparece à parte); o
-  recebimento do fiado é.
+- Regime de caixa: só conta dinheiro que mexeu nas contas. Venda no crediário não é dinheiro (aparece à parte); o
+  recebimento do crediário é.
 - Tudo é calculado na hora pela mesma conta do Financeiro (`FinanceService.flows`): nada é copiado das vendas.
 - Fechar grava a fotografia (`month_closings.snapshot`) e, em cada conta com diferença, um ajuste
   (`account_entries.kind = closing_adjustment`, no último dia do mês): o saldo contado vira o começo do mês seguinte.
@@ -44,7 +44,7 @@ MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "
           "novembro", "dezembro"]
 METHOD_LABEL = {
     "cash": "Dinheiro", "pix": "PIX", "bank_transfer": "Transferência", "debit_card": "Débito",
-    "credit_card": "Crédito", "installments": "Parcelado", "on_account": "Fiado",
+    "credit_card": "Crédito", "installments": "Parcelado", "on_account": "Crediário",
 }
 
 

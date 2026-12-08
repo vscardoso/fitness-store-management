@@ -479,6 +479,8 @@ async def process_return(
             total_value_kept=shipment_full.total_value_kept,
             customer_name=customer.full_name if customer else None,
             customer_phone=customer.phone if customer else None,
+            sale_id=getattr(shipment, "_created_sale_id", None),
+            sale_number=getattr(shipment, "_created_sale_number", None),
             created_at=shipment_full.created_at,
             updated_at=shipment_full.updated_at,
             is_active=shipment_full.is_active,

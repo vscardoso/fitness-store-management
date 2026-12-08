@@ -54,7 +54,7 @@ const METHOD_LABEL: Record<string, string> = {
   credit_card: 'Cartão de crédito',
   bank_transfer: 'Transferência',
   installments: 'Parcelado',
-  on_account: 'Fiado',
+  on_account: 'Crediário',
   loyalty_points: 'Pontos de fidelidade',
 };
 

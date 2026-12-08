@@ -29,7 +29,7 @@ export function buildReconView(d: Reconciliation, brl: (n: number) => string): R
 
   const rows: ReconRow[] = [
     { key: 'opening', label: 'Começou o mês com', value: d.opening ?? 0, kind: 'plain' },
-    { key: 'entered', label: '+ Entrou (vendas e fiado recebido)', value: d.entered ?? 0, kind: 'plus' },
+    { key: 'entered', label: '+ Entrou (vendas e crediário recebido)', value: d.entered ?? 0, kind: 'plus' },
     { key: 'left', label: '− Saiu (despesas, compras, contas pagas)', value: d.left ?? 0, kind: 'minus' },
   ];
   if (Math.abs(d.cash_net ?? 0) > 0.004) rows.push({ key: 'cash', label: '± Caixa (colocado menos tirado)', value: d.cash_net ?? 0, kind: 'signed' });

@@ -440,7 +440,7 @@ async def test_prazo_vencido_no_limite_do_dia(test_client, async_session, test_u
     assert r.status_code == 400 and "Prazo" in r.json()["detail"]
 
 
-# ───────────────────────── cliente: total gasto, pontos, fiado ─────────────────────────
+# ───────────────────────── cliente: total gasto, pontos, crediário ─────────────────────────
 
 async def test_total_gasto_da_cliente_fica_liquido(test_client, async_session, test_user):
     from tests.test_fidelidade import _cliente, _venda
@@ -496,7 +496,7 @@ async def test_devolucao_de_venda_fiado_abate_o_que_a_cliente_deve(test_client, 
     from datetime import timedelta
     from tests.test_fiado import _aberto, _cliente, _venda
     t_id, h, p, va, vb = await _cenario(async_session, test_user)
-    cid = await _cliente(async_session, t_id, "Cliente Fiado Audit")
+    cid = await _cliente(async_session, t_id, "Cliente Crediário Audit")
     first = date.today() + timedelta(days=7)
     r = await _venda(test_client, h, p, va, cid, [{"amount": "200.00", "payment_method": "on_account", "installments": 2,
                                                     "first_due_date": first.isoformat(), "interval_days": 7}], qtd=2)
@@ -515,7 +515,7 @@ async def test_cancelar_venda_fiado_com_devolucao_e_recusado(test_client, async_
     from datetime import timedelta
     from tests.test_fiado import _cliente, _venda
     t_id, h, p, va, vb = await _cenario(async_session, test_user)
-    cid = await _cliente(async_session, t_id, "Cliente Fiado Cancel")
+    cid = await _cliente(async_session, t_id, "Cliente Crediário Cancel")
     r = await _venda(test_client, h, p, va, cid, [{"amount": "200.00", "payment_method": "on_account", "installments": 1,
                                                     "first_due_date": (date.today() + timedelta(days=7)).isoformat(), "interval_days": 7}], qtd=2)
     sale_id, item_id = r.json()["id"], r.json()["items"][0]["id"]

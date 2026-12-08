@@ -29,22 +29,25 @@ export default function MonthCard({ monthName, result, onInfo, onPress }: Props)
   const positive = net >= 0;
   const lines: MonthLine[] = monthLines(result);
   return (
-    <TouchableOpacity activeOpacity={0.85} onPress={onPress} accessibilityRole="button" accessibilityLabel="Ver o resultado do mês" testID="home-month-card">
-      <View style={styles.card}>
-        <View style={styles.head}>
-          <Text style={styles.title}>Como está o mês</Text>
-          <Text style={styles.monthName} testID="home-month-name">{monthName}</Text>
-          <View style={{ flex: 1 }} />
-          <Ionicons name="chevron-forward" size={18} color={Colors.light.textTertiary} />
-        </View>
+    // Um botão não pode ficar dentro de outro (aviso de hidratação no web): o cartão é um bloco; o cabeçalho e o corpo abrem o
+    // resultado do mês, e o ⓘ é um botão ao lado deles, nunca dentro de um deles.
+    <View style={styles.card} testID="home-month-card">
+      <TouchableOpacity activeOpacity={0.85} onPress={onPress} accessibilityRole="button" accessibilityLabel="Ver o resultado do mês" style={styles.head} testID="home-month-open">
+        <Text style={styles.title}>Como está o mês</Text>
+        <Text style={styles.monthName} testID="home-month-name">{monthName}</Text>
+        <View style={{ flex: 1 }} />
+        <Ionicons name="chevron-forward" size={18} color={Colors.light.textTertiary} />
+      </TouchableOpacity>
 
+      <View style={styles.netLabelRow}>
+        <Text style={styles.netLabel}>{positive ? 'Lucro do mês' : 'Resultado do mês'}</Text>
+        <TouchableOpacity onPress={onInfo} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} accessibilityRole="button" accessibilityLabel="Como o resultado é calculado" testID="home-month-info">
+          <Ionicons name="information-circle-outline" size={14} color={Colors.light.textTertiary} />
+        </TouchableOpacity>
+      </View>
+
+      <TouchableOpacity activeOpacity={0.85} onPress={onPress} accessibilityRole="button" accessibilityLabel="Ver o resultado do mês" style={styles.body}>
         <View style={styles.net}>
-          <View style={styles.netLabelRow}>
-            <Text style={styles.netLabel}>{positive ? 'Lucro do mês' : 'Resultado do mês'}</Text>
-            <TouchableOpacity onPress={onInfo} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} accessibilityRole="button" accessibilityLabel="Como o resultado é calculado" testID="home-month-info">
-              <Ionicons name="information-circle-outline" size={14} color={Colors.light.textTertiary} />
-            </TouchableOpacity>
-          </View>
           <Money style={styles.netValue} value={net} color={positive ? VALUE_COLORS.positive : VALUE_COLORS.negative} testID="home-month-net" />
           <Text style={[styles.netSub, { color: positive ? VALUE_COLORS.positive : VALUE_COLORS.negative }]} testID="home-month-margin">
             {formatPercent(Number(result.net_margin_pct) || 0)} do que vendeu
@@ -65,18 +68,19 @@ export default function MonthCard({ monthName, result, onInfo, onPress }: Props)
             </View>
           ))}
         </View>
-      </View>
-    </TouchableOpacity>
+      </TouchableOpacity>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: Colors.light.card, borderRadius: theme.borderRadius.xl, borderWidth: 1, borderColor: Colors.light.border, padding: 16, gap: 14 },
-  head: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  card: { backgroundColor: Colors.light.card, borderRadius: theme.borderRadius.xl, borderWidth: 1, borderColor: Colors.light.border, padding: 16 },
+  head: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 14 },
+  body: { gap: 14 },
   title: { fontSize: theme.fontSize.lg, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
   monthName: { fontSize: theme.fontSize.md, color: Colors.light.textSecondary },
   net: { gap: 2 },
-  netLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  netLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
   netLabel: { fontSize: theme.fontSize.md, color: Colors.light.textSecondary },
   netValue: { fontSize: theme.fontSize.xxxl, fontWeight: theme.fontWeight.extrabold },
   netSub: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold },

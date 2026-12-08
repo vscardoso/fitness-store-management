@@ -3,6 +3,8 @@
  * Email, CPF, telefone, senha, etc
  */
 
+import { balanceToPay, coversTotal, sumPaid } from './paymentBalance';
+
 /**
  * Valida email
  */
@@ -203,9 +205,10 @@ export const validatePayments = (
   });
 
   // Verificar se soma dos pagamentos cobre o total
-  const totalPaid = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
-  if (totalPaid < totalAmount) {
-    const missing = totalAmount - totalPaid;
+  // em centavos exatos: 239,60 - 200 não pode virar 39,5999... nem acusar falta de 1 centavo que não existe
+  const totalPaid = sumPaid(payments.map((p) => p.amount || 0));
+  if (!coversTotal(totalAmount, totalPaid)) {
+    const missing = balanceToPay(totalAmount, totalPaid);
     errors.push(`Faltam R$ ${missing.toFixed(2)} para completar o pagamento`);
   }
 

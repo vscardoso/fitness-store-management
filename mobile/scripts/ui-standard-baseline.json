@@ -41,19 +41,19 @@
   "handButton": 0,
   "oddWeight": 0
  },
+ "app/(tabs)/conditional/create.tsx": {
+  "paperButton": 0,
+  "staticPrimary": 0,
+  "hexColors": 4,
+  "handButton": 9,
+  "oddWeight": 6
+ },
  "app/(tabs)/conditional/[id].tsx": {
   "paperButton": 0,
   "staticPrimary": 0,
   "hexColors": 0,
   "handButton": 2,
   "oddWeight": 0
- },
- "app/(tabs)/conditional/create.tsx": {
-  "paperButton": 0,
-  "staticPrimary": 0,
-  "hexColors": 4,
-  "handButton": 10,
-  "oddWeight": 6
  },
  "app/(tabs)/customers.tsx": {
   "paperButton": 0,
@@ -146,13 +146,6 @@
   "handButton": 0,
   "oddWeight": 2
  },
- "app/(tabs)/team/[id].tsx": {
-  "paperButton": 3,
-  "staticPrimary": 0,
-  "hexColors": 3,
-  "handButton": 3,
-  "oddWeight": 0
- },
  "app/(tabs)/team/add.tsx": {
   "paperButton": 2,
   "staticPrimary": 0,
@@ -167,12 +160,12 @@
   "handButton": 2,
   "oddWeight": 0
  },
- "app/[...rest].tsx": {
-  "paperButton": 0,
-  "staticPrimary": 1,
-  "hexColors": 0,
-  "handButton": 1,
-  "oddWeight": 2
+ "app/(tabs)/team/[id].tsx": {
+  "paperButton": 3,
+  "staticPrimary": 0,
+  "hexColors": 3,
+  "handButton": 3,
+  "oddWeight": 0
  },
  "app/aceite-termos.tsx": {
   "paperButton": 0,
@@ -209,13 +202,6 @@
   "handButton": 2,
   "oddWeight": 2
  },
- "app/customers/[id].tsx": {
-  "paperButton": 0,
-  "staticPrimary": 0,
-  "hexColors": 17,
-  "handButton": 2,
-  "oddWeight": 0
- },
  "app/customers/add.tsx": {
   "paperButton": 0,
   "staticPrimary": 0,
@@ -230,11 +216,11 @@
   "handButton": 2,
   "oddWeight": 0
  },
- "app/entries/[id].tsx": {
+ "app/customers/[id].tsx": {
   "paperButton": 0,
   "staticPrimary": 0,
-  "hexColors": 0,
-  "handButton": 4,
+  "hexColors": 17,
+  "handButton": 2,
   "oddWeight": 0
  },
  "app/entries/add-stock.tsx": {
@@ -265,11 +251,25 @@
   "handButton": 1,
   "oddWeight": 3
  },
+ "app/entries/[id].tsx": {
+  "paperButton": 0,
+  "staticPrimary": 0,
+  "hexColors": 0,
+  "handButton": 4,
+  "oddWeight": 0
+ },
  "app/etiquetas/fila.tsx": {
   "paperButton": 0,
   "staticPrimary": 0,
   "hexColors": 0,
   "handButton": 1,
+  "oddWeight": 1
+ },
+ "app/gifts/new.tsx": {
+  "paperButton": 1,
+  "staticPrimary": 0,
+  "hexColors": 0,
+  "handButton": 0,
   "oddWeight": 1
  },
  "app/gifts/[id].tsx": {
@@ -278,13 +278,6 @@
   "hexColors": 0,
   "handButton": 0,
   "oddWeight": 2
- },
- "app/gifts/new.tsx": {
-  "paperButton": 1,
-  "staticPrimary": 0,
-  "hexColors": 0,
-  "handButton": 0,
-  "oddWeight": 1
  },
  "app/labels/index.tsx": {
   "paperButton": 0,
@@ -297,13 +290,6 @@
   "paperButton": 0,
   "staticPrimary": 0,
   "hexColors": 1,
-  "handButton": 0,
-  "oddWeight": 0
- },
- "app/looks/[id].tsx": {
-  "paperButton": 2,
-  "staticPrimary": 5,
-  "hexColors": 0,
   "handButton": 0,
   "oddWeight": 0
  },
@@ -321,19 +307,19 @@
   "handButton": 0,
   "oddWeight": 0
  },
+ "app/looks/[id].tsx": {
+  "paperButton": 2,
+  "staticPrimary": 5,
+  "hexColors": 0,
+  "handButton": 0,
+  "oddWeight": 0
+ },
  "app/notifications.tsx": {
   "paperButton": 0,
   "staticPrimary": 0,
   "hexColors": 0,
   "handButton": 0,
   "oddWeight": 1
- },
- "app/products/[id].tsx": {
-  "paperButton": 0,
-  "staticPrimary": 0,
-  "hexColors": 0,
-  "handButton": 3,
-  "oddWeight": 5
  },
  "app/products/consult.tsx": {
   "paperButton": 0,
@@ -370,6 +356,13 @@
   "handButton": 1,
   "oddWeight": 1
  },
+ "app/products/[id].tsx": {
+  "paperButton": 0,
+  "staticPrimary": 0,
+  "hexColors": 0,
+  "handButton": 3,
+  "oddWeight": 5
+ },
  "app/reports/history.tsx": {
   "paperButton": 0,
   "staticPrimary": 0,
@@ -398,17 +391,17 @@
   "handButton": 6,
   "oddWeight": 7
  },
- "app/reports/stock-counts/[id].tsx": {
-  "paperButton": 0,
-  "staticPrimary": 0,
-  "hexColors": 0,
-  "handButton": 1,
-  "oddWeight": 2
- },
  "app/reports/stock-counts/index.tsx": {
   "paperButton": 0,
   "staticPrimary": 0,
   "hexColors": 1,
+  "handButton": 1,
+  "oddWeight": 2
+ },
+ "app/reports/stock-counts/[id].tsx": {
+  "paperButton": 0,
+  "staticPrimary": 0,
+  "hexColors": 0,
   "handButton": 1,
   "oddWeight": 2
  },
@@ -531,13 +524,6 @@
   "handButton": 0,
   "oddWeight": 2
  },
- "app/suppliers/[id].tsx": {
-  "paperButton": 0,
-  "staticPrimary": 0,
-  "hexColors": 0,
-  "handButton": 3,
-  "oddWeight": 0
- },
  "app/suppliers/edit/[id].tsx": {
   "paperButton": 2,
   "staticPrimary": 0,
@@ -565,6 +551,13 @@
   "hexColors": 0,
   "handButton": 0,
   "oddWeight": 2
+ },
+ "app/suppliers/[id].tsx": {
+  "paperButton": 0,
+  "staticPrimary": 0,
+  "hexColors": 0,
+  "handButton": 3,
+  "oddWeight": 0
  },
  "app/team/add.tsx": {
   "paperButton": 2,
@@ -601,19 +594,12 @@
   "handButton": 0,
   "oddWeight": 0
  },
- "components/ErrorBoundary.tsx": {
-  "paperButton": 1,
-  "staticPrimary": 0,
-  "hexColors": 4,
-  "handButton": 0,
-  "oddWeight": 1
- },
- "components/FAB.tsx": {
+ "app/[...rest].tsx": {
   "paperButton": 0,
-  "staticPrimary": 0,
+  "staticPrimary": 1,
   "hexColors": 0,
   "handButton": 1,
-  "oddWeight": 0
+  "oddWeight": 2
  },
  "components/branding/ProvadorLogo.tsx": {
   "paperButton": 0,
@@ -649,6 +635,20 @@
   "hexColors": 0,
   "handButton": 2,
   "oddWeight": 1
+ },
+ "components/ErrorBoundary.tsx": {
+  "paperButton": 1,
+  "staticPrimary": 0,
+  "hexColors": 4,
+  "handButton": 0,
+  "oddWeight": 1
+ },
+ "components/FAB.tsx": {
+  "paperButton": 0,
+  "staticPrimary": 0,
+  "hexColors": 0,
+  "handButton": 1,
+  "oddWeight": 0
  },
  "components/finance/CardScheduleCard.tsx": {
   "paperButton": 0,

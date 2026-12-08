@@ -1,4 +1,4 @@
-"""Validação D-03 (parcela mínima R$ 1,00) e D-04 (caixa conta fiado em dinheiro pela data do recebimento)."""
+"""Validação D-03 (parcela mínima R$ 1,00) e D-04 (caixa conta crediário em dinheiro pela data do recebimento)."""
 from datetime import date, timedelta
 from decimal import Decimal as D
 

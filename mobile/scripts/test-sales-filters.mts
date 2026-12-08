@@ -11,7 +11,7 @@ t('sem filtro: nada ligado e nenhum parâmetro vai ao servidor', () => {
   assert.deepEqual(flagsToParams(NO_FLAGS), {});
   assert.ok(FLAG_CHIPS.every((c) => !isChipOn(NO_FLAGS, c)));
 });
-t('fiado tem um estado só: tocar em outro troca, tocar no mesmo desliga', () => {
+t('crediário tem um estado só: tocar em outro troca, tocar no mesmo desliga', () => {
   let f = toggleChip(NO_FLAGS, chip('fiado-overdue'));
   assert.deepEqual(flagsToParams(f), { fiado: 'overdue' });
   f = toggleChip(f, chip('fiado-paid'));
@@ -28,7 +28,7 @@ t('forma de pagamento é uma só, e desligar uma não mexe nas outras', () => {
   f = toggleChip(f, chip('pay-card'));
   assert.deepEqual(flagsToParams(f), { refunded: true });
 });
-t('devolvidas e sem cliente combinam com fiado e pagamento', () => {
+t('devolvidas e sem cliente combinam com crediário e pagamento', () => {
   let f = NO_FLAGS;
   for (const id of ['fiado-open', 'pay-pix', 'refunded', 'no-customer']) f = toggleChip(f, chip(id));
   assert.deepEqual(flagsToParams(f), { fiado: 'open', payment: 'pix', refunded: true, no_customer: true });

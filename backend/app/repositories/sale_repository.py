@@ -147,7 +147,7 @@ class SaleRepository(BaseRepository[Sale, Any, Any]):
             conditions.append(Sale.seller_id == seller_id)
         if status is not None:
             conditions.append(Sale.status == (status.value if isinstance(status, SaleStatus) else status))
-        # Filtros sugeridos (chips da tela): fiado pago / em aberto / vencido, forma de pagamento, devolvidas, sem cliente
+        # Filtros sugeridos (chips da tela): crediário pago / em aberto / vencido, forma de pagamento, devolvidas, sem cliente
         if fiado in ("open", "overdue", "paid"):
             from app.core.timezone import today_brazil
             ativa = and_(Receivable.sale_id == Sale.id, Receivable.is_active == True,  # noqa: E712

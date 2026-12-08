@@ -69,7 +69,7 @@ t('peça: decisão e texto do botão', () => {
   assert.equal(itemDecision({ ...z, quantity_kept: 1 }, 3), 'partial');
   assert.equal(finishLabel(1, 0, 0), 'Falta marcar 1 peça');
   assert.equal(finishLabel(3, 1, 10), 'Falta marcar 3 peças');
-  assert.equal(finishLabel(0, 2, 199.8), 'Concluir e vender R$ 199,80');
+  assert.equal(finishLabel(0, 2, 199.8), 'Ir ao pagamento R$ 199,80');
   assert.equal(finishLabel(0, 0, 0), 'Concluir devolução');
 });
 t('WhatsApp da cliente', () => {

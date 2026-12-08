@@ -19,15 +19,15 @@ export const RELATORIOS: HelpEntry[] = [
     ],
     parts: [
       { label: 'Lucro do mês', text: 'o que sobrou depois de pagar as peças vendidas e as despesas, e a variação sobre o mês anterior.' },
-      { label: 'Saúde da loja', text: 'avisos em frase pronta: prejuízo, queda de faturamento, fiado vencido, contas vencidas e estoque parado.' },
-      { label: 'Como as clientes pagaram', text: 'a parte do faturamento em dinheiro, PIX, cartão, fiado e outras formas.' },
+      { label: 'Saúde da loja', text: 'avisos em frase pronta: prejuízo, queda de faturamento, crediário vencido, contas vencidas e estoque parado.' },
+      { label: 'Como as clientes pagaram', text: 'a parte do faturamento em dinheiro, PIX, cartão, crediário e outras formas.' },
       { label: 'O que mais vendeu', text: 'os 5 produtos que mais faturaram, com as peças vendidas e o lucro de cada um.' },
       { label: 'O dinheiro do mês', text: 'quanto tinha no começo, o que entrou, o que saiu e quanto deveria ter em cada conta.' },
-      { label: 'Hoje: a receber, a pagar e estoque', text: 'fiado em aberto e vencido, contas a pagar, peças em estoque e paradas, de agora (não do mês escolhido). Toque num quadro para abrir a tela.' },
+      { label: 'Hoje: a receber, a pagar e estoque', text: 'crediário em aberto e vencido, contas a pagar, peças em estoque e paradas, de agora (não do mês escolhido). Toque num quadro para abrir a tela.' },
     ],
     goodToKnow: [
       'Usa as mesmas contas das outras telas: devolução abate no dia em que aconteceu e venda cancelada fica de fora.',
-      'Venda no fiado conta no faturamento do mês em que foi vendida, mas o dinheiro só entra quando a cliente paga.',
+      'Venda no crediário conta no faturamento do mês em que foi vendida, mas o dinheiro só entra quando a cliente paga.',
       'O dinheiro das contas só aparece depois de implantar o Financeiro e só vale dos dias da implantação em diante.',
       'Mês em andamento é comparado com o mês anterior inteiro.',
     ],
@@ -56,7 +56,7 @@ export const RELATORIOS: HelpEntry[] = [
       { label: 'Mais vendidos', text: 'as 15 peças que mais deram receita.' },
     ],
     goodToKnow: [
-      'Nas formas de pagamento, o Fiado é o que foi vendido no período, mesmo o já pago ou devolvido. Embaixo aparece quanto foi recebido, devolvido e quanto falta. O total a receber, com o fiado de antes do app, está na tela Fiado.',
+      'Nas formas de pagamento, o Crediário é o que foi vendido no período, mesmo o já pago ou devolvido. Embaixo aparece quanto foi recebido, devolvido e quanto falta. O total a receber, com o crediário de antes do app, está na tela Crediário.',
       'Venda cancelada não conta; devolução desconta no dia em que aconteceu.',
       'Com mais de 62 dias, o gráfico passa a ser mês a mês.',
       'A comparação usa o mesmo número de dias logo antes do período.',

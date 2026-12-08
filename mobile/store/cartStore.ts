@@ -4,13 +4,14 @@
  * Parte 1: Interface e tipos
  */
 
-import { create } from 'zustand';
+import { create, type StateCreator } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Product, SaleItem, Payment, PaymentMethod } from '@/types';
 import type { ProductGrouped, ProductVariant as GroupedVariant } from '@/types';
 import { lineDiscount } from '@/utils/itemDiscount';
 import { effectiveGlobalDiscountCents } from '@/utils/cartDiscount';
+import { balanceToPay, coversTotal, sumPaid } from '@/utils/paymentBalance';
 
 const cents = (v: number): number => Math.round((Number(v) + Number.EPSILON) * 100);
 /** Reais em centavos exatos (evita 359.59999999999997 na soma). */
@@ -61,7 +62,7 @@ const CART_TTL_MS = 8 * 60 * 60 * 1000;
 /**
  * Interface do Cart Store
  */
-interface CartState {
+export interface CartState {
   // State
   items: CartItem[];
   /** Brindes da venda (não entram no total, no desconto nem nos pagamentos). */
@@ -115,11 +116,12 @@ interface CartState {
 }
 
 /**
- * Cart Store - Gerencia carrinho de vendas
+ * Corpo do carrinho (estado e ações), compartilhado pelos dois carrinhos do app:
+ *  - `useCartStore`: o do PDV, guardado no aparelho (8 h);
+ *  - `useConditionalCartStore`: o da venda de um envio condicional, só na memória. Ele existe separado para que
+ *    concluir um condicional nunca apague nem misture com a venda que estava aberta no PDV.
  */
-export const useCartStore = create<CartState>()(
-  persist(
-    (set, get) => ({
+const createCartState: StateCreator<CartState> = (set, get) => ({
       // Estado inicial
       items: [],
       gifts: [],
@@ -420,10 +422,11 @@ export const useCartStore = create<CartState>()(
         const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
         // Total pago
-        const totalPaid = payments.reduce((sum, payment) => sum + payment.amount, 0);
+        // em centavos exatos: 100 + 100 + 39,60 tem que dar 239,60, não 239,59999999999997
+        const totalPaid = sumPaid(payments.map((payment) => payment.amount));
 
         // Valor restante
-        const remaining = Math.max(0, money(cents(total) - cents(totalPaid)));
+        const remaining = Math.max(0, balanceToPay(total, totalPaid));
 
         set({
           discount: globalDiscount,
@@ -442,9 +445,16 @@ export const useCartStore = create<CartState>()(
        */
       canFinalizeSale: () => {
         const { items, total, totalPaid } = get();
-        return items.length > 0 && totalPaid >= total;
+        return items.length > 0 && coversTotal(total, totalPaid);
       },
-    }),
+});
+
+/**
+ * Cart Store - Gerencia carrinho de vendas do PDV (guardado no aparelho)
+ */
+export const useCartStore = create<CartState>()(
+  persist(
+    createCartState,
     {
       name: 'cart-storage',
       storage: createJSONStorage(() => AsyncStorage),
@@ -497,3 +507,9 @@ export const useCartStore = create<CartState>()(
     }
   )
 );
+
+/**
+ * Carrinho da venda de um envio condicional: só na memória (a tela do envio o monta com as peças que a cliente
+ * ficou e o checkout o consome). Reabrir o app descarta, e o checkout volta para o envio.
+ */
+export const useConditionalCartStore = create<CartState>()(createCartState);

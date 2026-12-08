@@ -219,7 +219,7 @@ async def _monthly_data(db: AsyncSession, tenant_id: int, user: User, year: int 
 @router.get(
     "/monthly",
     summary="Relatório mensal da loja (financeiro e analítico)",
-    description="Resultado do mês contra o mês anterior, vendas, dinheiro nas contas, fiado, contas a pagar, estoque e pontos de atenção.",
+    description="Resultado do mês contra o mês anterior, vendas, dinheiro nas contas, crediário, contas a pagar, estoque e pontos de atenção.",
 )
 async def get_monthly_report(
     year: int | None = Query(None, description="Ano (padrão: o atual)"),

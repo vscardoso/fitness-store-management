@@ -3,7 +3,7 @@ Brinde: peça que sai do estoque sem cobrança. Só administrador dá, cancela e
 
 - Tudo ou nada: tira as peças pelo FIFO (mesmo da venda, com as camadas guardadas), trava as variações antes de ler o saldo
   e só então grava. Sem estoque suficiente, nada é gravado.
-- Não é venda: sem pagamento, sem receita, sem caixa, sem Financeiro, sem fiado, sem pontos de fidelidade.
+- Não é venda: sem pagamento, sem receita, sem caixa, sem Financeiro, sem crediário, sem pontos de fidelidade.
 - O custo (custo posto de cada camada) vira a linha "Brindes" do Resultado do Mês (`money_ledger`), fora do custo das vendidas.
 - Cancelar (engano, mesmo mês): a peça volta às mesmas camadas e o brinde some do mês. Brinde NÃO aceita devolução (decisão do
   dono, 09/11/2026) e nunca gera dinheiro de volta.

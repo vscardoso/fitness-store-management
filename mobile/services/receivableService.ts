@@ -1,5 +1,5 @@
 /**
- * Fiado (contas a receber): parcelas das vendas no fiado e fiado antigo, receber, desfazer e cancelar.
+ * Crediário (contas a receber): parcelas das vendas no crediário e crediário antigo, receber, desfazer e cancelar.
  * Regras em backend/app/models/receivable.py e backend/app/services/receivable_service.py.
  */
 import api from './api';
@@ -22,6 +22,10 @@ export interface Receivable {
   abated_amount: number;
   outstanding: number;
   due_date: string;
+  /** Dia do último recebimento (AAAA-MM-DD); nulo se nada foi recebido. Servidor antigo não manda. */
+  last_received_on?: string | null;
+  /** O que já foi recebido desta parcela (forma, valor e dia), do mais antigo ao mais novo. Servidor antigo não manda. */
+  payments?: ReceivablePayment[];
   status: ReceivableStatus;
   overdue: boolean;
   notes: string | null;
@@ -31,7 +35,7 @@ export interface ReceivableSummary {
   open_total: number;
   overdue_total: number;
   due_this_week: number;
-  /** De onde vem o "A receber": parcelas de vendas e fiado anterior ao app (sem venda). Servidor antigo não manda. */
+  /** De onde vem o "A receber": parcelas de vendas e crediário anterior ao app (sem venda). Servidor antigo não manda. */
   open_from_sales?: number;
   open_from_opening?: number;
   customers: number;

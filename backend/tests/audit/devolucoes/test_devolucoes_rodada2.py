@@ -178,7 +178,7 @@ async def test_troca_com_diferenca_e_desconto_na_venda(test_client, async_sessio
 async def test_fiado_com_desconto_devolucao_abate_exatamente(test_client, async_session, test_user):
     from tests.test_fiado import _aberto, _cliente
     t_id, h, p, va, vb = await _cenario(async_session, test_user)
-    cid = await _cliente(async_session, t_id, "Fiado Desc Audit")
+    cid = await _cliente(async_session, t_id, "Crediário Desc Audit")
     r = await test_client.post(f"{API}/sales/", headers=h, json={
         "customer_id": cid, "payment_method": "on_account", "discount_amount": "20.00",
         "items": [{"product_id": p.id, "variant_id": va.id, "quantity": 3, "unit_price": "100.00"}],

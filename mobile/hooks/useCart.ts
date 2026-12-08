@@ -3,15 +3,16 @@
  * Facilita uso do cartStore com helpers adicionais
  */
 
-import { useCartStore } from '@/store/cartStore';
-import type { Product, PaymentMethod } from '@/types';
-import type { ProductGrouped, ProductVariant as GroupedVariant } from '@/types';
+import type { StoreApi, UseBoundStore } from 'zustand';
+import { useCartStore, type CartState } from '@/store/cartStore';
 
 /**
- * Hook customizado para carrinho de vendas
+ * Hook customizado para carrinho de vendas.
+ * `cartStore` escolhe QUAL carrinho: o do PDV (padrão) ou `useConditionalCartStore`, o da venda de um envio
+ * condicional. Quem chama escolhe uma vez e não troca durante a vida da tela (é um hook, a ordem não pode mudar).
  */
-export const useCart = () => {
-  const store = useCartStore();
+export const useCart = (cartStore: UseBoundStore<StoreApi<CartState>> = useCartStore) => {
+  const store = cartStore();
 
   /**
    * Obter item do carrinho por cart_key

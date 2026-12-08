@@ -158,7 +158,7 @@ function MobileSalesListScreen() {
     const formattedDate = formatDayMonth(item.created_at);
     const formattedTime = formatClock(item.created_at);
     const pay0 = paymentSummary(item as any);
-    // "Concluída" não quer dizer paga: no fiado o cartão diz se já foi pago, quanto falta ou se venceu
+    // "Concluída" não quer dizer paga: no crediário o cartão diz se já foi pago, quanto falta ou se venceu
     const fiadoTxt = fiadoPaymentText(pay0.text, item.fiado_status, item.fiado_outstanding, formatCurrency);
     const pay = { ...pay0, text: fiadoTxt.text };
     const payColor = fiadoTxt.tone === 'paid' ? Colors.light.successDark : fiadoTxt.tone === 'overdue' ? Colors.light.error : Colors.light.textSecondary;
@@ -186,7 +186,7 @@ function MobileSalesListScreen() {
               </View>
             </View>
 
-            {/* Valor em destaque + como foi pago (PIX, cartão, dinheiro, fiado) */}
+            {/* Valor em destaque + como foi pago (PIX, cartão, dinheiro, crediário) */}
             <View style={styles.amountRow}>
               <View style={styles.amountWrap}>
                 <Money style={[styles.amount, { color: brandingColors.primary }]} value={Number(item.total_amount)} />

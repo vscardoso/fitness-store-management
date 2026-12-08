@@ -1,6 +1,6 @@
 /**
- * Filtros sugeridos da lista de Vendas (chips abaixo da busca): fiado vencido, em aberto ou pago, devolvidas, sem cliente e
- * forma de pagamento. Combinam com a busca e o período. Fiado tem um estado só e pagamento uma forma só (tocar de novo desliga);
+ * Filtros sugeridos da lista de Vendas (chips abaixo da busca): crediário vencido, em aberto ou pago, devolvidas, sem cliente e
+ * forma de pagamento. Combinam com a busca e o período. Crediário tem um estado só e pagamento uma forma só (tocar de novo desliga);
  * devolvidas e sem cliente ligam e desligam. Sem imports do React Native (testes: node scripts/test-sales-filters.mts).
  */
 export type FiadoFlag = 'overdue' | 'open' | 'paid';
@@ -13,9 +13,9 @@ export const NO_FLAGS: SalesFlags = { fiado: null, payment: null, refunded: fals
 export type FlagChip = { id: string; label: string; icon: string; tone?: 'danger'; flag: Partial<SalesFlags> };
 
 export const FLAG_CHIPS: FlagChip[] = [
-  { id: 'fiado-overdue', label: 'Fiado vencido', icon: 'alert-circle-outline', tone: 'danger', flag: { fiado: 'overdue' } },
-  { id: 'fiado-open', label: 'Fiado em aberto', icon: 'time-outline', flag: { fiado: 'open' } },
-  { id: 'fiado-paid', label: 'Fiado pago', icon: 'checkmark-circle-outline', flag: { fiado: 'paid' } },
+  { id: 'fiado-overdue', label: 'Crediário vencido', icon: 'alert-circle-outline', tone: 'danger', flag: { fiado: 'overdue' } },
+  { id: 'fiado-open', label: 'Crediário em aberto', icon: 'time-outline', flag: { fiado: 'open' } },
+  { id: 'fiado-paid', label: 'Crediário pago', icon: 'checkmark-circle-outline', flag: { fiado: 'paid' } },
   { id: 'refunded', label: 'Devolvidas', icon: 'return-down-back-outline', flag: { refunded: true } },
   { id: 'no-customer', label: 'Sem cliente', icon: 'person-outline', flag: { noCustomer: true } },
   { id: 'pay-cash', label: 'Dinheiro', icon: 'cash-outline', flag: { payment: 'cash' } },
@@ -32,7 +32,7 @@ export function isChipOn(flags: SalesFlags, chip: FlagChip): boolean {
   return false;
 }
 
-/** Tocar liga o chip; tocar no que já está ligado desliga. Fiado e forma de pagamento trocam entre si dentro do grupo. */
+/** Tocar liga o chip; tocar no que já está ligado desliga. Crediário e forma de pagamento trocam entre si dentro do grupo. */
 export function toggleChip(flags: SalesFlags, chip: FlagChip): SalesFlags {
   if (isChipOn(flags, chip)) {
     const f = chip.flag;

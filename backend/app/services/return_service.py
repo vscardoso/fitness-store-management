@@ -494,7 +494,7 @@ class ReturnService:
                     allow_refund=allow_refund,
                 )
 
-            # 6.2 Fiado: devolução (sem troca) abate primeiro o que o cliente ainda deve desta venda; só o resto é dinheiro
+            # 6.2 Crediário: devolução (sem troca) abate primeiro o que o cliente ainda deve desta venda; só o resto é dinheiro
             receivable_abated = Decimal('0')
             if not exchange_lines:
                 from app.services.receivable_service import ReceivableService
@@ -604,11 +604,11 @@ class ReturnService:
                 "Escolha uma peça de valor igual ou maior."
             )
         if settlement_method == "on_account":
-            # Fiado: a diferença vira parcela a receber. Precisa de cliente e de diferença a pagar (não existe "devolver no fiado").
+            # Crediário: a diferença vira parcela a receber. Precisa de cliente e de diferença a pagar (não existe "devolver no crediário").
             if not original.customer_id:
-                raise ValueError("Para pôr a diferença no fiado, a venda precisa ter cliente.")
+                raise ValueError("Para pôr a diferença no crediário, a venda precisa ter cliente.")
             if net <= 0:
-                raise ValueError("Não há diferença a pagar para pôr no fiado. Escolha como devolver ou pagar a diferença.")
+                raise ValueError("Não há diferença a pagar para pôr no crediário. Escolha como devolver ou pagar a diferença.")
         stamp = now_brazil().strftime('%Y%m%d%H%M%S%f')[:17]
         sale = Sale(
             sale_number=f"VENDA-{stamp}-{secrets.token_hex(2)[:3].upper()}",

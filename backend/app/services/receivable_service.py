@@ -1,8 +1,8 @@
 """
-Fiado (contas a receber): parcelas das vendas no fiado e saldos antigos, recebimentos e abatimento por devolução.
+Crediário (contas a receber): parcelas das vendas no crediário e saldos antigos, recebimentos e abatimento por devolução.
 Regras do dinheiro em `app/models/receivable.py`.
 
-- Venda no fiado: `create_for_sale` roda DENTRO da transação da venda (sem commit próprio).
+- Venda no crediário: `create_for_sale` roda DENTRO da transação da venda (sem commit próprio).
 - Receber: valor parcial permitido; com cliente (sem parcela escolhida) paga das mais antigas para as mais novas.
 - Desfazer recebimento e cancelar lançamento antigo: gerente/admin (a rota cuida do papel).
 """
@@ -29,7 +29,7 @@ INTERVALS = (7, 15, 30)   # semanal, quinzenal, mensal
 MAX_INSTALLMENTS = 12
 MIN_INSTALLMENT = Decimal("1.00")
 METHOD_LABEL = {"cash": "Dinheiro", "pix": "PIX", "bank_transfer": "Transferência",
-                "debit_card": "Débito", "credit_card": "Crédito"}
+                "debit_card": "Cartão de débito", "credit_card": "Cartão de crédito"}
 
 
 def outstanding(r: Receivable) -> Decimal:
@@ -38,7 +38,7 @@ def outstanding(r: Receivable) -> Decimal:
 
 async def attach_fiado_status(db: AsyncSession, tenant_id: int, sales: list) -> None:
     """Põe em cada venda `fiado_status` ('paid' | 'open' | 'overdue' | None) e `fiado_outstanding` (quanto falta receber),
-    para a lista e a tela da venda mostrarem se o fiado já foi pago. Uma consulta só para todas as vendas. Parcela cancelada
+    para a lista e a tela da venda mostrarem se o crediário já foi pago. Uma consulta só para todas as vendas. Parcela cancelada
     (venda devolvida ou cancelada) não conta; venda sem parcela ativa fica sem estado."""
     ids = [s.id for s in sales if getattr(s, "id", None)]
     for s in sales:
@@ -89,7 +89,7 @@ def split_amount(total: Decimal, count: int) -> List[Decimal]:
     """Parcelas iguais em centavos; a sobra fica na última (R$ 100 em 3 = 33,33 + 33,33 + 33,34)."""
     if count > 1 and total / count < MIN_INSTALLMENT:
         raise ValueError(
-            f"Fiado: o valor é pequeno demais para {count} parcelas: a parcela mínima é R$ 1,00. "
+            f"Crediário: o valor é pequeno demais para {count} parcelas: a parcela mínima é R$ 1,00. "
             "Reduza o número de vezes.")
     part = (total / count).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
     return [part] * (count - 1) + [total - part * (count - 1)]
@@ -105,17 +105,17 @@ class ReceivableService:
         first_due_date: Optional[date], interval_days: Optional[int], created_by: Optional[str],
     ) -> List[Receivable]:
         if not customer_id:
-            raise ValueError("Venda no fiado precisa de cliente: escolha a cliente antes de finalizar.")
+            raise ValueError("Venda no crediário precisa de cliente: escolha a cliente antes de finalizar.")
         installments = int(installments or 1)
         if installments < 1 or installments > MAX_INSTALLMENTS:
-            raise ValueError(f"Fiado: de 1 a {MAX_INSTALLMENTS} parcelas.")
+            raise ValueError(f"Crediário: de 1 a {MAX_INSTALLMENTS} parcelas.")
         interval = int(interval_days or 30)
         if interval not in INTERVALS:
-            raise ValueError("Fiado: intervalo entre parcelas deve ser semanal (7), quinzenal (15) ou mensal (30).")
+            raise ValueError("Crediário: intervalo entre parcelas deve ser semanal (7), quinzenal (15) ou mensal (30).")
         today = today_brazil()
         first = first_due_date or (_add_months(today, 1) if interval == 30 else today + timedelta(days=interval))
         if first < today:
-            raise ValueError("Fiado: o primeiro vencimento não pode ser antes de hoje.")
+            raise ValueError("Crediário: o primeiro vencimento não pode ser antes de hoje.")
         out = []
         for k, (value, due) in enumerate(zip(split_amount(_q(amount), installments), due_dates(first, installments, interval)), 1):
             r = Receivable(
@@ -140,7 +140,7 @@ class ReceivableService:
         return c
 
     async def create_opening(self, tenant_id: int, user: User, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Fiado que já existia antes do app (ex.: caderno ou planilha): uma ou várias parcelas, sem venda."""
+        """Crediário que já existia antes do app (ex.: caderno ou planilha): uma ou várias parcelas, sem venda."""
         c = await self._customer(tenant_id, data.get("customer_id"))
         items = data.get("installments") or [{"amount": data.get("amount"), "due_date": data.get("due_date")}]
         if len(items) > MAX_INSTALLMENTS * 2:
@@ -149,7 +149,7 @@ class ReceivableService:
         for k, it in enumerate(items, 1):
             label = f"Parcela {k}" if len(items) > 1 else "Valor"
             parsed.append((money(it.get("amount"), label), parse_day(it.get("due_date"), f"{label}: vencimento", allow_future=True)))
-        desc = (data.get("description") or "").strip()[:200] or "Fiado anterior ao app"
+        desc = (data.get("description") or "").strip()[:200] or "Crediário anterior ao app"
         made = []
         try:
             for k, (value, due) in enumerate(parsed, 1):
@@ -173,9 +173,36 @@ class ReceivableService:
             return {}
         return dict((await self.db.execute(select(Customer.id, Customer.full_name).where(Customer.id.in_(ids)))).all())
 
-    def _public(self, r: Receivable, names: Dict[int, str], today: date) -> Dict[str, Any]:
-        left = outstanding(r)
+    async def _payments_of(self, ids) -> Dict[int, List[ReceivablePayment]]:
+        """Recebimentos ATIVOS de cada parcela, do mais antigo ao mais novo (recebimento desfeito não conta)."""
+        ids = set(ids)
+        if not ids:
+            return {}
+        rows = (await self.db.execute(
+            select(ReceivablePayment).where(ReceivablePayment.receivable_id.in_(ids), ReceivablePayment.is_active == True)  # noqa: E712
+            .order_by(ReceivablePayment.received_on, ReceivablePayment.id)
+        )).scalars().all()
+        out: Dict[int, List[ReceivablePayment]] = {}
+        for p in rows:
+            out.setdefault(p.receivable_id, []).append(p)
+        return out
+
+    @staticmethod
+    def _payment_public(p: ReceivablePayment) -> Dict[str, Any]:
+        return {"id": p.id, "amount": float(_q(p.amount)), "payment_method": p.payment_method,
+                "method_label": METHOD_LABEL.get(p.payment_method, p.payment_method),
+                "received_on": p.received_on.isoformat(), "created_by_name": p.created_by_name}
+
+    def _public(self, r: Receivable, names: Dict[int, str], today: date,
+                paid: Optional[Dict[int, List[ReceivablePayment]]] = None) -> Dict[str, Any]:
+        # parcela cancelada não deve nada (cancelar não mexe no valor recebido nem no abatido, então a conta
+        # valor - recebido - abatido daria o valor inteiro e a lista "Todas" mostraria dívida e atraso que não existem)
+        left = D0 if r.status == RECEIVABLE_CANCELED else outstanding(r)
+        pays = (paid or {}).get(r.id, [])
         return {
+            # dia do último recebimento e como foi pago (a tela mostra "Paga em ... · PIX R$ ...")
+            "last_received_on": max(p.received_on for p in pays).isoformat() if pays else None,
+            "payments": [self._payment_public(p) for p in pays],
             "id": r.id, "customer_id": r.customer_id, "customer_name": names.get(r.customer_id),
             "sale_id": r.sale_id, "origin": r.origin, "description": r.description,
             "installment_number": r.installment_number, "installments_total": r.installments_total,
@@ -200,7 +227,8 @@ class ReceivableService:
             stmt = stmt.where(Receivable.status == st)
         rows = list((await self.db.execute(stmt.order_by(Receivable.due_date, Receivable.id))).scalars().all())
         names = await self._names(r.customer_id for r in rows)
-        items = [self._public(r, names, today) for r in rows]
+        paid = await self._payments_of(r.id for r in rows if _q(r.received_amount) > 0)
+        items = [self._public(r, names, today, paid) for r in rows]
         return {"items": items, "summary": await self.summary(tenant_id, customer_id=customer_id)}
 
     async def summary(self, tenant_id: int, *, customer_id: Optional[int] = None) -> Dict[str, Any]:
@@ -219,7 +247,7 @@ class ReceivableService:
             left = outstanding(r)
             total += left
             if r.origin == ORIGIN_OPENING:
-                from_opening += left     # fiado anterior ao app: não tem venda, por isso não aparece no relatório de vendas
+                from_opening += left     # crediário anterior ao app: não tem venda, por isso não aparece no relatório de vendas
             else:
                 from_sales += left
             customers.add(r.customer_id)
@@ -236,9 +264,7 @@ class ReceivableService:
             ReceivablePayment.tenant_id == tenant_id, ReceivablePayment.receivable_id == receivable_id,
             ReceivablePayment.is_active == True,  # noqa: E712
         ).order_by(ReceivablePayment.id))).scalars().all()
-        return [{"id": p.id, "amount": float(_q(p.amount)), "payment_method": p.payment_method,
-                 "method_label": METHOD_LABEL.get(p.payment_method, p.payment_method),
-                 "received_on": p.received_on.isoformat(), "created_by_name": p.created_by_name} for p in rows]
+        return [self._payment_public(p) for p in rows]
 
     # ── receber / desfazer / cancelar ───────────────────────────────────────
     async def receive(self, tenant_id: int, user: User, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -305,7 +331,7 @@ class ReceivableService:
         return {"undone": payment_id, "receivable_id": r.id, "status": r.status}
 
     async def cancel(self, tenant_id: int, receivable_id: int) -> Dict[str, Any]:
-        """Só fiado antigo lançado à mão e sem recebimento (lançado errado). Parcela de venda: cancelar a venda ou devolver."""
+        """Só crediário antigo lançado à mão e sem recebimento (lançado errado). Parcela de venda: cancelar a venda ou devolver."""
         try:
             r = (await self.db.execute(select(Receivable).where(
                 Receivable.id == receivable_id, Receivable.tenant_id == tenant_id,
@@ -332,7 +358,7 @@ class ReceivableService:
     async def cancel_for_sale(self, sale_id: int) -> None:
         rows = await self._for_sale(sale_id)
         if any(_q(r.received_amount) > 0 for r in rows):
-            raise ValueError("Esta venda no fiado já tem parcela recebida: use Devolução em vez de cancelar.")
+            raise ValueError("Esta venda no crediário já tem parcela recebida: use Devolução em vez de cancelar.")
         for r in rows:
             r.status = RECEIVABLE_CANCELED
 
@@ -357,7 +383,7 @@ class ReceivableService:
     # ── dinheiro recebido (Financeiro e caixa) ──────────────────────────────
     async def received_by_method(self, tenant_id: int, start_day: date,
                                  end_day: Optional[date] = None) -> Dict[str, Decimal]:
-        """Recebido de fiado por forma, de start_day até antes de end_day (None = até hoje)."""
+        """Recebido de crediário por forma, de start_day até antes de end_day (None = até hoje)."""
         conds = [ReceivablePayment.tenant_id == tenant_id, ReceivablePayment.is_active == True,  # noqa: E712
                  ReceivablePayment.received_on >= start_day]
         if end_day is not None:
@@ -370,7 +396,7 @@ class ReceivableService:
         return {m: _q(a) for m, a in rows}
 
     async def cash_received_between(self, tenant_id: int, start: datetime, end: datetime) -> Decimal:
-        """Dinheiro de fiado recebido no turno do caixa, pela DATA DO RECEBIMENTO (`received_on`), a mesma regra do
+        """Dinheiro de crediário recebido no turno do caixa, pela DATA DO RECEBIMENTO (`received_on`), a mesma regra do
         Financeiro: o dia (Brasil) da abertura até o dia do fim do turno. Assim o esperado do caixa e a gaveta batem."""
         from app.core.timezone import to_brazil_tz
         d0 = to_brazil_tz(start).date()

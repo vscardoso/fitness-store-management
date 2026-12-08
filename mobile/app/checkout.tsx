@@ -10,11 +10,15 @@ import KeyboardAwareScreen from '@/components/ui/KeyboardAwareScreen';
 import CustomerSelectionModal from '@/components/sale/CustomerSelectionModal';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import PageHeader from '@/components/layout/PageHeader';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import useBackToList from '@/hooks/useBackToList';
 import { useCart } from '@/hooks/useCart';
+import { useConditionalCartStore } from '@/store/cartStore';
+import { useConditionalProcessingStore } from '@/store/conditionalProcessingStore';
+import { getShipment, processReturn } from '@/services/conditionalService';
+import { checkoutNote, decisionCounts, returnItems } from '@/utils/conditionalCheckout';
 import { useCreateSale } from '@/hooks';
 import { getCustomerById } from '@/services/customerService';
 import { getPaymentDiscounts, type PaymentDiscount } from '@/services/paymentDiscountService';
@@ -23,6 +27,7 @@ import type { PDVTerminal } from '@/types/pdv';
 import { getProductById } from '@/services/productService';
 import { Colors, theme, VALUE_COLORS } from '@/constants/Colors';
 import { formatCurrency, discountInCents, roundCents } from '@/utils/format';
+import { balanceToPay, exceedsBalance } from '@/utils/paymentBalance';
 import { centsDigits } from '@/utils/cashMoney';
 import { haptics } from '@/utils/haptics';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -56,7 +61,7 @@ const paymentMethods: { value: PaymentMethod | 'MIXED' | 'TERMINAL'; label: stri
   { value: PaymentMethod.CASH, label: 'Dinheiro', icon: 'cash-outline' },
   // Com maquininha integrada o PIX passa pelo seletor de terminal; sem ela é um pagamento comum, confirmado pela lojista
   { value: (FEATURES.maquininhas ? 'TERMINAL' : PaymentMethod.PIX) as any, label: 'PIX', icon: 'qr-code-outline' },
-  { value: PaymentMethod.ON_ACCOUNT, label: 'Fiado', icon: 'book-outline' },
+  { value: PaymentMethod.ON_ACCOUNT, label: 'Crediário', icon: 'book-outline' },
   { value: 'MIXED', label: '2 Métodos', icon: 'swap-horizontal-outline' },
 ];
 
@@ -73,11 +78,31 @@ export default function CheckoutScreen() {
   const isDesktop = useIsDesktop();
   const brandingColors = useBrandingColors();
   const styles = useMemo(() => createStyles(brandingColors.primary), [brandingColors.primary]);
-  const cart = useCart();
+  // `?conditional=<id>`: é a venda das peças que a cliente ficou num envio condicional. É o MESMO checkout do PDV (formas
+  // de pagamento, parcelas, crediário, pontos e troco); muda o carrinho (o do condicional, separado do PDV), que o
+  // envio já fecha e entrega devolvendo ao estoque o que não foi vendido junto com a venda, numa operação só.
+  const { conditional } = useLocalSearchParams<{ conditional?: string }>();
+  const conditionalId = /^\d+$/.test(String(conditional ?? '')) ? Number(conditional) : null;
+  const isConditional = conditionalId !== null;
+  const exitRoute = isConditional ? `/(tabs)/conditional/${conditionalId}` : '/(tabs)/sale';
+  const cart = useCart(isConditional ? useConditionalCartStore : undefined);
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { goBack } = useBackToList('/(tabs)/sale');
+  const { goBack } = useBackToList(exitRoute);
   const createSaleMutation = useCreateSale();
+  const { data: conditionalShipment } = useQuery({
+    queryKey: ['conditional-shipment', conditionalId],
+    queryFn: () => getShipment(conditionalId as number),
+    enabled: isConditional,
+    retry: false,
+    meta: { ownError: true },
+  });
+  const conditionalDrafts = useConditionalProcessingStore((s) => (conditionalId !== null ? s.drafts[conditionalId] : undefined));
+  const resetConditionalDraft = useConditionalProcessingStore((s) => s.resetShipmentDraft);
+  const processReturnMutation = useMutation({
+    mutationFn: (data: Parameters<typeof processReturn>[1]) => processReturn(conditionalId as number, data),
+    meta: { ownError: true },
+  });
 
   // Estado local
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod | 'MIXED' | null>(null);
@@ -85,7 +110,7 @@ export default function CheckoutScreen() {
   const [installments, setInstallments] = useState(1);
   const [pendingCreditCard, setPendingCreditCard] = useState(false);
   const [pendingTerminal, setPendingTerminal] = useState(false);
-  // fiado: parcelas, intervalo e primeiro vencimento (mandados junto do pagamento on_account)
+  // crediário: parcelas, intervalo e primeiro vencimento (mandados junto do pagamento on_account)
   const [pendingFiado, setPendingFiado] = useState(false);
   const [fiadoInstallments, setFiadoInstallments] = useState(1);
   const [fiadoInterval, setFiadoInterval] = useState<FiadoInterval>(30);
@@ -137,6 +162,9 @@ export default function CheckoutScreen() {
   // o que falta pagar com dinheiro, cartão ou PIX depois de descontar os pontos
   const finalTotal = Math.max(0, Math.round((finalTotalBeforePoints - pointsUse) * 100) / 100);
   const pointsCoverAll = pointsUse > 0 && finalTotal <= 0.005;
+  // quanto falta receber, em centavos exatos (negativo = troco). Toda comparação de "pagou o bastante" usa ESTE número:
+  // `finalTotal - cart.totalPaid` direto dá 39.599999999999994 para 239,60 - 200 e recusava os 39,60 certos.
+  const remainingToPay = balanceToPay(finalTotal, cart.totalPaid);
 
   // Desconto aplicado (para exibição)
   const appliedDiscount = useMemo(() => {
@@ -169,6 +197,25 @@ export default function CheckoutScreen() {
   // sem cliente não há pontos para usar
   useEffect(() => { if (!cart.customer_id && pointsUse !== 0) setPointsUse(0); }, [cart.customer_id, pointsUse]);
 
+  // Pontos mudaram com UMA forma de pagamento já escolhida: o valor dela acompanha o que falta pagar
+  // (senão a forma cobre o total cheio e o servidor recusa por "pago acima do total").
+  const lastPointsUse = useRef(0);
+  useEffect(() => {
+    if (lastPointsUse.current === pointsUse) return;
+    lastPointsUse.current = pointsUse;
+    if (isMixedMode || cart.payments.length !== 1) return;
+    const only = cart.payments[0];
+    cart.clearPayments();
+    if (finalTotal > 0.005) {
+      cart.addPayment(only.method, finalTotal, only.installments || 1);
+    } else {
+      // os pontos cobrem a compra inteira: não sobra nada para as outras formas
+      setSelectedMethod(null);
+      setPendingCreditCard(false);
+      setPendingFiado(false);
+    }
+  }, [pointsUse]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleGoBack = () => {
     goBack();
   };
@@ -194,6 +241,7 @@ export default function CheckoutScreen() {
    * Carregar terminais PDV disponíveis
    */
   const loadTerminals = async () => {
+    if (isConditional) return;   // condicional: pagamento registrado pela lojista, sem maquininha nem PIX integrado
     setLoadingTerminals(true);
     try {
       const list = await listTerminals();
@@ -242,7 +290,8 @@ export default function CheckoutScreen() {
   useEffect(() => {
     if (!navReady || skipEmptyCartRedirect.current) return;
     if (!cart.hasItems()) {
-      router.replace('/(tabs)/sale');
+      // PDV: de volta ao carrinho. Condicional: de volta ao envio (carrinho vazio = recarregou a página ou nada ficou)
+      router.replace(exitRoute as any);
     }
   }, [cart.items, navReady]);
 
@@ -276,7 +325,8 @@ export default function CheckoutScreen() {
    * - Preço alterado → aviso (item permanece no carrinho com preço original)
    */
   useEffect(() => {
-    if (cart.items.length === 0) return;
+    // condicional: o preço é o combinado quando o envio saiu e a peça já está fora do estoque (nada a revalidar)
+    if (cart.items.length === 0 || isConditional) return;
     let cancelled = false;
 
     const snapshot = [...cart.items];
@@ -380,7 +430,7 @@ export default function CheckoutScreen() {
         message: 'Não foi possível carregar dados do cliente',
         confirmText: 'OK',
         cancelText: '',
-        onConfirm: () => setDialog({ ...dialog, visible: false }),
+        onConfirm: () => setDialog((d) => ({ ...d, visible: false })),
       });
     } finally {
       setLoadingCustomer(false);
@@ -419,8 +469,11 @@ export default function CheckoutScreen() {
    * Usado para evitar race condition do useEffect
    */
   const calculateTotalWithDiscount = (method: PaymentMethod): number => {
+    // o que a forma de pagamento cobre já desconta a parte paga com pontos (cashback)
+    const afterPoints = (value: number) => Math.max(0, roundCents(value - pointsUse));
+
     if (isMixedMode) {
-      return cart.total;
+      return afterPoints(cart.total);
     }
 
     const discount = paymentDiscounts.find(
@@ -428,10 +481,10 @@ export default function CheckoutScreen() {
     );
 
     if (discount) {
-      return cart.total - discountInCents(cart.total, discount.discount_percentage);
+      return afterPoints(cart.total - discountInCents(cart.total, discount.discount_percentage));
     }
 
-    return cart.total;
+    return afterPoints(cart.total);
   };
 
   /**
@@ -441,7 +494,7 @@ export default function CheckoutScreen() {
   const handleAddDirectPayment = (method: PaymentMethod, installmentCount: number = 1) => {
     // Calcular o total com desconto diretamente para evitar race condition
     const totalWithDiscount = calculateTotalWithDiscount(method);
-    const totalRemaining = roundCents(totalWithDiscount - cart.totalPaid);
+    const totalRemaining = balanceToPay(totalWithDiscount, cart.totalPaid);
 
     if (totalRemaining <= 0) {
       setDialog({
@@ -451,7 +504,7 @@ export default function CheckoutScreen() {
         message: 'O valor total já foi pago.',
         confirmText: 'OK',
         cancelText: '',
-        onConfirm: () => setDialog({ ...dialog, visible: false }),
+        onConfirm: () => setDialog((d) => ({ ...d, visible: false })),
       });
       return;
     }
@@ -474,7 +527,7 @@ export default function CheckoutScreen() {
         message: 'Para pagamento único, toque diretamente no botão PIX, Cartão ou Dinheiro. Use "2 Métodos" apenas para dividir o pagamento.',
         confirmText: 'Entendi',
         cancelText: '',
-        onConfirm: () => setDialog({ ...dialog, visible: false }),
+        onConfirm: () => setDialog((d) => ({ ...d, visible: false })),
       });
       return;
     }
@@ -489,7 +542,7 @@ export default function CheckoutScreen() {
         message: 'Digite um valor válido para o pagamento',
         confirmText: 'OK',
         cancelText: '',
-        onConfirm: () => setDialog({ ...dialog, visible: false }),
+        onConfirm: () => setDialog((d) => ({ ...d, visible: false })),
       });
       haptics.warning();
       return;
@@ -504,15 +557,15 @@ export default function CheckoutScreen() {
         message: 'Escolha PIX, Cartão ou Dinheiro para adicionar o pagamento.',
         confirmText: 'OK',
         cancelText: '',
-        onConfirm: () => setDialog({ ...dialog, visible: false }),
+        onConfirm: () => setDialog((d) => ({ ...d, visible: false })),
       });
       return;
     }
 
     // Verificar se excede total
-    const totalRemaining = finalTotal - cart.totalPaid;
+    const totalRemaining = remainingToPay;
 
-    if (amount > totalRemaining) {
+    if (exceedsBalance(amount, totalRemaining)) {
       setDialog({
         visible: true,
         type: 'warning',
@@ -525,7 +578,7 @@ export default function CheckoutScreen() {
           setPaymentAmount('');
           setCashReceived('');
           haptics.success();
-          setDialog({ ...dialog, visible: false });
+          setDialog((d) => ({ ...d, visible: false }));
         },
       });
       return;
@@ -564,8 +617,7 @@ export default function CheckoutScreen() {
    * Preencher valor restante
    */
   const handleFillRemaining = () => {
-    const remaining = finalTotal - cart.totalPaid;
-    setPaymentAmount(formatMoneyInput(centsDigits(remaining)));
+    setPaymentAmount(formatMoneyInput(centsDigits(Math.max(0, remainingToPay))));
     haptics.light();
   };
 
@@ -671,13 +723,13 @@ export default function CheckoutScreen() {
         message: formatValidationErrors(validation.errors),
         confirmText: 'Revisar',
         cancelText: '',
-        onConfirm: () => setDialog({ ...dialog, visible: false }),
+        onConfirm: () => setDialog((d) => ({ ...d, visible: false })),
       });
       return;
     }
 
     // Validação adicional: pagamento deve cobrir total
-    if (cart.totalPaid < finalTotal) {
+    if (remainingToPay > 0) {
       haptics.warning();
       setDialog({
         visible: true,
@@ -686,7 +738,7 @@ export default function CheckoutScreen() {
         message: `Valor pago: ${formatCurrency(cart.totalPaid)}\nTotal: ${formatCurrency(finalTotal)}\n\nO valor pago deve cobrir o total da venda`,
         confirmText: 'OK',
         cancelText: '',
-        onConfirm: () => setDialog({ ...dialog, visible: false }),
+        onConfirm: () => setDialog((d) => ({ ...d, visible: false })),
       });
       return;
     }
@@ -695,8 +747,9 @@ export default function CheckoutScreen() {
     setLoading(true);
 
     try {
+      // condicional: as peças já saíram do estoque quando o envio foi montado (o servidor usa as reservadas dele)
       const stockChecks = await Promise.all(
-        cart.items.map(async (item) => {
+        (isConditional ? [] : cart.items).map(async (item) => {
           const itemLabel = item.variant_label
             ? `${item.product.name} (${item.variant_label})`
             : item.product.name;
@@ -736,7 +789,7 @@ export default function CheckoutScreen() {
           confirmText: 'Voltar ao carrinho',
           cancelText: 'Fechar',
           onConfirm: () => {
-            setDialog({ ...dialog, visible: false });
+            setDialog((d) => ({ ...d, visible: false }));
             router.back();
           },
         });
@@ -757,7 +810,7 @@ export default function CheckoutScreen() {
         payment_method: p.method,
         amount: p.amount,
         installments: p.installments || 1,
-        // fiado: vencimentos (no modo de 2 formas vale o padrão: 1 vez, daqui a um mês)
+        // crediário: vencimentos (no modo de 2 formas vale o padrão: 1 vez, daqui a um mês)
         ...(p.method === PaymentMethod.ON_ACCOUNT ? { first_due_date: dateToIso(fiadoFirstDue), interval_days: fiadoInterval } : {}),
       }));
 
@@ -793,7 +846,74 @@ export default function CheckoutScreen() {
       }
 
       // Calcular troco antes de limpar o carrinho
-      const change = Math.max(0, cart.totalPaid - finalTotal);
+      const change = Math.max(0, -remainingToPay);
+
+      // Venda de um envio condicional: UMA chamada que cria a venda das peças que ficaram E devolve ao estoque as que
+      // não foram vendidas (tudo ou nada: se o pagamento falhar, nada é gravado e o envio continua aberto).
+      if (isConditional) {
+        if (!conditionalShipment || !conditionalDrafts) {
+          setDialog({
+            visible: true,
+            type: 'warning',
+            title: 'Envio não carregou',
+            message: 'Volte ao envio e toque em "Concluir e vender" de novo.',
+            confirmText: 'Voltar ao envio',
+            cancelText: '',
+            onConfirm: () => { setDialog((d) => ({ ...d, visible: false })); router.replace(exitRoute as any); },
+          });
+          return;
+        }
+        processReturnMutation.mutate(
+          {
+            items: returnItems(conditionalShipment.items, conditionalDrafts),
+            create_sale: true,
+            payments,
+            discount_amount: cart.discount,
+            notes: cart.notes,
+          },
+          {
+            onSuccess: (shipment) => {
+              haptics.success();
+              // devolução mexe em estoque, vendas, despesas e cliente: atualiza tudo
+              queryClient.invalidateQueries();
+              resetConditionalDraft(conditionalId as number);
+              skipEmptyCartRedirect.current = true;
+              cart.clear();
+              if (shipment?.sale_number) {
+                router.replace({
+                  pathname: '/checkout/success',
+                  params: {
+                    sale_number: shipment.sale_number,
+                    from: 'conditional',
+                    ...(change > 0 ? { change: change.toFixed(2) } : {}),
+                  },
+                });
+              } else {
+                router.replace(exitRoute as any);
+              }
+            },
+            onError: (error: any) => {
+              haptics.error();
+              const detail = error?.response?.data?.detail ?? error?.message;
+              const text = typeof detail === 'string' && detail ? detail : 'Erro ao concluir o envio.';
+              // com resposta do servidor nada foi gravado; sem resposta (rede) pode ter concluído e só a resposta se perdeu
+              const tail = error?.response
+                ? '\n\nNada foi salvo: o envio continua aberto e as peças continuam como estavam.'
+                : '\n\nNão deu para confirmar. Veja em Condicionais se o envio foi concluído antes de tentar de novo.';
+              setDialog({
+                visible: true,
+                type: 'danger',
+                title: 'Não foi possível concluir',
+                message: `${text}${tail}`,
+                confirmText: 'OK',
+                cancelText: '',
+                onConfirm: () => setDialog((d) => ({ ...d, visible: false })),
+              });
+            },
+          },
+        );
+        return;
+      }
 
       // PIX direto: sem maquininha selecionada → QR no app, confirmação manual
       const isPixOnly =
@@ -896,7 +1016,7 @@ export default function CheckoutScreen() {
             confirmText: isStockError ? 'Voltar ao carrinho' : 'OK',
             cancelText: isStockError ? 'Fechar' : '',
             onConfirm: () => {
-              setDialog({ ...dialog, visible: false });
+              setDialog((d) => ({ ...d, visible: false }));
               if (isStockError) router.back();
             },
           });
@@ -915,7 +1035,7 @@ export default function CheckoutScreen() {
         message,
         confirmText: 'OK',
         cancelText: '',
-        onConfirm: () => setDialog({ ...dialog, visible: false }),
+        onConfirm: () => setDialog((d) => ({ ...d, visible: false })),
       });
     } finally {
       setLoading(false);
@@ -939,6 +1059,20 @@ export default function CheckoutScreen() {
     return paymentMethods.find(m => m.value === method)?.label || method;
   };
 
+
+  // condicional: diz o que a venda leva e o que acontece com o resto ao concluir (a garantia de que nada se perde)
+  const conditionalCounts = conditionalShipment && conditionalDrafts ? decisionCounts(conditionalShipment.items, conditionalDrafts) : null;
+  const conditionalBlock = isConditional && conditionalCounts ? (
+    <View style={styles.conditionalNote} accessibilityRole="summary">
+      <Ionicons name="bag-handle-outline" size={20} color={brandingColors.primary} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={styles.conditionalNoteTitle}>
+          {`Condicional #${conditionalId}${conditionalShipment?.customer_name ? ` de ${conditionalShipment.customer_name}` : ''}`}
+        </Text>
+        <Text style={styles.conditionalNoteText}>{checkoutNote(conditionalCounts)}</Text>
+      </View>
+    </View>
+  ) : null;
 
   const itemsOpen = isDesktop || showItems;
   const summaryBlock = (<>
@@ -1028,7 +1162,8 @@ export default function CheckoutScreen() {
                       )}
                     </View>
                   </View>
-                  <AppButton variant="text" size="sm" label="Trocar" onPress={() => setCustomerModalVisible(true)} />
+                  {/* condicional: a venda é da cliente que recebeu o envio (crediário e pontos são dela) */}
+                  {!isConditional && <AppButton variant="text" size="sm" label="Trocar" onPress={() => setCustomerModalVisible(true)} />}
                 </View>
               ) : null
             ) : (
@@ -1101,13 +1236,13 @@ export default function CheckoutScreen() {
                         const paymentMethod = method.value as PaymentMethod;
                         setPendingFiado(false);
 
-                        // Fiado: precisa de cliente; já vale em 1 vez e as vezes/vencimento mudam o pagamento na hora
+                        // Crediário: precisa de cliente; já vale em 1 vez e as vezes/vencimento mudam o pagamento na hora
                         if (paymentMethod === PaymentMethod.ON_ACCOUNT) {
                           if (!cart.customer_id) {
                             setDialog({
                               visible: true,
                               type: 'warning',
-                              title: 'Fiado precisa de cliente',
+                              title: 'Crediário precisa de cliente',
                               message: 'Escolha a cliente que vai pagar depois.',
                               confirmText: 'Escolher cliente',
                               cancelText: 'Agora não',
@@ -1206,7 +1341,7 @@ export default function CheckoutScreen() {
               </View>
             )}
 
-            {/* Fiado: parcelas, intervalo e primeiro vencimento (modo simples) */}
+            {/* Crediário: parcelas, intervalo e primeiro vencimento (modo simples) */}
             {pendingFiado && !isMixedMode && (() => {
               const total = calculateTotalWithDiscount(PaymentMethod.ON_ACCOUNT);
               const values = splitAmount(total, fiadoInstallments);
@@ -1218,7 +1353,7 @@ export default function CheckoutScreen() {
                       <Ionicons name="book-outline" size={14} color={brandingColors.primary} />
                     </View>
                     <View style={styles.installmentPickerHeaderText}>
-                      <Text style={styles.installmentPickerLabel}>Fiado para {customer?.full_name || 'a cliente'}</Text>
+                      <Text style={styles.installmentPickerLabel}>Crediário para {customer?.full_name || 'a cliente'}</Text>
                       <Text style={styles.installmentPickerHint}>Em quantas vezes ela vai pagar</Text>
                     </View>
                   </View>
@@ -1604,7 +1739,7 @@ export default function CheckoutScreen() {
                 />
               </View>
 
-              {cashReceived && (
+              {!!cashReceived && (
                 <View style={styles.changeContainer}>
                   <Text style={styles.changeLabel}>Troco:</Text>
                   <Money style={styles.changeValue} value={Number(calculateChange())} />
@@ -1703,14 +1838,17 @@ export default function CheckoutScreen() {
                     </Text>
                   </View>
 
-                  <View style={styles.summaryRow}>
-                    <Text style={[styles.summaryLabel, (finalTotal - cart.totalPaid) > 0 ? styles.remainingText : styles.changeText]}>
-                      {(finalTotal - cart.totalPaid) > 0 ? 'Restante' : 'Troco'}
-                    </Text>
-                    <Text style={[styles.summaryValue, (finalTotal - cart.totalPaid) > 0 ? styles.remainingText : styles.changeText]}>
-                      {formatCurrency(Math.abs(finalTotal - cart.totalPaid))}
-                    </Text>
-                  </View>
+                  {/* Pago por inteiro (zero): não mostra "Troco R$ 0,00", que sugere troco onde não há */}
+                  {remainingToPay !== 0 && (
+                    <View style={styles.summaryRow}>
+                      <Text style={[styles.summaryLabel, remainingToPay > 0 ? styles.remainingText : styles.changeText]}>
+                        {remainingToPay > 0 ? 'Restante' : 'Troco'}
+                      </Text>
+                      <Text style={[styles.summaryValue, remainingToPay > 0 ? styles.remainingText : styles.changeText]}>
+                        {formatCurrency(Math.abs(remainingToPay))}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               )}
             </View>
@@ -1718,7 +1856,8 @@ export default function CheckoutScreen() {
 
 
 </>);
-  const canConfirm = cart.items.length > 0 && cart.totalPaid >= finalTotal && !loading;
+  const saving = loading || processReturnMutation.isPending;
+  const canConfirm = cart.items.length > 0 && remainingToPay <= 0 && !saving;
   // 2. Total junto do botão: barra fixa no celular, fim da coluna da direita no notebook
   const confirmBlock = (
     <View style={[styles.footer, isDesktop && styles.footerDesk]}>
@@ -1731,9 +1870,9 @@ export default function CheckoutScreen() {
         size="lg"
         onPress={handleFinalizeSale}
         disabled={!canConfirm}
-        loading={loading}
+        loading={saving}
         icon="checkmark-circle-outline"
-        label={loading ? 'Processando...' : 'Confirmar Venda'}
+        label={saving ? 'Processando...' : isConditional ? 'Concluir e vender' : 'Confirmar Venda'}
         style={styles.finalizeButton}
       />
     </View>
@@ -1742,7 +1881,7 @@ export default function CheckoutScreen() {
   return (
     <View style={styles.container}>
       <PageHeader
-        title="Finalizar Venda"
+        title={isConditional ? 'Vender o condicional' : 'Finalizar Venda'}
         subtitle={`${cart.itemCount} ${cart.itemCount === 1 ? 'peça' : 'peças'}`}
         showBackButton
         onBack={handleGoBack}
@@ -1757,6 +1896,7 @@ export default function CheckoutScreen() {
           {isDesktop ? (
             <View style={styles.deskRow}>
               <View style={styles.deskLeft}>
+                {conditionalBlock}
                 {summaryBlock}
                 {customerBlock}
               </View>
@@ -1771,6 +1911,7 @@ export default function CheckoutScreen() {
             </View>
           ) : (
             <>
+              {conditionalBlock}
               {summaryBlock}
               {customerBlock}
               {loyaltyBlock}
@@ -1794,14 +1935,14 @@ export default function CheckoutScreen() {
         confirmText={dialog.confirmText}
         cancelText={dialog.cancelText}
         onConfirm={dialog.onConfirm}
-        onCancel={() => setDialog({ ...dialog, visible: false })}
+        onCancel={() => setDialog((d) => ({ ...d, visible: false }))}
       />
 
       <CustomerSelectionModal
         visible={customerModalVisible}
         onDismiss={() => setCustomerModalVisible(false)}
         onSelectCustomer={(c: Customer) => {
-          // trocou a cliente: pontos e fiado eram da anterior
+          // trocou a cliente: pontos e crediário eram da anterior
           setPointsUse(0);
           if (cart.payments.some((pm) => pm.method === PaymentMethod.ON_ACCOUNT)) { cart.clearPayments(); setPendingFiado(false); setSelectedMethod(null); }
           cart.setCustomer(c.id);
@@ -1814,6 +1955,13 @@ export default function CheckoutScreen() {
 }
 
 const createStyles = (brand: string) => StyleSheet.create({
+  conditionalNote: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.sm + 4,
+    backgroundColor: brand + '12', borderRadius: 14, borderWidth: 1, borderColor: brand + '33',
+    padding: theme.spacing.md, marginBottom: theme.spacing.sm,
+  },
+  conditionalNoteTitle: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
+  conditionalNoteText: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary },
   summaryToggle: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, minHeight: 24 },
   summaryToggleText: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, color: brand },
   customerPick: {

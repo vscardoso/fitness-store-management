@@ -1,4 +1,4 @@
-/** "E se eu receber o fiado?": só uma suposição (nada é lançado). Os números vêm de `GET /finance/accounts` (projection). */
+/** "E se eu receber o crediário?": só uma suposição (nada é lançado). Os números vêm de `GET /finance/accounts` (projection). */
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -19,14 +19,14 @@ export default function FiadoProjectionCard({ projection: p }: { projection: Fin
   if (!p || p.fiado_open <= 0) return null;
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>E se eu receber o fiado? (é só uma suposição)</Text>
+      <Text style={styles.title}>E se eu receber o crediário? (é só uma suposição)</Text>
       <Line label="Dinheiro hoje em todas as contas" value={p.money_now} />
-      <Line label={`Fiado a receber (${p.fiado_customers} cliente(s))`} value={p.fiado_open} />
-      {p.fiado_overdue > 0 && <Line label="Dinheiro se receber só o fiado já vencido" value={p.if_overdue_received} />}
-      <Line label="Dinheiro se receber todo o fiado" value={p.if_all_received} bold />
+      <Line label={`Crediário a receber (${p.fiado_customers} cliente(s))`} value={p.fiado_open} />
+      {p.fiado_overdue > 0 && <Line label="Dinheiro se receber só o crediário já vencido" value={p.if_overdue_received} />}
+      <Line label="Dinheiro se receber todo o crediário" value={p.if_all_received} bold />
       {p.payables_open > 0 && <Line label="Despesas e contas a pagar em aberto" value={-p.payables_open} />}
-      {p.payables_open > 0 && <Line label="Sobraria se receber todo o fiado e pagar tudo" value={p.after_paying_everything} bold />}
-      <Text style={styles.note}>Nada é lançado aqui: o fiado só entra nas contas quando a cliente pagar.</Text>
+      {p.payables_open > 0 && <Line label="Sobraria se receber todo o crediário e pagar tudo" value={p.after_paying_everything} bold />}
+      <Text style={styles.note}>Nada é lançado aqui: o crediário só entra nas contas quando a cliente pagar.</Text>
     </View>
   );
 }

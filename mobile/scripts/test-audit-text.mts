@@ -91,14 +91,14 @@ t('lançamento no financeiro identifica tipo e valor', () => {
   assert.ok(details.some((d) => d.label === 'Dados informados · Código da conta' && d.value === '7'));
   assert.ok(details.some((d) => d.label === 'Dados informados · Data do lançamento' && d.value === '08/11/2026'));
 });
-t('fiado antigo soma parcelas e não inventa valor ausente', () => {
+t('crediário antigo soma parcelas e não inventa valor ausente', () => {
   const item = { action: 'RECEIVABLE_OPENING_CREATED', user_name: 'Victor',
     detail: J({ corpo: { customer_id: 2, installments: [
       { amount: '100.10', due_date: '2026-11-08' }, { amount: '200.20', due_date: '2026-12-08' },
     ] } }) };
-  assert.equal(describeAudit(item).text, 'Victor lançou um fiado antigo de R$ 300,30');
+  assert.equal(describeAudit(item).text, 'Victor lançou um crediário antigo de R$ 300,30');
   assert.ok(auditDetails(item).some((d) => d.label === 'Dados informados · Parcelas · 2 · Valor' && d.value === 'R$ 200,20'));
-  assert.equal(describeAudit({ action: 'RECEIVABLE_OPENING_CREATED', user_name: 'Victor' }).text, 'Victor lançou um fiado antigo');
+  assert.equal(describeAudit({ action: 'RECEIVABLE_OPENING_CREATED', user_name: 'Victor' }).text, 'Victor lançou um crediário antigo');
 });
 t('detalhes incluem todos os campos registrados e protegem segredos', () => {
   const details = auditDetails({ action: 'PRODUCT_UPDATED', detail: J({

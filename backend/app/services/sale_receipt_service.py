@@ -33,7 +33,7 @@ from app.models.whatsapp_cloud import WhatsAppCloudNumber
 BOLD, REGULAR = "Helvetica-Bold", "Helvetica"
 PAYMENT_LABELS = {
     "cash": "Dinheiro", "credit_card": "Cartão de crédito", "debit_card": "Cartão de débito", "pix": "PIX",
-    "bank_transfer": "Transferência", "installments": "Parcelado", "on_account": "Fiado",
+    "bank_transfer": "Transferência", "installments": "Parcelado", "on_account": "Crediário",
     "loyalty_points": "Pontos de fidelidade",
 }
 # largura do papel (mm) por formato; a altura é calculada pelo conteúdo
@@ -41,9 +41,9 @@ WIDTHS_MM = {"58": 58.0, "80": 80.0, "a6": 105.0}
 
 
 def _diff_word(net: float, exchange: dict) -> str:
-    """Troca: 'paga', 'devolvida' ou 'no fiado' (a diferença que ficou na conta da cliente ainda não foi paga)."""
+    """Troca: 'paga', 'devolvida' ou 'no crediário' (a diferença que ficou na conta da cliente ainda não foi paga)."""
     if net > 0:
-        return "no fiado" if exchange.get("settlement") == PAYMENT_LABELS["on_account"] else "paga"
+        return "no crediário" if exchange.get("settlement") == PAYMENT_LABELS["on_account"] else "paga"
     return "devolvida"
 
 
@@ -298,7 +298,7 @@ def build_receipt_text(d: Dict[str, Any]) -> str:
         out.append(f"Troco: {brl(d['change'])}")
     if d["fiado"]:
         out.append("")
-        out.append("Fiado, vencimentos:")
+        out.append("Crediário, vencimentos:")
         for f in d["fiado"]:
             out.append(f"{f['number']}/{f['total']}: {brl(f['amount'])} em {f['due']}")
     for r in d["returns"]:
@@ -462,7 +462,7 @@ def build_receipt_pdf(d: Dict[str, Any], size: str = "80") -> bytes:
         p.pair("Troco", brl(d["change"]), 8)
     if d["fiado"]:
         p.gap(3)
-        p.text("Vencimentos do fiado", 8, bold=True)
+        p.text("Vencimentos do crediário", 8, bold=True)
         for f in d["fiado"]:
             p.pair(f"{f['number']}/{f['total']} em {f['due']}", brl(f["amount"]), 8)
     for r in d["returns"]:

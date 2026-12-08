@@ -1,4 +1,4 @@
-"""AUDITORIA fiado: parcelas, centavos, recebimento por forma, desfazer, cancelar, devolução, vencidos, erros."""
+"""AUDITORIA crediário: parcelas, centavos, recebimento por forma, desfazer, cancelar, devolução, vencidos, erros."""
 from datetime import date, timedelta
 from decimal import Decimal as D
 

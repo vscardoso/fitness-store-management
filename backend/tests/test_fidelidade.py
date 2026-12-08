@@ -167,6 +167,34 @@ async def test_resgate_no_pdv_cashback_com_as_recusas(test_client, async_session
     assert r.status_code == 400 and "não tem programa" in r.json()["detail"]
 
 
+async def test_valor_dos_pontos_com_casas_decimais_arredonda_para_baixo(test_client, async_session, test_user):
+    """Saldo de 314,99 pontos vale R$ 31,499: o PDV oferece R$ 31,49 e nunca R$ 31,50 (que pediria 315 pontos, que ela não tem).
+    Falhava: o valor arredondava para cima, a tela oferecia R$ 31,50 e o servidor recusava a venda inteira."""
+    t_id, h, p, va, vb = await _cenario(async_session, test_user)
+    c = await _cliente(async_session, t_id)
+    await _config_fid(test_client, h, min_redeem=0, point_value=0.10)
+    r = await test_client.post(f"{API}/customers/{c.id}/loyalty/adjust", headers=h, json={"points": 300, "note": "teste"})
+    assert r.status_code == 200, r.text
+    r = await _venda(test_client, h, p, va, 1, c.id, preco="149.90")          # R$ 149,90 = 14,99 pontos
+    assert r.status_code in (200, 201), r.text
+    s = await _saldo(test_client, h, c.id)
+    assert s["balance"] == 314.99
+    assert s["value"] == 31.49                                                  # 314,99 x 0,10 = 31,499: para baixo
+
+    def paga_com_pontos(valor):
+        return _venda(test_client, h, p, va, 1, c.id, pagamentos=[
+            {"amount": valor, "payment_method": "loyalty_points"}, {"amount": str(round(100 - float(valor), 2)), "payment_method": "cash"}])
+
+    # R$ 31,50 pede 315 pontos: recusado, e a frase diz o saldo exato (não "tem 315 pontos... tentou usar 315")
+    r = await paga_com_pontos("31.50")
+    assert r.status_code == 400 and "tem 314,99 pontos" in r.json()["detail"], r.text
+    assert (await _saldo(test_client, h, c.id))["balance"] == 314.99            # nada foi gasto na recusa
+    # o valor que a tela oferece (R$ 31,49) passa
+    r = await paga_com_pontos(str(s["value"]))
+    assert r.status_code in (200, 201), r.text
+    assert float(r.json()["loyalty_points_used"]) == 314.9
+
+
 async def test_cancelar_devolve_os_pontos_usados_e_tira_os_ganhos(test_client, async_session, test_user):
     t_id, h, p, va, vb = await _cenario(async_session, test_user)
     c = await _cliente(async_session, t_id)

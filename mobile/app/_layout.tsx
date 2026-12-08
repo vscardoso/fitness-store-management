@@ -69,7 +69,7 @@ const queryClient = new QueryClient({
     },
   }),
   mutationCache: new MutationCache({
-    // Qualquer gravação que deu certo (despesa, venda, transferência, fiado, entrada...) pode mexer no dinheiro: as telas do
+    // Qualquer gravação que deu certo (despesa, venda, transferência, crediário, entrada...) pode mexer no dinheiro: as telas do
     // Financeiro, do caixa e do relatório mensal são marcadas para recarregar. Antes cada tela lembrava de invalidar só o seu
     // pedaço e o Financeiro ficava com o saldo velho até a pessoa atualizar (caso da despesa de R$ 58 que "não apareceu").
     onSuccess: () => {

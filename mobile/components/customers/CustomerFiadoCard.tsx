@@ -1,5 +1,5 @@
 /**
- * Ficha da cliente: quanto ela deve no fiado (some quando não deve nada). Abre a tela Fiado filtrada nela.
+ * Ficha da cliente: quanto ela deve no crediário (some quando não deve nada). Abre a tela Crediário filtrada nela.
  */
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -28,9 +28,9 @@ export default function CustomerFiadoCard({ customerId }: { customerId: number }
       onPress={() => router.push(`/finance/receivables?customer=${customerId}` as any)}>
       <Ionicons name="book-outline" size={22} color={overdue ? Colors.light.error : brand.primary} />
       <View style={{ flex: 1 }}>
-        <Text style={styles.title}>Deve {formatCurrency(data.open_total)} no fiado</Text>
+        <Text style={styles.title}>Deve {formatCurrency(data.open_total)} no crediário</Text>
         <Text style={[styles.sub, overdue && { color: Colors.light.error, fontWeight: '700' }]}>
-          {overdue ? `${formatCurrency(data.overdue_total)} vencido · ` : ''}{plural(data.installments, 'parcela', 'parcelas')} · Ver fiado e receber
+          {overdue ? `${formatCurrency(data.overdue_total)} vencido · ` : ''}{plural(data.installments, 'parcela', 'parcelas')} · Ver crediário e receber
         </Text>
       </View>
       <Ionicons name="chevron-forward" size={18} color={Colors.light.textTertiary} />

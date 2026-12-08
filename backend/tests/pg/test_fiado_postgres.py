@@ -1,5 +1,5 @@
 """
-Fiado no Postgres de verdade: dois recebimentos simultâneos da mesma dívida nunca recebem mais do que ela deve.
+Crediário no Postgres de verdade: dois recebimentos simultâneos da mesma dívida nunca recebem mais do que ela deve.
 
 Rodar:
   TEST_PG_URL=postgresql+asyncpg://postgres@127.0.0.1:55432/postgres pytest tests/pg/test_fiado_postgres.py -p no:cacheprovider --no-cov
@@ -52,7 +52,7 @@ async def maker():
         s.add(Store(id=1, name="Loja 1", slug="loja-1", subdomain="loja-1", is_default=True, is_active=True))
         await s.flush()
         s.add(User(id=1, email="u1@example.com", full_name="Usuaria", hashed_password="x", role=UserRole.ADMIN, is_active=True, tenant_id=1))
-        s.add(Customer(id=1, full_name="Cliente Fiado", email="c1@example.com", phone="34999990000", tenant_id=1))
+        s.add(Customer(id=1, full_name="Cliente Crediário", email="c1@example.com", phone="34999990000", tenant_id=1))
         await s.commit()
     yield mk
     await engine.dispose()

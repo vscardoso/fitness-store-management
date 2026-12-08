@@ -1,4 +1,4 @@
-// Testes das parcelas do fiado no checkout. Rodar: node scripts/test-fiado-plan.mts
+// Testes das parcelas do crediário no checkout. Rodar: node scripts/test-crediário-plan.mts
 import assert from 'node:assert/strict';
 import { defaultFirstDue, dueDates, maxFiadoInstallments, splitAmount } from '../utils/fiadoPlan.ts';
 

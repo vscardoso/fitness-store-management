@@ -194,7 +194,7 @@ def build_statement_pdf(data: Dict[str, Any], store_name: str = "", generated_at
                            f"(o total de {brl(d['closing'])} soma os dois)", small)] if split else [])
         extra: List[Any] = []
         if d.get("fiado_launched"):
-            frows = [[Paragraph("<b>Vendas no fiado deste dia (não entrou dinheiro; viram dinheiro a receber)</b>", small), ""]]
+            frows = [[Paragraph("<b>Vendas no crediário deste dia (não entrou dinheiro; viram dinheiro a receber)</b>", small), ""]]
             frows += [[Paragraph(_esc(it["label"]), body), Paragraph(brl(it["amount"]), right)] for it in d["fiado_launched"]]
             ft = Table(frows, colWidths=[146 * mm, 30 * mm])
             ft.setStyle(TableStyle([("SPAN", (0, 0), (1, 0)), ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),

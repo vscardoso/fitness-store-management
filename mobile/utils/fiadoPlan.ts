@@ -1,5 +1,5 @@
 /**
- * Fiado no checkout (regra pura, testes em scripts/test-fiado-plan.mts): mesmas contas do servidor
+ * Crediário no checkout (regra pura, testes em scripts/test-crediário-plan.mts): mesmas contas do servidor
  * (`receivable_service.split_amount` e `due_dates`), para a prévia mostrar exatamente as parcelas que serão gravadas.
  */
 export type FiadoInterval = 7 | 15 | 30;

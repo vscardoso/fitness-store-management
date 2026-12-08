@@ -59,7 +59,7 @@ class PaymentCreate(BaseModel):
     payment_method: PaymentMethod
     payment_reference: Optional[str] = None
     installments: int = Field(default=1, ge=1, le=12)
-    # só no fiado (on_account): primeiro vencimento e intervalo entre parcelas (7, 15 ou 30 dias; padrão 30)
+    # só no crediário (on_account): primeiro vencimento e intervalo entre parcelas (7, 15 ou 30 dias; padrão 30)
     first_due_date: Optional[date] = None
     interval_days: Optional[int] = Field(default=None, ge=7, le=30)
 
@@ -204,7 +204,7 @@ class SaleResponse(BaseModel):
     customer_name: Optional[str] = None
     seller_name: Optional[str] = None
     refunded_amount: float = 0.0   # quanto já foi devolvido/estornado desta venda (devolução parcial não é o total da venda)
-    # Só em venda com fiado: 'paid' (tudo recebido), 'open' (a vencer), 'overdue' (parcela vencida) ou None; e quanto ainda falta receber
+    # Só em venda com crediário: 'paid' (tudo recebido), 'open' (a vencer), 'overdue' (parcela vencida) ou None; e quanto ainda falta receber
     fiado_status: Optional[str] = None
     fiado_outstanding: Optional[float] = None
     # FIFO profit summary

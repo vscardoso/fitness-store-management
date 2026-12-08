@@ -31,7 +31,7 @@ export interface FinanceOverview {
   start_date: string | null;
   accounts: FinanceAccount[];
   total: number;
-  /** Suposição "e se eu receber o fiado?" (nada é gravado). Só vem depois da implantação. */
+  /** Suposição "e se eu receber o crediário?" (nada é gravado). Só vem depois da implantação. */
   projection?: FinanceProjection;
   /** Maquininha: quando o cartão cai no banco (previsão por dia útil). */
   card_schedule?: CardSchedule | null;
@@ -87,6 +87,9 @@ export interface FinanceProjection {
 
 export interface Payable {
   id: number;
+  /** 'payable' = conta a pagar (padrão, também quando ausente); 'expense' = despesa lançada já paga, que só aparece no filtro "Pagas"
+   *  e se corrige pela tela de Despesas (o id é o da despesa, não de uma conta a pagar). */
+  kind?: 'payable' | 'expense';
   description: string;
   supplier_id: number | null;
   supplier_name: string | null;
@@ -361,7 +364,7 @@ export interface StatementDay {
   entrou?: number; saiu?: number;
   /** Saldo de cada conta no fim do dia (separa o disponível do que a maquininha ainda vai pagar). */
   accounts?: { id: number; name: string; kind: string; closing: number }[];
-  /** Vendas no fiado do dia, uma por uma (não entra dinheiro). */
+  /** Vendas no crediário do dia, uma por uma (não entra dinheiro). */
   fiado_launched?: { label: string; amount: number; ref: string | null }[];
   /** Vendas do dia por forma de pagamento e a conta onde o dinheiro entrou. */
   by_method?: { method: string; label: string; count: number; amount: number; account: string }[];

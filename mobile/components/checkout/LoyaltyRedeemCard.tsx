@@ -26,6 +26,9 @@ interface Props {
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
+/** Pontos para texto: inteiro quando é inteiro, senão até 2 casas ("314,99"). Nunca arredonda para um saldo que não existe. */
+const fmtPoints = (n: number) => String(cents(n)).replace('.', ',');
+
 export default function LoyaltyRedeemCard({ customerId, customerName, payable, value, onChange }: Props) {
   const brand = useBrandingColors();
   const [typed, setTyped] = useState('');
@@ -52,8 +55,8 @@ export default function LoyaltyRedeemCard({ customerId, customerName, payable, v
         <Text style={styles.title}>Pontos de {customerName || 'a cliente'}</Text>
       </View>
       <Text style={styles.note}>
-        {l.balance.toFixed(0)} pontos valem {formatCurrency(l.value)} de desconto.
-        {l.expiring_soon > 0 ? ` ${l.expiring_soon.toFixed(0)} vencem em 30 dias.` : ''}
+        {fmtPoints(l.balance)} pontos valem {formatCurrency(l.value)} de desconto.
+        {l.expiring_soon > 0 ? ` ${fmtPoints(l.expiring_soon)} vencem em 30 dias.` : ''}
       </Text>
 
       {belowMin ? (
@@ -61,7 +64,7 @@ export default function LoyaltyRedeemCard({ customerId, customerName, payable, v
       ) : value > 0 ? (
         <View style={{ gap: 8 }}>
           <Text style={[styles.using, { color: brand.primary }]}>
-            Usando {formatCurrency(value)} em pontos ({pointsOf(value).toFixed(0)} pontos)
+            Usando {formatCurrency(value)} em pontos ({fmtPoints(pointsOf(value))} pontos)
           </Text>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
             <TextInput

@@ -9,6 +9,7 @@
 import React, { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { TextInput } from 'react-native-paper';
+import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import PageHeader from '@/components/layout/PageHeader';
@@ -42,6 +43,7 @@ const CANCEL_REASONS = ['Lancei errado', 'Mudei o vencimento', 'Não vou mais pa
 const CANCEL_REASON_MIN = 3;
 
 export default function PayablesScreen() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const brand = useBrandingColors();
   const desktop = useDesktopContentStyle();
@@ -121,7 +123,8 @@ export default function PayablesScreen() {
   const hero = (
     <View style={styles.hero} testID="contas-pagar-resumo">
       <Text style={styles.eyebrow}>A PAGAR</Text>
-      <Text style={styles.big}>{formatCurrency(data?.open_total ?? 0)}</Text>
+      {/* Carregando: espaço em branco, nunca "R$ 0,00", que pareceria o resultado */}
+      <Text style={styles.big}>{data ? formatCurrency(data.open_total) : ' '}</Text>
       {overdueCount > 0 && (
         <TouchableOpacity style={styles.overdueRow} activeOpacity={0.8} onPress={() => { setFilter('open'); setOnlyOverdue(!onlyOverdue); }}
           accessibilityRole="button" accessibilityLabel={`${plural(overdueCount, 'conta vencida', 'contas vencidas')}. ${onlyOverdue ? 'Mostrar todas' : 'Ver só as vencidas'}`} testID="contas-pagar-vencidas">
@@ -151,37 +154,46 @@ export default function PayablesScreen() {
     />
   ) : (
     <>
-      {items.map((p) => (
-        <View key={p.id} style={[styles.item, p.overdue && p.status === 'open' && styles.itemOverdue]}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={styles.itemTitle}>{p.description}</Text>
-            <View style={styles.pills}>
-              {p.status === 'paid' && <Badge label="Paga" variant="success" size="sm" />}
-              {p.status === 'canceled' && <Badge label="Cancelada" variant="neutral" size="sm" />}
-              {p.status === 'open' && p.overdue && <Badge label="Vencida" variant="error" size="sm" />}
-              {!p.counts_as_expense && <Badge label="Mercadoria ou dívida anterior" variant="neutral" size="sm" />}
-              {p.origin === 'implantacao' && <Badge label="Da implantação" variant="neutral" size="sm" />}
-            </View>
-            <Text style={[styles.itemSub, p.status === 'open' && p.overdue && { color: Colors.light.error, fontWeight: theme.fontWeight.bold }]}>
-              {p.status === 'paid'
-                ? `Paga em ${formatDate(p.paid_on!)}${accountName(p.paid_account_id) ? ` · ${accountName(p.paid_account_id)}` : ''}`
-                : p.status === 'canceled' ? cancelInfo(p).who
-                : `${p.overdue ? 'Venceu' : 'Vence'} em ${formatDate(p.due_date)}`}
-            </Text>
-            {p.status === 'canceled' && <Text style={styles.itemSub}>{cancelInfo(p).reason}</Text>}
-            <View style={styles.itemActions}>
-              <AppButton variant="text" size="sm" label="Mais opções" onPress={() => setDetail(p)} />
-            </View>
-          </View>
-          <View style={{ alignItems: 'flex-end', gap: 6 }}>
+      {items.map((p) => {
+        // despesa lançada já paga (sem conta a pagar): só aparece em "Pagas" e se corrige pela tela de Despesas
+        const launched = p.kind === 'expense';
+        return (
+        <View key={`${p.kind ?? 'payable'}-${p.id}`} style={[styles.item, p.overdue && p.status === 'open' && styles.itemOverdue]}>
+          {/* 1. o quê e quanto: nome à esquerda, valor à direita, na mesma linha */}
+          <View style={styles.itemTop}>
+            <Text style={[styles.itemTitle, { flex: 1 }]}>{p.description}</Text>
             <View style={{ alignItems: 'flex-end' }}>
               <Text style={styles.amount}>{formatCurrency(p.amount)}</Text>
               <Text style={styles.caption}>{p.status === 'paid' ? 'pago' : p.status === 'canceled' ? 'cancelado' : 'a pagar'}</Text>
             </View>
+          </View>
+          {/* 2. situação e quando (selos em linha de largura inteira, sem quebrar em duas) */}
+          <View style={styles.pills}>
+            {p.status === 'paid' && <Badge label="Paga" variant="success" size="sm" />}
+            {launched && <Badge label="Lançada já paga" variant="neutral" size="sm" />}
+            {p.status === 'canceled' && <Badge label="Cancelada" variant="neutral" size="sm" />}
+            {p.status === 'open' && p.overdue && <Badge label="Vencida" variant="error" size="sm" />}
+            {!launched && !p.counts_as_expense && <Badge label="Mercadoria ou dívida anterior" variant="neutral" size="sm" />}
+            {p.origin === 'implantacao' && <Badge label="Da implantação" variant="neutral" size="sm" />}
+          </View>
+          <Text style={[styles.itemSub, p.status === 'open' && p.overdue && { color: Colors.light.error, fontWeight: theme.fontWeight.bold }]}>
+            {p.status === 'paid'
+              ? `Paga em ${formatDate(p.paid_on!)}${accountName(p.paid_account_id) ? ` · ${accountName(p.paid_account_id)}` : ''}`
+              : p.status === 'canceled' ? cancelInfo(p).who
+              : `${p.overdue ? 'Venceu' : 'Vence'} em ${formatDate(p.due_date)}`}
+          </Text>
+          {p.status === 'canceled' && <Text style={styles.itemSub}>{cancelInfo(p).reason}</Text>}
+          {/* 3. ações juntas, no canto de baixo: a principal (Pagar) por último, perto do polegar */}
+          <View style={styles.itemActions}>
+            {launched
+              ? <AppButton variant="outlined" size="sm" label="Abrir em Despesas"
+                  onPress={() => router.push({ pathname: '/(tabs)/expenses/edit', params: { id: String(p.id) } } as any)} />
+              : <AppButton variant="outlined" size="sm" label="Mais opções" onPress={() => setDetail(p)} />}
             {p.status === 'open' && <AppButton variant="primary" size="sm" label="Pagar" onPress={() => openPay(p)} />}
           </View>
         </View>
-      ))}
+        );
+      })}
     </>
   );
 
@@ -363,12 +375,13 @@ const styles = StyleSheet.create({
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderWidth: 1.5, borderColor: Colors.light.border, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: Colors.light.card },
   chipText: { fontSize: 13, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
-  item: { flexDirection: 'row', gap: 12, backgroundColor: Colors.light.card, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: Colors.light.border },
+  item: { gap: 8, backgroundColor: Colors.light.card, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: Colors.light.border },
+  itemTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   itemOverdue: { borderColor: Colors.light.error + '66' },
   itemTitle: { fontSize: 15, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
   itemSub: { fontSize: 12, color: Colors.light.textSecondary },
   amount: { fontSize: 16, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
   caption: { fontSize: 11, color: Colors.light.textSecondary },
-  itemActions: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  itemActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 4 },
   error: { color: Colors.light.error, fontWeight: theme.fontWeight.semibold },
 });

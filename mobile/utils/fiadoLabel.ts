@@ -1,9 +1,9 @@
 /**
- * Textos que ligam o Fiado do relatório de vendas à tela Fiado. As duas contas são diferentes de propósito:
- *  - relatório de vendas: o que foi VENDIDO no fiado no período (inclusive o que já foi pago ou devolvido);
- *  - tela Fiado: o que FALTA receber hoje, de todas as vendas e do fiado anterior ao app.
+ * Textos que ligam o Crediário do relatório de vendas à tela Crediário. As duas contas são diferentes de propósito:
+ *  - relatório de vendas: o que foi VENDIDO no crediário no período (inclusive o que já foi pago ou devolvido);
+ *  - tela Crediário: o que FALTA receber hoje, de todas as vendas e do crediário anterior ao app.
  * Sem esses textos a loja via R$ 4.307,13 num lado e R$ 5.501,63 no outro e achava que um estava errado.
- * Sem imports do React Native (testes: node scripts/test-fiado-label.mts).
+ * Sem imports do React Native (testes: node scripts/test-crediário-label.mts).
  */
 export interface FiadoSituation { received: number; returned: number; open: number }
 
@@ -25,10 +25,10 @@ export function fiadoSituationText(s: FiadoSituation | null | undefined, money: 
 
 /** Frase embaixo do cartão: o que o relatório conta e onde ver o que falta receber. */
 export const FIADO_REPORT_NOTE =
-  'No fiado, o valor é o que foi vendido no período, mesmo o que já foi pago ou devolvido. Quanto falta receber, somando o fiado anterior ao app, está na tela Fiado.';
+  'No crediário, o valor é o que foi vendido no período, mesmo o que já foi pago ou devolvido. Quanto falta receber, somando o crediário anterior ao app, está na tela Crediário.';
 
-/** Tela Fiado: de onde vem o "A receber". Só aparece quando há fiado anterior ao app (senão é tudo de vendas). */
+/** Tela Crediário: de onde vem o "A receber". Só aparece quando há crediário anterior ao app (senão é tudo de vendas). */
 export function fiadoSplitText(s: { open_from_sales?: number; open_from_opening?: number } | null | undefined, money: Money): string | null {
   if (!s || cents(s.open_from_opening ?? 0) <= 0) return null;
-  return `Vendas no fiado ${money(s.open_from_sales ?? 0)} · Fiado anterior ao app ${money(s.open_from_opening ?? 0)}`;
+  return `Vendas no crediário ${money(s.open_from_sales ?? 0)} · Crediário anterior ao app ${money(s.open_from_opening ?? 0)}`;
 }

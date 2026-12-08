@@ -125,7 +125,7 @@ export const VENDER: HelpEntry[] = [
     parts: [
       { label: 'Situação', text: 'cada venda aparece como “Concluída”, “Cancelada”, “Dev. Parcial” ou “Devolvida”.' },
       { label: 'Receita no período', text: 'soma só das vendas concluídas do período escolhido.' },
-      { label: 'Como foi pago', text: 'embaixo do valor de cada venda: PIX, cartão de crédito (com as parcelas), cartão de débito, dinheiro ou fiado.' },
+      { label: 'Como foi pago', text: 'embaixo do valor de cada venda: PIX, cartão de crédito (com as parcelas), cartão de débito, dinheiro ou crediário.' },
     ],
     web: [
       'No computador a lista vira tabela: clique no título de uma coluna para ordenar.',
@@ -190,7 +190,7 @@ export const VENDER: HelpEntry[] = [
     purpose: 'Monta um envio condicional em 4 passos: cliente, peças, entrega e revisão.',
     steps: [
       'Escolha a cliente; se ela não existe, toque em “Cadastrar nova cliente”.',
-      'Bipe a etiqueta de cada peça (câmera em “Bipar”, leitor ou código digitado): cada leitura soma 1. Ou toque em “Adicionar Produto” e escolha na lista.',
+      'Bipe a etiqueta de cada peça (câmera em “Bipar”, leitor ou código digitado): cada leitura soma 1. Ou escolha na lista de peças com estoque logo abaixo: toque no produto e no sinal de mais da cor e do tamanho.',
       'Confira o endereço (vem do cadastro da cliente) e defina a data de ida e a de devolução.',
       'Confira tudo e toque em “Criar Envio”.',
     ],
@@ -201,7 +201,7 @@ export const VENDER: HelpEntry[] = [
       'Digite o CEP com 8 números e o endereço é preenchido sozinho.',
     ],
     related: ['condicional-detalhe', 'condicionais'],
-    sources: ['app/(tabs)/conditional/create.tsx', 'components/scan/ScanBar.tsx'],
+    sources: ['app/(tabs)/conditional/create.tsx', 'components/conditional/StockPieceList.tsx', 'components/scan/ScanBar.tsx'],
   },
   {
     id: 'condicional-detalhe',
@@ -212,14 +212,14 @@ export const VENDER: HelpEntry[] = [
     steps: [
       'O quadro do topo diz como o envio está e o que fazer agora.',
       'Quando o pacote sair, toque em “Marcar como enviado” (o prazo começa a contar).',
-      'Na volta, bipe as etiquetas das peças que voltaram (cada leitura conta 1 devolvida) e toque em “Ela ficou com o resto”. Ou marque em cada peça “Ficou” ou “Voltou” (peças iguais: informe as quantidades).',
+      'Na volta, bipe a etiqueta de cada peça que voltou. Depois toque em “Ela ficou com o resto” (se nada voltou, o botão diz “Ela ficou com tudo”). Ou marque “Ficou” ou “Voltou” em cada peça.',
       'Peça que voltou estragada ou sumiu: toque em “Voltou com defeito ou se perdeu?”.',
-      'Se ela ficou com alguma peça, escolha como ela vai pagar.',
-      'O botão de baixo mostra quantas peças faltam marcar; com tudo marcado ele vira “Concluir e vender” (ou “Concluir devolução” se ela não ficou com nada).',
+      'O botão de baixo mostra quantas peças faltam marcar; com tudo marcado ele vira “Ir ao pagamento” (ou “Concluir devolução” se ela não ficou com nada).',
+      'No pagamento, que é o mesmo do PDV, escolha Pix, dinheiro, crédito em parcelas, crediário, pontos ou duas formas, e confirme.',
     ],
     goodToKnow: [
       'O que a cliente comprou vira uma venda normal, com pontos e total gasto dela.',
-      'O que voltou entra de novo no estoque na hora de concluir.',
+      'O que voltou entra de novo no estoque junto com a venda, na hora de confirmar o pagamento. Se algo der errado, nada é gravado e o envio continua aberto.',
       '“Cancelar envio” (no fim da tela) devolve todas as peças ao estoque e pede o motivo.',
       '“WhatsApp” e “Ligar” abrem a conversa ou a ligação com a cliente.',
     ],

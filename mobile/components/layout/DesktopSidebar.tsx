@@ -7,7 +7,7 @@ import { Colors } from '@/constants/Colors';
 import { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { usePathname, useRouter } from 'expo-router';
+import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { useUnreadCount } from '@/hooks/useNotificationInbox';
 import { useBrandingColors } from '@/store/brandingStore';
@@ -50,6 +50,7 @@ function isActive(pathname: string, item: NavItem): boolean {
 export default function DesktopSidebar() {
   const router = useRouter();
   const pathname = usePathname();
+  const params = useGlobalSearchParams<{ conditional?: string }>();
   const { user, logout } = useAuth();
   const colors = useBrandingColors();
   const { data: unread = 0 } = useUnreadCount();
@@ -113,7 +114,7 @@ export default function DesktopSidebar() {
     if (!admin) {
       g.push({ key: 'dinheiro', title: 'Dinheiro', items: [
         { label: 'Caixa da gaveta', icon: 'cash-outline' as Icon, href: '/cash', match: ['/cash'] },
-        { label: 'Fiado', icon: 'book-outline' as Icon, href: '/finance/receivables', match: ['/finance/receivables'] },
+        { label: 'Crediário', icon: 'book-outline' as Icon, href: '/finance/receivables', match: ['/finance/receivables'] },
       ] });
     }
     if (manager) {
@@ -161,6 +162,8 @@ export default function DesktopSidebar() {
 
   // Só o item mais específico fica marcado (ex.: "Resultado do mês" e não "Despesas")
   const activeHref = useMemo(() => {
+    // o pagamento de um condicional usa a tela do checkout: quem está ali está em "Condicionais", não no "Ponto de venda"
+    if (pathname === '/checkout' && /^\d+$/.test(String(params.conditional ?? ''))) return '/(tabs)/conditional';
     let best: { href: string; len: number } | null = null;
     for (const group of groups) {
       for (const it of group.items) {
@@ -171,7 +174,7 @@ export default function DesktopSidebar() {
       }
     }
     return best?.href;
-  }, [groups, pathname]);
+  }, [groups, pathname, params.conditional]);
 
   const role = String(user?.role ?? '').toLowerCase();
 

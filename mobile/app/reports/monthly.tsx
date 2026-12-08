@@ -1,7 +1,7 @@
 /**
  * Relatório mensal da loja, lido como um relatório: (1) a resposta do mês (lucro, de onde veio e para onde foi cada R$ 100
  * vendidos), (2) o que olhar, (3) como vendeu (formas de pagamento, mais vendidos, categorias, despesas), (4) o dinheiro do mês
- * (tinha, entrou, saiu, deveria ter) e (5) o retrato de HOJE (fiado, contas a pagar, estoque). Números do servidor
+ * (tinha, entrou, saiu, deveria ter) e (5) o retrato de HOJE (crediário, contas a pagar, estoque). Números do servidor
  * (backend/app/services/monthly_report_service.py), as mesmas contas das outras telas. Todo número vem com uma palavra.
  */
 import React, { useState } from 'react';
@@ -27,7 +27,7 @@ import { plural, pluralWord } from '@/utils/plural';
 
 const PAYMENTS: Record<string, string> = {
   cash: 'Dinheiro', credit_card: 'Cartão de crédito', debit_card: 'Cartão de débito', pix: 'PIX', bank_transfer: 'Transferência',
-  installments: 'Parcelado', on_account: 'Fiado', loyalty_points: 'Pontos',
+  installments: 'Parcelado', on_account: 'Crediário', loyalty_points: 'Pontos',
 };
 const KIND: Record<string, string> = { drawer: 'Gaveta', bank: 'Banco', card_machine: 'Maquininha' };
 const pctText = (v: number) => `${v.toFixed(1).replace('.', ',')}%`;
@@ -231,7 +231,7 @@ export default function MonthlyReportScreen() {
           </Text>
           <FoldSection title="De onde veio e para onde foi" summary={`entrou ${formatCurrency(fin.entered?.total ?? 0)}`}>
             {fin.entered?.sales.map((s) => <Row key={s.label} label={`Entrou: vendas em ${s.label.toLowerCase()}`} value={s.amount} />)}
-            <Row label="Entrou: fiado recebido" value={fin.entered?.receivables_received ?? 0} />
+            <Row label="Entrou: crediário recebido" value={fin.entered?.receivables_received ?? 0} />
             {fin.entered?.other.map((o) => <Row key={o.label} label={`Entrou: ${o.label.toLowerCase()}`} value={o.amount} />)}
             {fin.left?.expenses.map((e) => <Row key={e.label} label={`Saiu: despesa de ${e.label.toLowerCase()}`} value={e.amount} />)}
             <Row label="Saiu: compras de mercadoria e dívidas pagas" value={fin.left?.purchases_and_debts ?? 0} />
@@ -252,15 +252,15 @@ export default function MonthlyReportScreen() {
     <>
       <Card title="Hoje: a receber e a pagar" hint="Retrato de agora, não do mês escolhido.">
         <View style={styles.stats}>
-          <Stat label="Fiado a receber" value={formatCurrency(d.to_receive.fiado_open)} note="total em aberto" onPress={() => router.push('/finance/receivables' as any)} />
-          <Stat label="Fiado vencido" value={formatCurrency(d.to_receive.fiado_overdue)} note={d.to_receive.fiado_overdue > 0 ? 'passou do prazo' : 'nada vencido'} warn={d.to_receive.fiado_overdue > 0}
+          <Stat label="Crediário a receber" value={formatCurrency(d.to_receive.fiado_open)} note="total em aberto" onPress={() => router.push('/finance/receivables' as any)} />
+          <Stat label="Crediário vencido" value={formatCurrency(d.to_receive.fiado_overdue)} note={d.to_receive.fiado_overdue > 0 ? 'passou do prazo' : 'nada vencido'} warn={d.to_receive.fiado_overdue > 0}
             onPress={() => router.push('/finance/receivables' as any)} />
           <Stat label="Contas a pagar" value={formatCurrency(d.to_pay.open_total)} note="despesas e contas em aberto" onPress={() => router.push('/finance/payables' as any)} />
           <Stat label="Contas vencidas" value={formatCurrency(d.to_pay.overdue_total)} note={`${plural(d.to_pay.overdue_count, 'conta', 'contas')}`} warn={d.to_pay.overdue_count > 0}
             onPress={() => router.push('/finance/payables' as any)} />
         </View>
         <Text style={styles.small}>
-          {`Fiado que vence nos próximos 7 dias: ${formatCurrency(d.to_receive.due_this_week)}. Neste mês, ${formatCurrency(d.to_receive.launched_in_month)} foram lançados em fiado (${plural(d.to_receive.launched_count, 'parcela', 'parcelas')}) e ${formatCurrency(d.to_receive.received_in_month)} foram recebidos.`}
+          {`Crediário que vence nos próximos 7 dias: ${formatCurrency(d.to_receive.due_this_week)}. Neste mês, ${formatCurrency(d.to_receive.launched_in_month)} foram lançados em crediário (${plural(d.to_receive.launched_count, 'parcela', 'parcelas')}) e ${formatCurrency(d.to_receive.received_in_month)} foram recebidos.`}
         </Text>
       </Card>
       <Card title="Estoque (hoje)">

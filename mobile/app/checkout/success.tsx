@@ -29,7 +29,8 @@ export default function CheckoutSuccessScreen() {
   const router = useRouter();
   const brandingColors = useBrandingColors();
   const desktop = useDesktopContentStyle();
-  const { sale_number, change: changeParam } = useLocalSearchParams<{ sale_number: string; change?: string }>();
+  const { sale_number, change: changeParam, from } = useLocalSearchParams<{ sale_number: string; change?: string; from?: string }>();
+  const fromConditional = from === 'conditional';
   const change = changeParam ? parseFloat(changeParam) : 0;
   const hasAnimated = useRef(false);
   const contentTranslateY = useRef(new Animated.Value(20)).current;
@@ -48,8 +49,9 @@ export default function CheckoutSuccessScreen() {
 
   const handleNewSale = useCallback(() => {
     haptics.medium();
-    router.replace('/(tabs)/sale');
-  }, [router]);
+    // venda de um condicional: o próximo passo natural é a lista de envios (as peças que voltaram já estão no estoque)
+    router.replace(fromConditional ? '/(tabs)/conditional' : '/(tabs)/sale');
+  }, [router, fromConditional]);
 
   const handleGoHome = useCallback(() => {
     haptics.light();
@@ -123,7 +125,14 @@ export default function CheckoutSuccessScreen() {
       <View style={styles.bar}>
         <View style={styles.barRow}>
           <View style={styles.flex}>
-            <AppButton variant="primary" size="lg" fullWidth icon="cart-outline" label="Nova venda" onPress={handleNewSale} />
+            <AppButton
+              variant="primary"
+              size="lg"
+              fullWidth
+              icon={fromConditional ? 'bag-handle-outline' : 'cart-outline'}
+              label={fromConditional ? 'Condicionais' : 'Nova venda'}
+              onPress={handleNewSale}
+            />
           </View>
           <View style={styles.flex}>
             <AppButton variant="secondary" size="lg" fullWidth icon="receipt-outline" label="Ver detalhes" onPress={handleViewDetails} />

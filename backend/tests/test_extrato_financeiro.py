@@ -1,7 +1,7 @@
 """Extrato financeiro passo a passo (GET /finance/statement): dia a dia o que entrou e saiu de cada conta, com o saldo no começo
 e no fim do dia. O extrato usa as MESMAS contas do saldo (`flows` e `balances_at`), então tem que fechar com o saldo de cada
 conta em qualquer situação: venda em dinheiro e no cartão, devolução, caixa, transferência, compra com gaveta + banco,
-despesa, conta a pagar, retirada de sócio e fiado recebido."""
+despesa, conta a pagar, retirada de sócio e crediário recebido."""
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -22,7 +22,7 @@ FIN = "/api/v1/finance"
 async def _vida_financeira(client, db, user):
     """Loja 1 com o financeiro implantado hoje (gaveta 1000, maquininha 300, Nubank 1000 com PIX, Itaú -50, aluguel de 300 a pagar)
     e a sequência: venda em dinheiro, venda no cartão, devolução, caixa, transferência de R$ 750 da gaveta para o Nubank,
-    compra paga com gaveta + banco, despesa, conta a pagar, retirada de sócio e fiado recebido."""
+    compra paga com gaveta + banco, despesa, conta a pagar, retirada de sócio e crediário recebido."""
     t_id, h, p, va, vb = await _cenario(db, user)
     await _zerar_implantacao(db, t_id)
     d = (await _implantar(client, h, cash_balance="1000.00", card_balance="300.00", payables=[
@@ -322,16 +322,16 @@ async def test_extrato_pdf_so_gerente_e_loja_sem_implantacao_nao_quebra(test_cli
 
 
 async def test_extrato_detalha_cada_venda_cada_fiado_e_diz_onde_entrou(test_client, async_session, test_user):
-    """Vendas, fiado recebido e vendas no fiado aparecem UMA POR UMA (hora, venda, cliente, forma, peças), e o resumo do dia diz
+    """Vendas, crediário recebido e vendas no crediário aparecem UMA POR UMA (hora, venda, cliente, forma, peças), e o resumo do dia diz
     quanto entrou de cada forma e em que conta."""
     t_id, h, ids, _sale = await _vida_financeira(test_client, async_session, test_user)
     ext = await _extrato(test_client, h)
     dia = next(d for d in ext["days"] if d["date"] == date.today().isoformat())
-    # resumo por forma: dinheiro na Gaveta, PIX no Nubank, cartão na Maquininha, fiado não entrou
+    # resumo por forma: dinheiro na Gaveta, PIX no Nubank, cartão na Maquininha, crediário não entrou
     por = {m["method"]: m for m in dia["by_method"]}
     assert por["on_account"]["account"].startswith("A receber do cliente") and por["on_account"]["amount"] == 60.0
     assert por["pix"]["account"] == "Nubank" and por["cash"]["account"] == "Gaveta" and por["credit_card"]["amount"] == 120.0
-    # a venda no fiado aparece uma por uma, com o número da venda
+    # a venda no crediário aparece uma por uma, com o número da venda
     assert len(dia["fiado_launched"]) == 1 and "Venda #" in dia["fiado_launched"][0]["label"] and dia["fiado_launched"][0]["amount"] == 60.0
     # extrato de uma conta: cada venda em dinheiro vira um item, e a soma dos itens é a linha
     gaveta = await _extrato(test_client, h, account_id=ids["Gaveta"])
@@ -339,7 +339,7 @@ async def test_extrato_detalha_cada_venda_cada_fiado_e_diz_onde_entrou(test_clie
     vendas = next(ln for ln in dg["lines"] if ln["kind"] == "sales")
     assert vendas["items"] and all("Venda #" in it["label"] for it in vendas["items"])
     assert round(sum(it["amount"] for it in vendas["items"]), 2) == round(vendas["amount"], 2)
-    # fiado recebido: um item por recebimento, com o nome do cliente e a forma
+    # crediário recebido: um item por recebimento, com o nome do cliente e a forma
     nu = await _extrato(test_client, h, account_id=ids["Nubank"])
     dn = next(d for d in nu["days"] if d["date"] == date.today().isoformat())
     rec = next(ln for ln in dn["lines"] if ln["kind"] == "receivables")

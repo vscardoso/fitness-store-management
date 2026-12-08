@@ -97,6 +97,9 @@ export interface ConditionalShipment {
   items: ConditionalShipmentItem[];
   customer_name?: string;
   customer_phone?: string;
+  /** Venda criada com as peças que a cliente ficou (só depois de concluir o envio). */
+  sale_id?: number | null;
+  sale_number?: string | null;
 
   created_at: string;
   updated_at: string;
@@ -165,9 +168,24 @@ export interface ProcessReturnItemDTO {
   notes?: string;
 }
 
+/** Uma forma de pagamento da venda das peças que ficaram: o mesmo formato que a venda do PDV manda. */
+export interface ProcessReturnPaymentDTO {
+  payment_method: string;
+  amount: number;
+  installments?: number;
+  /** crediário: vencimento da 1ª parcela (AAAA-MM-DD) e intervalo em dias */
+  first_due_date?: string;
+  interval_days?: number;
+}
+
 export interface ProcessReturnDTO {
   items: ProcessReturnItemDTO[];
   create_sale?: boolean;  // Padrão: true
+  /** Formas de pagamento (várias, parcelas, crediário, pontos). Sem elas o servidor usa `payment_method` para o total. */
+  payments?: ProcessReturnPaymentDTO[];
+  /** Desconto dado na venda, em reais. */
+  discount_amount?: number;
+  /** Só app antigo: uma forma para o total. */
   payment_method?: 'cash' | 'credit_card' | 'debit_card' | 'pix' | 'bank_transfer' | 'installments' | 'loyalty_points';
   notes?: string;
 }

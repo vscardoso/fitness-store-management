@@ -5,7 +5,7 @@ Não calcula nada novo: junta as contas que já existem, para os números nunca 
 - receita, custo, lucro e despesas: `money_ledger.period_totals` + `ExpenseService._build_period_result` (Resultado do Mês)
 - vendas por dia, forma de pagamento, categoria, vendedor e mais vendidos: `ReportService.get_sales_report` (mês exato)
 - dinheiro das contas (entrou, saiu, deveria ter): `MonthClosingService.compute` (só depois da implantação do Financeiro)
-- fiado e contas a pagar: `ReceivableService.summary` e `FinanceService.list_payables`
+- crediário e contas a pagar: `ReceivableService.summary` e `FinanceService.list_payables`
 - estoque e giro: `MonthClosingService._stock_value` e o cartão "Saúde do Estoque" do início
 """
 from calendar import monthrange
@@ -92,7 +92,7 @@ def attention_points(data: Dict[str, Any]) -> List[Dict[str, str]]:
     fin = data["finance"]
     rec = data["to_receive"]
     if rec["fiado_overdue"] > 0:
-        out.append({"level": "bad", "text": f"Há {brl(rec['fiado_overdue'])} de fiado vencido para cobrar."})
+        out.append({"level": "bad", "text": f"Há {brl(rec['fiado_overdue'])} de crediário vencido para cobrar."})
     pay = data["to_pay"]
     if pay["overdue_count"] > 0:
         out.append({"level": "bad", "text": f"Há {pay['overdue_count']} conta(s) a pagar vencida(s), somando {brl(pay['overdue_total'])}."})
@@ -158,7 +158,7 @@ class MonthlyReportService:
             "returns_total", "cancelled_count", "cancelled_total", "payment_breakdown", "top_products", "daily",
             "by_weekday", "by_category", "by_seller")}
 
-        # fiado do mês: vendas a prazo lançadas e dinheiro de fiado recebido
+        # crediário do mês: vendas a prazo lançadas e dinheiro de crediário recebido
         rec_svc = ReceivableService(self.db)
         s_utc, e_utc = br_day_start_utc(first), br_day_end_utc(end)
         launched = (await self.db.execute(select(func.count(Receivable.id), func.coalesce(func.sum(Receivable.amount), 0)).where(
