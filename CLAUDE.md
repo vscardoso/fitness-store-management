@@ -135,7 +135,7 @@ O histórico datado (20/10 a 08/12/2026: o que foi feito, por quê, bugs achados
 
 **Mobile**
 - Carregar: `<ScreenLoader />`. Valor em reais: `Money` ou `FitText`. Foto: `LoadedImage` e `getThumbUrl`. Botão: `AppButton`. Cartão: `AppCard`. Cor por token (`Colors.light.*`), nunca hexadecimal solto.
-- Sem altura fixa em conteúdo: use `minHeight`. `aspectRatio` com `overflow: 'hidden'` corta texto. Altura fixa só em ícone, avatar e barra. Última peça sozinha numa grade com quebra fica centralizada (`justifyContent: 'center'`).
+- Sem altura fixa em conteúdo: use `minHeight` (trava: `mobile/scripts/test-sem-altura-fixa.mts`, no `npm test`; só pode diminuir a lista `sem-altura-fixa.baseline.json`; exceção escrita: `// altura-fixa-ok: motivo`). `aspectRatio` com `overflow: 'hidden'` corta texto. Altura fixa só em ícone, avatar e barra. Última peça sozinha numa grade com quebra fica centralizada (`justifyContent: 'center'`).
 - `{!!x && ...}`, nunca `{x && ...}` (string vazia vira texto solto). Data de dia para o servidor: `dateToIso`, nunca `toISOString()`. Confirmação na web: `ConfirmDialog` ou `WebDialogLayer`, nunca `Portal` do Paper. Texto de tela diz Crediário, não "fiado".
 - Tela nova de fase 2 nasce atrás de chave em `constants/features.ts` e precisa de ficha em `constants/help`.
 - Antes de dizer pronto: `npx tsc --noEmit` em 0 erros e `npm test` verde.
