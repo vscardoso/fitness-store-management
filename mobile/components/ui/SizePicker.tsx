@@ -9,6 +9,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import BottomSheet from '@/components/ui/BottomSheet';
 import { Colors } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
+import { sortSizes } from '@/utils/receivePurchase';
 
 const LETTER_SIZES = ['ÚNICO', 'PP', 'P', 'P/M', 'M', 'M/G', 'G', 'G/GG', 'GG', 'XG', 'XGG'];
 const NUMBER_SIZES = ['34', '36', '38', '40', '42', '44', '46', '48'];
@@ -19,16 +20,19 @@ interface Props {
   /** 'paper': campo outlined do react-native-paper (cadastro). 'plain': caixa simples com o estilo de `plainStyle`. */
   variant?: 'paper' | 'plain';
   label?: string;
+  /** Tamanhos que o produto já tem: vão primeiro, em "Deste produto". */
+  productSizes?: string[];
   style?: StyleProp<ViewStyle>;
   plainStyle?: StyleProp<ViewStyle>;
   plainTextStyle?: StyleProp<TextStyle>;
 }
 
-export function SizePicker({ value, onChange, variant = 'paper', label = 'Tamanho', style, plainStyle, plainTextStyle }: Props) {
+export function SizePicker({ value, onChange, variant = 'paper', label = 'Tamanho', productSizes = [], style, plainStyle, plainTextStyle }: Props) {
   const brand = useBrandingColors();
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState('');
   const current = (value ?? '').trim().toUpperCase();
+  const ownSizes = sortSizes(productSizes.map((s) => s.trim().toUpperCase()).filter(Boolean));   // PP, P, M, G, GG... do menor para o maior
 
   const show = () => {
     Keyboard.dismiss();
@@ -71,6 +75,7 @@ export function SizePicker({ value, onChange, variant = 'paper', label = 'Tamanh
               value={value ?? ''}
               mode="outlined"
               editable={false}
+              style={styles.fieldBg}
               left={<TextInput.Icon icon="ruler" />}
               right={<TextInput.Icon icon="menu-down" />}
             />
@@ -84,10 +89,18 @@ export function SizePicker({ value, onChange, variant = 'paper', label = 'Tamanh
       </TouchableOpacity>
 
       <BottomSheet visible={open} onDismiss={() => setOpen(false)} title="Tamanho" icon="resize-outline">
+        {ownSizes.length > 0 && (
+          <>
+            <Text style={[styles.section, { marginTop: 0 }]}>Deste produto</Text>
+            <View style={styles.grid}>{ownSizes.map(chip)}</View>
+            <Text style={styles.section}>Todos os tamanhos</Text>
+          </>
+        )}
         <View style={styles.grid}>{LETTER_SIZES.map(chip)}</View>
         <Text style={styles.section}>Numeração</Text>
         <View style={styles.grid}>{NUMBER_SIZES.map(chip)}</View>
         <Text style={styles.section}>Outro tamanho</Text>
+        <Text style={styles.hint}>Um tamanho que não está na lista vira um tamanho novo.</Text>
         <View style={styles.customRow}>
           <TextInput
             value={custom}
@@ -96,7 +109,7 @@ export function SizePicker({ value, onChange, variant = 'paper', label = 'Tamanh
             dense
             placeholder="Ex: 3 ANOS"
             autoCapitalize="characters"
-            style={{ flex: 1 }}
+            style={[styles.fieldBg, { flex: 1 }]}
           />
           <TouchableOpacity
             activeOpacity={0.8}
@@ -118,6 +131,7 @@ export function SizePicker({ value, onChange, variant = 'paper', label = 'Tamanh
 }
 
 const styles = StyleSheet.create({
+  fieldBg: { backgroundColor: Colors.light.card },
   plainRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
@@ -132,6 +146,7 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: 15, color: Colors.light.text },
   section: { marginTop: 16, marginBottom: 8, fontSize: 13, color: Colors.light.textSecondary },
+  hint: { marginBottom: 8, fontSize: 12, color: Colors.light.textSecondary },
   customRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   apply: { paddingHorizontal: 18, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   applyText: { color: Colors.light.white, fontWeight: '700' },

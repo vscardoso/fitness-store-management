@@ -56,9 +56,15 @@ interface Props {
   amount: number;
   /** Dia da compra (AAAA-MM-DD): se for antes de o app começar a contar, o dinheiro dela já está no saldo de partida. */
   entryDate?: string;
+  /** Texto do título (padrão: "De onde saiu o dinheiro"). */
+  title?: string;
+  /** Mostra o bloco dentro de um cartão, igual aos outros cartões da tela (ex.: Concluir compra). */
+  asCard?: boolean;
+  /** Sem título: a janela que abriu o bloco já faz a pergunta no cabeçalho (evita a mesma frase duas vezes). */
+  hideTitle?: boolean;
 }
 
-export default function PurchasePaidFrom({ value, onChange, amount, entryDate }: Props) {
+export default function PurchasePaidFrom({ value, onChange, amount, entryDate, title = 'De onde saiu o dinheiro', asCard, hideTitle }: Props) {
   const { data: finance } = useQuery({ queryKey: ['finance'], queryFn: getFinanceOverview });
   if (!finance?.started) return null;
   const accounts = finance.accounts.filter((a) => a.kind !== 'card');
@@ -75,8 +81,8 @@ export default function PurchasePaidFrom({ value, onChange, amount, entryDate }:
   const pick = (next: PurchasePayment) => onChange(next);
 
   return (
-    <View style={styles.wrap} testID="purchase-paid-from">
-      <Text style={styles.label}>De onde saiu o dinheiro</Text>
+    <View style={asCard ? styles.card : styles.wrap} testID="purchase-paid-from">
+      {!hideTitle && <Text style={asCard ? styles.cardTitle : styles.label}>{title}</Text>}
       <View style={styles.chips}>
         {accounts.map((a) => {
           const on = value.accountId === a.id && !value.outside && !value.withCash;
@@ -116,7 +122,7 @@ export default function PurchasePaidFrom({ value, onChange, amount, entryDate }:
         </Text>
       ) : chosen ? (
         <Text style={styles.help}>
-          {`Sai ${formatCurrency(amount)} de ${chosen.name} agora e o saldo fica em ${formatCurrency(left)}. O desconto do fornecedor já está abatido; as despesas da compra (passagem, frete) têm a própria escolha de conta.`}
+          {`Sai ${formatCurrency(amount)} de ${chosen.name} e o saldo fica em ${formatCurrency(left)}. O desconto do fornecedor já está abatido. Passagem e frete têm a própria escolha de conta.`}
         </Text>
       ) : value.outside ? (
         <Text style={styles.help}>Não desconta de nenhuma conta. Use quando você pagou com dinheiro que não é da loja.</Text>
@@ -132,6 +138,9 @@ export default function PurchasePaidFrom({ value, onChange, amount, entryDate }:
 
 const styles = StyleSheet.create({
   wrap: { marginBottom: theme.spacing.md },
+  // mesmo cartão e mesmo título dos outros blocos da tela Concluir compra (mobile/app/receber/index.tsx)
+  card: { backgroundColor: Colors.light.card, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: Colors.light.border, gap: 8 },
+  cardTitle: { fontSize: 16, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
   label: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold, color: Colors.light.text, marginBottom: theme.spacing.sm },
   chips: { gap: theme.spacing.sm },   // uma opção por linha, todas da mesma largura
   choice: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 12, borderRadius: 10,

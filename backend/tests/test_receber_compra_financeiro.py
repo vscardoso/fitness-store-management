@@ -400,6 +400,49 @@ async def test_despesas_da_compra_saem_da_conta_escolhida_ou_de_nenhuma(test_cli
     assert (await _saldo(test_client, h, "Nubank"))["balance"] == antes - 20.0 - 10.0
 
 
+async def test_despesas_da_compra_gaveta_mais_banco(test_client, async_session, test_user):
+    """Despesas pela gaveta E por um banco (igual ao "banco + Caixa" da mercadoria): a gaveta paga o que tiver e o banco o resto."""
+    from app.models.expense import Expense
+    h, p, va, vb, gaveta, nu = await _loja(test_client, async_session, test_user)
+    cat = await _cat(test_client, h)
+
+    async def despesas(entry_id):
+        rows = (await async_session.execute(select(Expense).where(Expense.stock_entry_id == entry_id).order_by(Expense.id))).scalars().all()
+        return {e.account_id: float(e.amount) for e in rows}, len(rows)
+
+    # A) despesas de 100 cabem na gaveta (tem 150): uma despesa só, na gaveta; o banco paga só a mercadoria
+    a = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=nu, freight="100", freight_account_id=nu, freight_with_cash=True))
+    assert a.status_code == 201, a.text
+    assert await despesas(a.json()["entry_id"]) == ({gaveta: 100.0}, 1)
+    assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 50.0
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 206.0
+    # B) despesas de 200 e a gaveta só tem 50: gaveta paga 50 e o Nubank 150 (duas despesas que somam 200)
+    b = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=nu, freight="200", freight_account_id=nu, freight_with_cash=True))
+    assert b.status_code == 201, b.text
+    por_conta, n = await despesas(b.json()["entry_id"])
+    assert por_conta == {gaveta: 50.0, nu: 150.0} and n == 2 and sum(por_conta.values()) == 200.0
+    # com duas linhas, cada uma diz de qual conta saiu (antes as duas apareciam com o mesmo nome)
+    nomes = [e.description for e in (await async_session.execute(select(Expense).where(Expense.stock_entry_id == b.json()["entry_id"]).order_by(Expense.id))).scalars().all()]
+    assert nomes == ["Despesas da compra (Gaveta)", "Despesas da compra (Nubank)"], nomes
+    assert (await _saldo(test_client, h, "Gaveta"))["balance"] == 0.0
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 206.0 - 206.0 - 150.0
+    # C) gaveta zerada: tudo no banco, uma despesa só, sem linha de R$ 0
+    c = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=nu, freight="30", freight_account_id=nu, freight_with_cash=True))
+    assert c.status_code == 201, c.text
+    assert await despesas(c.json()["entry_id"]) == ({nu: 30.0}, 1)
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == 1000.0 - 206.0 * 3 - 150.0 - 30.0
+    antes = (await _saldo(test_client, h, "Nubank"))["balance"]
+    # D) gaveta mais banco só vale com banco: pedir com a própria gaveta é recusado e nada fica gravado
+    d = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=nu, freight="30", freight_account_id=gaveta, freight_with_cash=True))
+    assert d.status_code == 400 and "banco" in d.text.lower(), d.text
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == antes
+    # E) "não saiu das contas do app" ganha de gaveta mais banco: nenhuma conta mexe
+    e = await test_client.post(REC, headers=h, json=_compra(cat, p.id, va.id, paid_account_id=nu, freight="40", freight_outside=True, freight_with_cash=True))
+    assert e.status_code == 201, e.text
+    assert await despesas(e.json()["entry_id"]) == ({None: 40.0}, 1)
+    assert (await _saldo(test_client, h, "Nubank"))["balance"] == antes - 206.0
+
+
 async def test_corrigir_pago_com_da_despesa_da_compra(test_client, async_session, test_user):
     """A despesa da compra lançada sem conta ganha a conta pela correção; mexer em banco pede motivo; gaveta não fica negativa."""
     from app.models.expense import Expense

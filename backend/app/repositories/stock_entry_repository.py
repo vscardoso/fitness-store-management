@@ -45,7 +45,7 @@ class StockEntryRepository(BaseRepository[StockEntry, dict, dict]):
                 selectinload(StockEntry.entry_items).selectinload(EntryItem.product).selectinload(Product.variants),
                 selectinload(StockEntry.entry_items).selectinload(EntryItem.variant).selectinload(ProductVariant.product),
             )
-            .order_by(StockEntry.entry_date.desc())
+            .order_by(StockEntry.entry_date.desc(), StockEntry.id.desc())   # id desempata o mesmo dia (a página não troca de ordem)
             .offset(skip)
             .limit(limit)
         )

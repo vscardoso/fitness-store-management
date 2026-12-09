@@ -60,6 +60,10 @@ import { EntryType, StockEntryCreate, EntryItem, Product, ProductVariant, Suppli
 import type { WizardStep } from '@/types/wizard';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import BottomSheet from '@/components/ui/BottomSheet';
+import { ColorPicker } from '@/components/ui/ColorPicker';
+import { resolveColor } from '@/utils/colorChoice';
+import { DEFAULT_COLORS } from '@/types/productVariant';
+import { SizePicker } from '@/components/ui/SizePicker';
 import SupplierPickerSheet from '@/components/suppliers/SupplierPickerSheet';
 import WizardStepper from '@/components/products/WizardStepper';
 import KeyboardAwareScreen from '@/components/ui/KeyboardAwareScreen';
@@ -1815,7 +1819,9 @@ function AddStockEntryScreen() {
                     return;
                   }
                   if (newVariantProduct) {
-                    addProductItem(newVariantProduct, undefined, { color: newVariantColor.trim(), size: newVariantSize.trim() });
+                    const own = (newVariantProduct.variants ?? []).filter((v) => v.is_active !== false);
+                    const colorName = newVariantColor.trim() ? resolveColor(newVariantColor, DEFAULT_COLORS.map((c) => c.value), own.map((v) => v.color ?? '').filter(Boolean)).name : '';
+                    addProductItem(newVariantProduct, undefined, { color: colorName, size: newVariantSize.trim() });
                   }
                 },
               },
@@ -1824,8 +1830,14 @@ function AddStockEntryScreen() {
             <Text style={styles.variantSheetHint}>
               A variação é criada com o preço das outras e entra nesta compra. Informe a cor, o tamanho ou os dois.
             </Text>
-            <TextInput label="Cor (ex.: Preto)" value={newVariantColor} onChangeText={setNewVariantColor} mode="outlined" style={{ marginTop: 6 }} />
-            <TextInput label="Tamanho (ex.: G)" value={newVariantSize} onChangeText={setNewVariantSize} mode="outlined" autoCapitalize="characters" style={{ marginTop: 10 }} />
+            <ColorPicker
+              value={newVariantColor} onChange={setNewVariantColor} style={{ marginTop: 6 }}
+              productColors={(newVariantProduct?.variants ?? []).filter((v) => v.is_active !== false).map((v) => (v.color ?? '').trim()).filter(Boolean)}
+            />
+            <SizePicker
+              value={newVariantSize} onChange={setNewVariantSize} style={{ marginTop: 10 }}
+              productSizes={(newVariantProduct?.variants ?? []).filter((v) => v.is_active !== false).map((v) => (v.size ?? '').trim()).filter(Boolean)}
+            />
             {!!newVariantError && <Text style={{ color: Colors.light.error, marginTop: 8 }}>{newVariantError}</Text>}
           </BottomSheet>
 

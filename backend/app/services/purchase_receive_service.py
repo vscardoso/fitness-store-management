@@ -239,8 +239,11 @@ class PurchaseReceiveService(StockEntryService):
             except (TypeError, ValueError):
                 raise InvalidEntryData("Conta das despesas da compra inválida")
         freight_outside = bool(payload.get("freight_outside"))
+        # "freight_with_cash": a gaveta paga as despesas primeiro (tudo o que tiver) e o banco da conta escolhida paga o resto,
+        # igual ao "banco + Caixa" da mercadoria. Só vale quando as despesas saem de um banco.
+        freight_with_cash = bool(payload.get("freight_with_cash")) and not freight_outside
         return {"items": clean_items, "entry_type": entry_type, "entry_date": entry_date, "supplier": default_supplier,
-                "freight_account_id": freight_account_id, "freight_outside": freight_outside,
+                "freight_account_id": freight_account_id, "freight_outside": freight_outside, "freight_with_cash": freight_with_cash,
                 "target_entry_id": target_entry_id, "paid_account_id": paid_account_id, "paid_outside": paid_outside, "paid_with_cash": paid_with_cash,
                 "freight": freight, "discounts": discounts, "request_id": request_id,
                 "entry_code": (payload.get("entry_code") or "").strip(), "notes": (payload.get("notes") or "").strip() or None,
@@ -447,10 +450,27 @@ class PurchaseReceiveService(StockEntryService):
                     if getattr(acc_f, "kind", None) == "card":
                         raise InvalidEntryData("Despesa da compra não sai da maquininha: escolha a gaveta ou um banco")
                     await _ff.ensure_open_month(tenant_id, entry.entry_date)
-                await self._add_entry_costs(entry, [{"description": "Despesas da compra", "amount": plan["freight"], "account_id": f_acc}], tenant_id)
-                if f_acc is not None:
+                # gaveta + banco: a gaveta paga o que tiver (até o valor das despesas) e o banco o resto; vira uma ou duas despesas
+                # da entrada (a soma continua sendo o valor digitado, então o custo posto de cada peça não muda)
+                parts = [{"description": "Despesas da compra", "amount": plan["freight"], "account_id": f_acc}]
+                touched = {f_acc} if f_acc is not None else set()
+                if f_acc is not None and plan["freight_with_cash"]:
+                    if getattr(acc_f, "kind", None) != "bank":
+                        raise InvalidEntryData("Gaveta mais banco só vale quando as despesas saem de um banco")
+                    cash_f = await _ff._cash_account(tenant_id)
+                    take_f = (Decimal(min(await _ff.cash_available(tenant_id), plan["freight"])).quantize(Decimal("0.01"))
+                              if cash_f is not None else Decimal("0"))
+                    if take_f > 0:
+                        # com duas linhas, cada uma diz de qual conta saiu (senão as duas aparecem com o mesmo nome)
+                        parts = [{"description": f"Despesas da compra ({cash_f.name})", "amount": take_f, "account_id": cash_f.id}]
+                        rest_f = (plan["freight"] - take_f).quantize(Decimal("0.01"))
+                        if rest_f > 0:
+                            parts.append({"description": f"Despesas da compra ({acc_f.name})", "amount": rest_f, "account_id": f_acc})
+                        touched = {cash_f.id} | ({f_acc} if rest_f > 0 else set())
+                await self._add_entry_costs(entry, parts, tenant_id)
+                if touched:
                     await self.db.flush()
-                    await _ff._refuse_negative_cash(tenant_id, {f_acc})
+                    await _ff._refuse_negative_cash(tenant_id, touched)
             if target is not None and plan["paid_with_cash"]:
                 if not target.paid_account_id:
                     raise InvalidEntryData("Esta entrada ainda não tem conta de pagamento: escolha de onde saiu o dinheiro em Financeiro, Compras sem conta")

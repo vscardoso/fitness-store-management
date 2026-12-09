@@ -96,4 +96,13 @@ t('Receber compra: "Nesta compra" vem ANTES do histórico do fornecedor (o que a
   // o cartão só existe com peça lançada
   assert.match(src, /const thisPurchase = draft\.items\.length > 0 \? \(/);
 });
+t('Receber compra: lista de entradas existentes da mais nova para a mais antiga (mesmo fornecedor só ganha a marca, não sobe)', () => {
+  const src = readFileSync(join(raiz, 'app/receber/index.tsx'), 'utf8');
+  const bloco = src.slice(src.indexOf('const entryChoices = useMemo'), src.indexOf('}, [recentEntries, draft?.supplier.name]);'));
+  assert.ok(bloco.length > 50, 'bloco entryChoices não encontrado');
+  assert.match(bloco, /\.sort\(\(a, b\) => String\(b\.e\.entry_date\)\.localeCompare\(String\(a\.e\.entry_date\)\) \|\| b\.e\.id - a\.e\.id\)/);
+  assert.doesNotMatch(bloco, /Number\(b\.same\)/, 'o mesmo fornecedor não pode subir na lista');
+  // o auto-escolher de hoje continua preferindo a entrada do mesmo fornecedor
+  assert.match(src, /setTarget\(\(todays\.find\(\(c\) => c\.same\) \?\? todays\[0\]\)\.e\)/);
+});
 console.log(`${n} testes de Novo produto só na Receber compra passaram`);

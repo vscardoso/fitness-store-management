@@ -77,9 +77,8 @@ export default function EntryPaidFromCard({ entry }: { entry: StockEntry }) {
           { label: 'Salvar', onPress: () => save.mutate(), variant: 'primary', loading: save.isPending, disabled: unchanged || save.isPending },
         ]}
       >
-        <PurchasePaidFrom value={draft} onChange={(v) => { setError(''); setDraft(v); }} amount={goods} entryDate={entry.entry_date.slice(0, 10)} />
+        <PurchasePaidFrom hideTitle value={draft} onChange={(v) => { setError(''); setDraft(v); }} amount={goods} entryDate={entry.entry_date.slice(0, 10)} />
         {!!error && <Text style={styles.error}>{error}</Text>}
-        <Text style={styles.note}>{`Mercadoria desta compra: ${formatCurrency(goods)} (sem o frete, que tem o próprio "Pago com").`}</Text>
       </BottomSheet>
     </View>
   );
@@ -94,5 +93,4 @@ const styles = StyleSheet.create({
   title: { fontSize: theme.fontSize.base, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
   text: { fontSize: theme.fontSize.md, color: Colors.light.text },
   error: { fontSize: theme.fontSize.sm, color: Colors.light.error, marginBottom: theme.spacing.sm },
-  note: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary },
 });

@@ -1,15 +1,23 @@
 /**
  * "Outra variação deste produto": lança numa entrada existente uma peça de outra cor/tamanho de um produto
  * já cadastrado (ex.: faltou 1 unidade do Preto G). Se a variação não existe, o servidor cria; tudo de uma vez.
+ * Cor e tamanho são ESCOLHIDOS em lista (as cores e tamanhos do produto primeiro, depois a paleta do sistema), não digitados:
+ * uma cor ou tamanho que não está na lista só entra por uma escolha explícita de "novo", e a grafia da lista é a que vale
+ * ("preto" vira "Preto"), para a mesma cor não virar duas variações.
  */
 import React, { useEffect, useState } from 'react';
 import { Text, StyleSheet } from 'react-native';
 import { TextInput } from 'react-native-paper';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import BottomSheet from '@/components/ui/BottomSheet';
+import { ColorPicker } from '@/components/ui/ColorPicker';
+import { resolveColor } from '@/utils/colorChoice';
+import { DEFAULT_COLORS } from '@/types/productVariant';
+import { SizePicker } from '@/components/ui/SizePicker';
 import { Colors, VALUE_COLORS } from '@/constants/Colors';
 import { addVariantToEntry } from '@/services/stockEntryService';
+import { getProductById } from '@/services/productService';
 import { parseApiError } from '@/utils/apiError';
 import { maskCurrencyBR, unmaskCurrency } from '@/utils/priceFormatter';
 
@@ -35,6 +43,15 @@ export default function AddVariantModal({ visible, onClose, entryId, productId, 
   const [error, setError] = useState('');
   const [done, setDone] = useState<string | null>(null);
 
+  // as cores e os tamanhos que o produto JÁ tem (vão primeiro nas listas)
+  const productQ = useQuery({
+    queryKey: ['add-variant-product', productId], enabled: visible, staleTime: 30_000,
+    queryFn: () => getProductById(productId, { headers: { 'X-Skip-Loading': 'true' } }),
+  });
+  const activeVariants = (productQ.data?.variants ?? []).filter((v) => v.is_active !== false);
+  const productColors = [...new Set(activeVariants.map((v) => (v.color ?? '').trim()).filter(Boolean))];
+  const productSizes = [...new Set(activeVariants.map((v) => (v.size ?? '').trim()).filter(Boolean))];
+
   useEffect(() => {
     if (visible) {
       setColor('');
@@ -51,7 +68,7 @@ export default function AddVariantModal({ visible, onClose, entryId, productId, 
     mutationFn: () =>
       addVariantToEntry(entryId, {
         product_id: productId,
-        color: color.trim() || undefined,
+        color: color.trim() ? resolveColor(color, DEFAULT_COLORS.map((c) => c.value), productColors).name : undefined,
         size: size.trim() || undefined,
         quantity: parseInt(quantity, 10),
         cost_price: unmaskCurrency(cost),
@@ -102,8 +119,8 @@ export default function AddVariantModal({ visible, onClose, entryId, productId, 
         <Text style={styles.success}>{done}</Text>
       ) : (
         <>
-          <TextInput label="Cor (ex.: Preto)" value={color} onChangeText={setColor} mode="outlined" style={styles.input} />
-          <TextInput label="Tamanho (ex.: G)" value={size} onChangeText={setSize} mode="outlined" autoCapitalize="characters" style={styles.input} />
+          <ColorPicker value={color} onChange={setColor} productColors={productColors} style={styles.input} />
+          <SizePicker value={size} onChange={setSize} productSizes={productSizes} style={styles.input} />
           <TextInput label="Quantidade" value={quantity} onChangeText={(t) => setQuantity(t.replace(/\D/g, ''))} mode="outlined" keyboardType="numeric" style={styles.input} />
           <TextInput
             label="Quanto custou cada peça?"

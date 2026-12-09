@@ -687,7 +687,7 @@ const RECEBER_COMPRA: HelpEntry[] = [
       'Nada entra no estoque antes de “Lançar no estoque”. Se der erro, nada fica gravado e dá para tentar de novo; tocar duas vezes não lança duas vezes. O rascunho fica salvo neste aparelho.',
       'Cor ou tamanho com 0 peça não entra na compra: o app tira sozinho e avisa o que saiu, porque o sistema não aceita estoque zerado.',
       'A mesma peça pode vir de fornecedores diferentes na mesma compra: toque em “Mesma peça de outro fornecedor” e ela entra em outra linha, com o custo daquele fornecedor.',
-      'Despesas da compra (passagem, alimentação, frete) entram no custo de cada peça e saem da conta escolhida em “De onde saíram as despesas”.',
+      'Despesas entram no custo de cada peça e saem da conta escolhida em “De onde saiu o dinheiro das despesas”. A linha com “+ Caixa (gaveta)” usa os dois. “Não saiu das contas do app” deixa a despesa sem conta, para escolher depois em Despesas.',
     ],
     roles: ['manager'],
     related: ['entrada-nova', 'produto-novo'],

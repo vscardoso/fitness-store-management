@@ -51,6 +51,8 @@ import { moneyInput, parseMoneyBr, toMoneyField } from '@/utils/cashMoney';
 import { brToIso, dateToIso, maskDate, todayBr } from '@/utils/dateBr';
 import { cleanEntryCode, formatEntryCodeInput } from '@/utils/entryCode';
 import { formatCurrency } from '@/utils/format';
+import { plural } from '@/utils/plural';
+import { splitPurchase } from '@/utils/purchaseSplit';
 import { clearReceiveDraft, loadReceiveDraft, saveReceiveDraft } from '@/utils/receiveDraftStore';
 import {
   buildPayload, paymentFields, discountTotal, emptyDraft, extraPerPiece, groupsBySupplier, itemPieces, matchesName, norm, removeItem, similarByTypo,
@@ -97,6 +99,7 @@ function ReceberCompra() {
   const [freightText, setFreightText] = useState('');
   // de onde saíram as despesas da compra: a mesma conta da compra (padrão), outra conta, ou fora das contas do app
   const [freightFrom, setFreightFrom] = useState<'same' | 'outside' | number>('same');
+  const [freightCash, setFreightCash] = useState(false);          // despesas: a gaveta paga primeiro e o banco escolhido paga o resto
   const [discountText, setDiscountText] = useState<Record<string, string>>({});
   const [pay, setPay] = useState<PurchasePayment>(NO_PURCHASE_PAYMENT);   // de onde saiu o dinheiro (Financeiro); fica na tela, não no rascunho
   const [scanSheet, setScanSheet] = useState(false);
@@ -169,7 +172,8 @@ function ReceberCompra() {
     return recentEntries
       .filter((e) => e.is_active !== false && (e.entry_type === 'local' || e.entry_type === 'online'))
       .map((e) => ({ e, same: !!mine && norm(e.supplier_name) === mine }))
-      .sort((a, b) => Number(b.same) - Number(a.same) || String(b.e.entry_date).localeCompare(String(a.e.entry_date)) || b.e.id - a.e.id);
+      // da mais nova para a mais antiga (pedido do Victor, 09/12/2026); o mesmo fornecedor só ganha a marca "mesmo fornecedor", não sobe na lista
+      .sort((a, b) => String(b.e.entry_date).localeCompare(String(a.e.entry_date)) || b.e.id - a.e.id);
   }, [recentEntries, draft?.supplier.name]);
   // Uma entrada por dia: se já existe a de HOJE, a compra entra nela por padrão (um toque em "Compra nova" desfaz)
   useEffect(() => {
@@ -178,7 +182,7 @@ function ReceberCompra() {
     const todays = entryChoices.filter((c) => String(c.e.entry_date).slice(0, 10) === today);
     if (!todays.length || draft.date !== today) return;
     autoPicked.current = true;
-    setTarget(todays[0].e);                  // as do mesmo fornecedor vêm primeiro; depois a mais recente
+    setTarget((todays.find((c) => c.same) ?? todays[0]).e);                  // a de hoje do mesmo fornecedor; sem ela, a mais recente de hoje
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, entryChoices, draft?.date]);
   const { data: finance } = useQuery({ queryKey: ['finance'], queryFn: getFinanceOverview });
@@ -422,7 +426,7 @@ function ReceberCompra() {
     setModel(null);
     setQuery('');
     setZeroNote(notice ?? '');
-    showToast(`${item.name} · ${itemPieces(item)} peças na compra`, () => { setDraft(before); setZeroNote(''); });
+    showToast(`${item.name} · ${plural(itemPieces(item), 'peça', 'peças')} na compra`, () => { setDraft(before); setZeroNote(''); });
   };
   const deleteItem = (key: string) => {
     if (!draft) return;
@@ -438,7 +442,7 @@ function ReceberCompra() {
     mutationFn: () => {
       const base = buildPayload(draft!);
       // entrada que já existe: data, tipo e a conta que pagou são os dela (desconto de fornecedor e "pago com" não vão no pedido)
-      const freightFields = freightFrom === 'outside' ? { freight_outside: true } : typeof freightFrom === 'number' ? { freight_account_id: freightFrom } : {};
+      const freightFields = freightFrom === 'outside' ? { freight_outside: true } : typeof freightFrom === 'number' ? { freight_account_id: freightFrom, ...(freightCash ? { freight_with_cash: true } : {}) } : {};
       if (target) { const { entry_date: _d, supplier_discounts: _s, ...rest } = base as Record<string, unknown>; return receivePurchase({ ...rest, ...freightFields, entry_id: target.id, ...(canCashFirst && cashFirst ? { paid_with_cash: true } : {}) }); }
       return receivePurchase({ ...base, ...freightFields, ...paymentFields(pay) });
     },
@@ -494,6 +498,7 @@ function ReceberCompra() {
     setQuery('');
     setFreightText('');
     setFreightFrom('same');
+    setFreightCash(false);
     setDiscountText({});
     setPay(NO_PURCHASE_PAYMENT);
     setTarget(null);
@@ -514,7 +519,7 @@ function ReceberCompra() {
 
   const entrySheetNode = (
       <BottomSheet visible={entrySheet} onDismiss={() => setEntrySheet(false)} title="Em qual entrada?" icon="layers-outline" tall
-        subtitle={`Entradas de compra recentes${draft?.supplier.name ? `, as de ${draft.supplier.name} primeiro` : ''}`}>
+        subtitle="Da mais nova para a mais antiga">
         <View style={{ gap: 8 }} testID="entry-choices">
           {entriesQ.isLoading ? <ScreenLoader inline message="Carregando as entradas..." />
             : entriesQ.isError ? (
@@ -529,8 +534,9 @@ function ReceberCompra() {
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.name} numberOfLines={1}>{e.entry_code}</Text>
                 <Text style={styles.muted} numberOfLines={1}>
-                  {String(e.entry_date).slice(0, 10).split('-').reverse().join('/')} · {e.supplier_name} · {formatCurrency(Number(e.total_cost))}{same ? ' · mesmo fornecedor' : ''}
+                  {String(e.entry_date).slice(0, 10).split('-').reverse().join('/')} · {e.supplier_name} · {formatCurrency(Number(e.total_cost))}
                 </Text>
+                {same && <Text style={[styles.muted, { color: brand.primary, fontWeight: theme.fontWeight.semibold }]}>Mesmo fornecedor</Text>}
               </View>
               {target?.id === e.id ? <Ionicons name="checkmark-circle" size={22} color={brand.primary} /> : <Ionicons name="chevron-forward" size={18} color={Colors.light.textTertiary} />}
             </TouchableOpacity>
@@ -556,7 +562,7 @@ function ReceberCompra() {
             <Text style={styles.big}>{pieces} peça{pieces === 1 ? '' : 's'} {result.added_to_existing ? 'lançada' + (pieces === 1 ? '' : 's') : 'no estoque'}</Text>
             <Text style={styles.muted}>{prods} produto{prods === 1 ? '' : 's'} · {formatCurrency(cost)} de mercadoria</Text>
             {!!result.added_to_existing && (
-              <Text style={styles.muted}>A entrada agora tem {result.total_pieces} peças ({formatCurrency(result.total_cost)}).</Text>
+              <Text style={styles.muted}>A entrada agora tem {plural(result.total_pieces, 'peça', 'peças')} ({formatCurrency(result.total_cost)}).</Text>
             )}
             {result.replay && <Text style={styles.muted}>Esta compra já tinha sido lançada: nada foi duplicado.</Text>}
           </View>
@@ -579,7 +585,7 @@ function ReceberCompra() {
         <ScrollView contentContainerStyle={[styles.content, desktop]} keyboardShouldPersistTaps="handled">
           <View style={styles.card}>
             <View style={styles.rowBetween}>
-              <Text style={styles.cardTitle}>{t.products} produto{t.products === 1 ? '' : 's'} · {t.pieces} peças</Text>
+              <Text style={styles.cardTitle}>{plural(t.products, 'produto', 'produtos')} · {plural(t.pieces, 'peça', 'peças')}</Text>
               <Text style={styles.big}>{formatCurrency(t.value)}</Text>
             </View>
             <Text style={styles.muted}>Mercadoria, pelo custo de cada peça</Text>
@@ -634,7 +640,7 @@ function ReceberCompra() {
                   <Text style={styles.name} numberOfLines={1}>{g.supplier.name}</Text>
                   <Text style={styles.name}>{formatCurrency(g.value)}</Text>
                 </View>
-                <Text style={styles.muted}>{g.pieces} peças</Text>
+                <Text style={styles.muted}>{plural(g.pieces, 'peça', 'peças')}</Text>
                 {!target && <TextInput mode="outlined" dense label="Desconto deste fornecedor (opcional)" value={discountText[g.key] ?? ''} keyboardType="decimal-pad"
                   left={<TextInput.Affix text="R$" />} activeOutlineColor={brand.primary}
                   onChangeText={(v) => {
@@ -652,12 +658,12 @@ function ReceberCompra() {
               onChangeText={(v) => { const m = moneyInput(v); setFreightText(m); setDraft((d) => (d ? { ...d, freight: parseMoneyBr(m) ?? 0 } : d)); }} />
             <Text style={styles.muted}>
               {draft.freight > 0 || discountTotal(draft) > 0
-                ? `O custo real de cada peça ${extra >= 0 ? 'sobe' : 'cai'} ${formatCurrency(Math.abs(extra))} (rateado nas ${t.pieces} peças).`
+                ? `O custo real de cada peça ${extra >= 0 ? 'sobe' : 'cai'} ${formatCurrency(Math.abs(extra))} (rateado ${t.pieces === 1 ? 'na 1 peça' : `nas ${t.pieces} peças`}).`
                 : 'Passagem, alimentação, frete, embalagem: entram no custo de cada peça. Sem despesas nem desconto, o custo fica como digitado.'}
             </Text>
           </View>
 
-          {!target && <PurchasePaidFrom value={pay} onChange={setPay} amount={Math.max(0, t.value - discountTotal(draft))} entryDate={draft.date} />}
+          {!target && <PurchasePaidFrom asCard title="De onde saiu o dinheiro da mercadoria" value={pay} onChange={setPay} amount={Math.max(0, t.value - discountTotal(draft))} entryDate={draft.date} />}
 
           {/* despesas da compra (passagem, alimentação, frete) também saem de uma conta: antes não abatiam do banco */}
           {!!finance?.started && draft.freight > 0 && (() => {
@@ -665,23 +671,34 @@ function ReceberCompra() {
               ? finance.accounts.find((a) => a.id === target.paid_account_id)
               : (!pay.outside && pay.accountId ? finance.accounts.find((a) => a.id === pay.accountId) : undefined);
             const chosen = freightFrom === 'same' ? sameAcc : typeof freightFrom === 'number' ? finance.accounts.find((a) => a.id === freightFrom) : undefined;
+            const cashAcc = finance.accounts.find((a) => a.kind === 'cash');
+            // gaveta + banco: a gaveta paga o que tiver e o banco o resto (a mesma conta do servidor, igual à da compra)
+            const split = freightCash && chosen && cashAcc && chosen.kind === 'bank' ? splitPurchase(draft.freight, cashAcc.balance, chosen.balance) : null;
             return (
               <View style={styles.card} testID="freight-paid-from">
-                <Text style={styles.cardTitle}>De onde saíram as despesas</Text>
+                <Text style={styles.cardTitle}>De onde saiu o dinheiro das despesas</Text>
                 <View style={{ gap: 8 }}>
                   <Choice block on={freightFrom === 'same'} label={sameAcc ? `${sameAcc.name} · mesma da compra` : 'Mesma conta da compra'}
                     detail={sameAcc ? formatCurrency(sameAcc.balance) : undefined} negative={!!sameAcc && sameAcc.balance < 0}
                     a11y={sameAcc ? `Mesma conta da compra, ${sameAcc.name}, saldo ${formatCurrency(sameAcc.balance)}` : undefined}
-                    onPress={() => setFreightFrom('same')} />
+                    onPress={() => { setFreightFrom('same'); setFreightCash(false); }} />
                   {finance.accounts.filter((a) => a.kind !== 'card' && a.id !== sameAcc?.id).map((a) => (
-                    <Choice key={a.id} block on={freightFrom === a.id} label={a.name} detail={formatCurrency(a.balance)} negative={a.balance < 0}
-                      onPress={() => setFreightFrom(a.id)} />
+                    <Choice key={a.id} block on={freightFrom === a.id && !freightCash} label={a.name} detail={formatCurrency(a.balance)} negative={a.balance < 0}
+                      onPress={() => { setFreightFrom(a.id); setFreightCash(false); }} />
                   ))}
-                  <Choice block on={freightFrom === 'outside'} label="Não saiu das contas do app" onPress={() => setFreightFrom('outside')} />
+                  {!!cashAcc && finance.accounts.filter((a) => a.kind === 'bank').map((b) => (
+                    <Choice key={`cash-${b.id}`} block on={freightFrom === b.id && freightCash} label={`${b.name} + Caixa (gaveta)`}
+                      a11y={`Despesas pagas com o dinheiro do caixa e o resto de ${b.name}`}
+                      onPress={() => { setFreightFrom(b.id); setFreightCash(true); }} />
+                  ))}
+                  <Choice block on={freightFrom === 'outside'} label="Não saiu das contas do app" onPress={() => { setFreightFrom('outside'); setFreightCash(false); }} />
                 </View>
                 <Text style={styles.muted}>
-                  {chosen ? `Sai ${formatCurrency(draft.freight)} de ${chosen.name}.`
-                    : freightFrom === 'outside' ? 'Não desconta de nenhuma conta (pago com dinheiro que não é da loja).'
+                  {split && chosen ? (split.cash > 0
+                      ? `Sai ${formatCurrency(split.cash)} da Gaveta (tudo o que ela tem para isto)${split.bank > 0 ? ` e ${formatCurrency(split.bank)} de ${chosen.name}` : ''}.`
+                      : `A gaveta está sem dinheiro: sai tudo de ${chosen.name} (${formatCurrency(split.bank)}).`)
+                    : chosen ? `Sai ${formatCurrency(draft.freight)} de ${chosen.name}.`
+                    : freightFrom === 'outside' ? 'Não desconta de nenhuma conta (pago com dinheiro que não é da loja). Fica em despesas sem conta: dá para escolher a conta depois, em Despesas.'
                     : 'A compra ainda não tem conta: as despesas também ficam sem conta até você escolher.'}
                 </Text>
               </View>
@@ -735,7 +752,7 @@ function ReceberCompra() {
     <View style={styles.card} testID="this-purchase">
       <View style={styles.rowBetween}>
         <Text style={styles.cardTitle}>Nesta compra</Text>
-        <Text style={styles.muted}>{t.products} produto{t.products === 1 ? '' : 's'} · {t.pieces} peças</Text>
+        <Text style={styles.muted}>{plural(t.products, 'produto', 'produtos')} · {plural(t.pieces, 'peça', 'peças')}</Text>
       </View>
       {draft.items.map((it) => (
         <TouchableOpacity key={it.key} style={styles.line} onPress={() => openEdit(it)} accessibilityRole="button" accessibilityLabel={`Editar ${it.name}`}>
@@ -890,7 +907,7 @@ function ReceberCompra() {
       <View style={styles.bar}>
         <View style={desktop}>
           <AppButton variant="primary" size="lg" fullWidth disabled={!draft.items.length}
-            label="Concluir compra" detail={draft.items.length ? `${t.pieces} peças · ${formatCurrency(t.value)}` : undefined}
+            label="Concluir compra" detail={draft.items.length ? `${plural(t.pieces, 'peça', 'peças')} · ${formatCurrency(t.value)}` : undefined}
             onPress={() => { setSubmitError(''); setStep('review'); }} />
           <Text style={styles.hint}>Salvo sozinho como rascunho neste aparelho.</Text>
         </View>
