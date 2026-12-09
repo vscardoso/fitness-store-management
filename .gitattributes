@@ -1,3 +1,2 @@
 *.sh text eol=lf
-# CLAUDE.md recebe linhas das duas sessões; "union" junta os dois lados em vez de parar o merge/rebase em conflito.
-CLAUDE.md merge=union
+# CLAUDE.md NAO usa mais "merge=union" (09/12/2026): com o arquivo enxuto, o union ressuscitaria o historico movido para docs/historico/ quando uma branch antiga anexasse linhas. Conflito agora aparece de verdade. Log de sessao vai em docs/log/.
