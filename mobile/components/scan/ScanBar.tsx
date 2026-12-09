@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     minWidth: 0,
-    height: 42,
+    minHeight: 42,
     borderWidth: 1,
     borderColor: Colors.light.border,
     borderRadius: 12,
@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
   },
   muteBtn: {
     width: 42,
-    height: 42,
+    minHeight: 42,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',

@@ -1138,7 +1138,7 @@ const styles = StyleSheet.create({
     padding: theme.spacing.md,
   },
   emptyCard: {
-    height: 0,
+    height: 0, // altura-fixa-ok: espacador de altura zero
   },
   cardHeader: {
     flexDirection: 'row',

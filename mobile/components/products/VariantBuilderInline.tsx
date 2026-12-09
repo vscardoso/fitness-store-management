@@ -1165,7 +1165,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   sectionAccent: {
     width: 3,
-    height: 14,
+    height: 14, // altura-fixa-ok: barrinha de destaque do título
     borderRadius: 2,
     backgroundColor: brand,
   },
@@ -1202,7 +1202,7 @@ const createStyles = (brand: string) => StyleSheet.create({
     paddingHorizontal: 2,
   },
   sizeChip: {
-    height: 44,
+    minHeight: 44,
     minWidth: 52,
     borderRadius: 12,
     borderWidth: 1.5,
@@ -1749,7 +1749,7 @@ const createStyles = (brand: string) => StyleSheet.create({
     borderColor: Colors.light.border,
     paddingLeft: 10,
     overflow: 'hidden',
-    height: 46,
+    minHeight: 46,
   },
   batchInputPrefix: {
     fontSize: 13,
@@ -1762,7 +1762,7 @@ const createStyles = (brand: string) => StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     backgroundColor: 'transparent',
-    height: 44,
+    minHeight: 44,
   },
   batchMarginWrapper: {
     width: 44,
@@ -1800,7 +1800,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   batchResetBtn: {
     width: 30,
-    height: 30,
+    minHeight: 30,
     borderRadius: 8,
     backgroundColor: Colors.light.backgroundSecondary,
     alignItems: 'center',

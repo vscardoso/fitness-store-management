@@ -397,7 +397,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   backButton: {
     width: 40,
-    height: 40,
+    minHeight: 40,
     borderRadius: 20,
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
     alignItems: 'center',

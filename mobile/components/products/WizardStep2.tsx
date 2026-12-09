@@ -654,7 +654,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   regenerateButton: {
     width: 48,
-    height: 48,
+    minHeight: 48,
     borderRadius: 8,
     backgroundColor: brand + '15',
     alignItems: 'center',

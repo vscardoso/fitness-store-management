@@ -1369,7 +1369,7 @@ const createStyles = (brand: string) => StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     marginTop: 10,
-    height: 40,
+    minHeight: 40,
     borderRadius: 12,
   },
   emptyStockLink: { alignItems: 'center', paddingVertical: 10 },

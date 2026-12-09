@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
     elevation: 2,
     alignSelf: 'center',
     minWidth: '70%',
-    height: 48,
+    minHeight: 48,
     justifyContent: 'center',
   },
 });

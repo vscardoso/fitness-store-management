@@ -1600,7 +1600,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   editEntryButton: {
     width: 36,
-    height: 36,
+    minHeight: 36,
     borderRadius: 18,
     backgroundColor: Colors.light.backgroundSecondary,
     alignItems: 'center',
@@ -1846,7 +1846,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   fifoEditButton: {
     width: 32,
-    height: 32,
+    minHeight: 32,
     borderRadius: 16,
     backgroundColor: brand,
     alignItems: 'center',
@@ -1932,7 +1932,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   fifoEditButtonSmall: {
     width: 24,
-    height: 24,
+    minHeight: 24,
     borderRadius: 12,
     backgroundColor: brand + '20',
     alignItems: 'center',

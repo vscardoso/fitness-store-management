@@ -359,7 +359,7 @@ const styles = StyleSheet.create({
     marginHorizontal: theme.spacing.md,
     marginTop: theme.spacing.md,
     marginBottom: theme.spacing.sm,
-    height: 44,
+    minHeight: 44,
     borderWidth: 1,
     borderColor: Colors.light.border,
   },
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: theme.fontSize.sm,
     color: Colors.light.text,
-    height: 44,
+    minHeight: 44,
   },
   // ── Lista ──
   listContent: {

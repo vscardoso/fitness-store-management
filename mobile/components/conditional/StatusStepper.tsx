@@ -145,7 +145,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   connector: {
     flex: 1,
-    height: 2,
+    height: 2, // altura-fixa-ok: traço de ligação entre passos
     backgroundColor: Colors.light.border,
     marginHorizontal: 4,
     marginBottom: 32,

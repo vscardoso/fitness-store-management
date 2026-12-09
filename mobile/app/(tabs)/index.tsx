@@ -2017,7 +2017,7 @@ const createStyles = (brand: string) => StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
-    height: 120,
+    height: 120, // altura-fixa-ok: área do gráfico tem tamanho fixo
     marginBottom: 8,
   },
   barContainer: {
@@ -2067,7 +2067,7 @@ const createStyles = (brand: string) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    height: 18,
+    minHeight: 18,
     marginBottom: 6,
   },
   chartSummaryLabel: {
@@ -2243,7 +2243,7 @@ const createStyles = (brand: string) => StyleSheet.create({
     marginTop: 4,
   },
   fifoGaugeBg: {
-    height: 8,
+    height: 8, // altura-fixa-ok: trilho da barra de progresso
     backgroundColor: Colors.light.border,
     borderRadius: 4,
     overflow: 'hidden',

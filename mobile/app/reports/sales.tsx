@@ -1322,7 +1322,7 @@ const styles = StyleSheet.create({
   },
   productRank: {
     width: 36,
-    height: 36,
+    height: 36, // altura-fixa-ok: medalha circular do ranking
     borderRadius: theme.borderRadius.full,
     backgroundColor: Colors.light.info + '14',
     alignItems: 'center',

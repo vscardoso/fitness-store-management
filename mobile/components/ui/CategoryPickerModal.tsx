@@ -422,7 +422,7 @@ const styles = StyleSheet.create({
   },
   createLabel: { fontSize: 12, fontWeight: '700', color: Colors.light.textSecondary },
   createInput: {
-    height: 44,
+    minHeight: 44,
     paddingHorizontal: 12,
     borderRadius: 10,
     borderWidth: 1,
@@ -437,7 +437,7 @@ const styles = StyleSheet.create({
   createCancelText: { fontSize: 14, fontWeight: '600', color: Colors.light.textSecondary },
   createSubmit: {
     minWidth: 150,
-    height: 42,
+    minHeight: 42,
     paddingHorizontal: 16,
     borderRadius: 12,
     alignItems: 'center',
@@ -480,7 +480,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.light.backgroundSecondary,
     borderRadius: 12,
     paddingHorizontal: 12,
-    height: 44,
+    minHeight: 44,
     gap: 8,
     borderWidth: 1,
     borderColor: Colors.light.border,

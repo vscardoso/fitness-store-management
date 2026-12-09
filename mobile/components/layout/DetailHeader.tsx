@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
   },
   navButton: {
     width: 40,
-    height: 40,
+    minHeight: 40,
     borderRadius: 20,
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
     justifyContent: 'center',
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     width: 40,
-    height: 40,
+    minHeight: 40,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.25)',

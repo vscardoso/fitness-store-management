@@ -1927,7 +1927,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 12,
-    height: 48,
+    minHeight: 48,
     marginBottom: 8,
     borderRadius: 12,
     borderWidth: 1,
@@ -1975,7 +1975,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   nativeInputMultiline: {
-    height: 80,
+    minHeight: 80,
     paddingTop: 10,
     textAlignVertical: 'top',
   },
@@ -1993,7 +1993,7 @@ const styles = StyleSheet.create({
   },
   stepperButton: {
     width: 42,
-    height: 42,
+    minHeight: 42,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.light.border,

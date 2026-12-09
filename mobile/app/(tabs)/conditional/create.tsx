@@ -1340,14 +1340,14 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   qtyBtn: {
     width: 28,
-    height: 28,
+    minHeight: 28,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   qtyBtnDelete: {
     width: 28,
-    height: 28,
+    minHeight: 28,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1447,7 +1447,7 @@ const createStyles = (brand: string) => StyleSheet.create({
     paddingTop: 4,
   },
   catalogButtonContent: {
-    height: 38,
+    minHeight: 38,
   },
   footerLoader: {
     paddingVertical: 20,
@@ -1474,7 +1474,7 @@ const createStyles = (brand: string) => StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 14,
-    height: 48,
+    minHeight: 48,
     borderRadius: theme.borderRadius.lg,
     borderWidth: 1,
     borderColor: Colors.light.border,
@@ -1491,7 +1491,7 @@ const createStyles = (brand: string) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 46,
+    minHeight: 46,
     borderRadius: theme.borderRadius.lg,
     borderWidth: 1.5,
     borderStyle: 'dashed',
@@ -1577,7 +1577,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   cepSearchButton: {
     width: 52,
-    height: 52,
+    minHeight: 52,
     borderRadius: theme.borderRadius.lg,
     borderWidth: 1,
     borderColor: Colors.light.border,

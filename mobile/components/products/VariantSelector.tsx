@@ -388,7 +388,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   
   priceInput: {
     width: 130,
-    height: 40,
+    minHeight: 40,
     backgroundColor: Colors.light.backgroundSecondary,
   },
 });

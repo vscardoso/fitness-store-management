@@ -567,12 +567,12 @@ const styles = StyleSheet.create({
   },
   modalQRImage: {
     width: 220,
-    height: 220,
+    height: 220, // altura-fixa-ok: o QR code é um quadrado de tamanho fixo
     marginVertical: theme.spacing.sm,
   },
   modalQRPlaceholder: {
     width: 220,
-    height: 220,
+    height: 220, // altura-fixa-ok: espaço do QR code é um quadrado de tamanho fixo
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: C.backgroundSecondary,

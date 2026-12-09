@@ -832,7 +832,7 @@ const styles = StyleSheet.create({
   inputInner: {
     flex: 1,
     paddingHorizontal: theme.spacing.md,
-    height: 52,
+    minHeight: 52,
     fontSize: theme.fontSize.base,
     color: Colors.light.text,
   },
@@ -860,7 +860,7 @@ const styles = StyleSheet.create({
   },
   inputSuffix: {
     paddingHorizontal: theme.spacing.md,
-    height: 52,
+    minHeight: 52,
     justifyContent: 'center',
     borderLeftWidth: 1,
     borderLeftColor: Colors.light.border,
@@ -895,7 +895,7 @@ const styles = StyleSheet.create({
   },
   cancelButton: {
     flex: 1,
-    height: 52,
+    minHeight: 52,
     borderRadius: theme.borderRadius.xl,
     borderWidth: 1,
     borderColor: Colors.light.border,
@@ -912,7 +912,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   saveButton: {
-    height: 52,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

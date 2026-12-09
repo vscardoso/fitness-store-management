@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
   },
   backButton: {
     width: 44,
-    height: 44,
+    minHeight: 44,
     borderRadius: 22,
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
     alignItems: 'center',
@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
   },
   leftVisualWrap: {
     width: 44,
-    height: 44,
+    height: 44, // altura-fixa-ok: espaço de 44 px; o logo da Início (65 px) transborda de propósito e com minHeight o cabeçalho cresceria 17 px
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     width: 44,
-    height: 44,
+    minHeight: 44,
     borderRadius: 22,
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
     alignItems: 'center',

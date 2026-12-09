@@ -610,7 +610,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   backButton: {
     width: 40,
-    height: 40,
+    minHeight: 40,
     borderRadius: 20,
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
     alignItems: 'center',
@@ -654,7 +654,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   illustrationGradient: {
     width: 160,
-    height: 160,
+    height: 160, // altura-fixa-ok: círculo decorativo com ícone
     borderRadius: 80,
     alignItems: 'center',
     justifyContent: 'center',
@@ -818,7 +818,7 @@ const createStyles = (brand: string) => StyleSheet.create({
     top: 12,
     right: 12,
     width: 40,
-    height: 40,
+    minHeight: 40,
     borderRadius: 20,
     backgroundColor: 'rgba(0, 0, 0, 0.6)',
     alignItems: 'center',

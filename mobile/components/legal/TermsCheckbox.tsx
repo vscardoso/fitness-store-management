@@ -46,7 +46,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   box: {
     width: 24,
-    height: 24,
+    height: 24, // altura-fixa-ok: caixa de marcar, ícone
     borderRadius: 7,
     borderWidth: 2,
     alignItems: 'center',

@@ -680,7 +680,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   illustrationGradient: {
     width: 120,
-    height: 120,
+    height: 120, // altura-fixa-ok: círculo decorativo com ícone
     borderRadius: 60,
     alignItems: 'center',
     justifyContent: 'center',
@@ -730,7 +730,7 @@ const createStyles = (brand: string) => StyleSheet.create({
 
   // Analyzing
   analyzingContainer: {
-    height: 300,
+    height: 300, // altura-fixa-ok: moldura da foto em análise
     borderRadius: 16,
     overflow: 'hidden',
     position: 'relative',
@@ -922,7 +922,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   qtyBtn: {
     width: 32,
-    height: 32,
+    minHeight: 32,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: Colors.light.border,
@@ -932,7 +932,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   qtyInput: {
     flex: 1,
-    height: 36,
+    minHeight: 36,
     borderWidth: 1,
     borderColor: Colors.light.border,
     borderRadius: 8,

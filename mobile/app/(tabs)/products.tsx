@@ -515,7 +515,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.light.border,
     paddingHorizontal: theme.spacing.md - 2,
-    height: 48,
+    minHeight: 48,
     gap: theme.spacing.xs + 2,
     ...theme.shadows.sm,
   },
@@ -535,10 +535,10 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: theme.fontSize.sm,
     color: Colors.light.text,
-    height: '100%',
+    alignSelf: 'stretch', // com minHeight no pai, height: '100%' encolhia o campo para 16 px
   },
   emptyCard: {
-    height: 0,
+    height: 0, // altura-fixa-ok: espacador de altura zero
   },
   listContent: {
     paddingHorizontal: theme.spacing.md,
@@ -730,7 +730,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 50,
+    minHeight: 50,
     borderRadius: theme.borderRadius.xl,
     gap: theme.spacing.sm,
   },
@@ -743,7 +743,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 50,
+    minHeight: 50,
     borderRadius: theme.borderRadius.xl,
     borderWidth: 1.5,
     gap: theme.spacing.sm,

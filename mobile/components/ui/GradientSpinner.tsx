@@ -236,7 +236,7 @@ const createStyles = (brand: string, brand2: string) => StyleSheet.create({
   particle: {
     position: 'absolute',
     width: 8,
-    height: 8,
+    height: 8, // altura-fixa-ok: partícula do carregando
     borderRadius: 4,
   },
   particleDot: {

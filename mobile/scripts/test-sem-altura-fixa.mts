@@ -50,6 +50,16 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+/** `height`/`aspectRatio` numérico como propriedade DIRETA do estilo (não dentro de `shadowOffset: { height: 2 }` etc.). */
+function temAlturaDireta(corpo: string[]): boolean {
+  let prof = 0;
+  for (const l of corpo) {
+    if (prof === 0 && ALTURA.test(l)) return true;
+    prof += (l.match(/\{/g) ?? []).length - (l.match(/\}/g) ?? []).length;
+  }
+  return false;
+}
+
 /** Violações encontradas hoje, como chaves "arquivo::estilo" (ordenadas). */
 function achar(): string[] {
   const achados = new Set<string>();
@@ -70,7 +80,7 @@ function achar(): string[] {
           if (prof > 0) corpo.push(linhas[j]);
           j += 1;
         }
-        const temAltura = corpo.some((l) => ALTURA.test(l));
+        const temAltura = temAlturaDireta(corpo);
         const temExcecao = EXCECAO.test(linhas[i]) || corpo.some((l) => EXCECAO.test(l));
         if (temAltura && !temExcecao && !nome.includes('shadowOffset') && !ehVisual(nome)) achados.add(`${rel}::${nome}`);
         i = j > i ? j : i + 1;

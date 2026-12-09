@@ -313,6 +313,6 @@ const createStyles = (brand: string) => StyleSheet.create({
   // iOS Modal styles
   iosPicker: {
     backgroundColor: Colors.light.background,
-    height: 260,
+    height: 260, // altura-fixa-ok: roda de data do iOS tem tamanho próprio
   },
 });

@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
   },
   centralButton: {
     width: 56,
-    height: 56,
+    minHeight: 56,
     borderRadius: 28,
     justifyContent: 'center',
     alignItems: 'center',

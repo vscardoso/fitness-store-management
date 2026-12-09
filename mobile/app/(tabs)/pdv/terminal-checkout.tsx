@@ -544,7 +544,7 @@ const styles = StyleSheet.create({
 
   stepConnector: {
     width: 1.5,
-    height: 12,
+    height: 12, // altura-fixa-ok: traço de ligação entre passos
     backgroundColor: C.border,
     marginLeft: 11,
     marginVertical: 2,

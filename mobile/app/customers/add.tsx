@@ -547,7 +547,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.light.border,
     paddingHorizontal: theme.spacing.md,
-    height: 48,
+    minHeight: 48,
     fontSize: theme.fontSize.base,
     color: Colors.light.text,
   },
@@ -576,7 +576,7 @@ const styles = StyleSheet.create({
   },
   btnSecondary: {
     flex: 1,
-    height: 52,
+    minHeight: 52,
     borderRadius: theme.borderRadius.xl,
     borderWidth: 1.5,
     borderColor: Colors.light.border,
@@ -597,7 +597,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   btnGradient: {
-    height: 52,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

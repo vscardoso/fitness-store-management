@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
   },
   middleRow: {
     flexDirection: 'row',
-    height: 250,
+    height: 250, // altura-fixa-ok: moldura da câmera tem tamanho fixo
   },
   sideOverlay: {
     flex: 1,
@@ -265,13 +265,13 @@ const styles = StyleSheet.create({
   },
   focusBox: {
     width: 300,
-    height: 250,
+    height: 250, // altura-fixa-ok: moldura da câmera tem tamanho fixo
     position: 'relative',
   },
   corner: {
     position: 'absolute',
     width: 40,
-    height: 40,
+    height: 40, // altura-fixa-ok: canto da moldura da câmera
     borderColor: Colors.light.white,
   },
   cornerTopLeft: {

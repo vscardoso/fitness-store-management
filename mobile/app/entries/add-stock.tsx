@@ -600,7 +600,7 @@ const styles = StyleSheet.create({
   },
   qtyBtn: {
     width: 48,
-    height: 48,
+    minHeight: 48,
     borderRadius: 24,
     backgroundColor: Colors.light.backgroundSecondary,
     borderWidth: 1,
@@ -632,7 +632,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.light.border,
     paddingHorizontal: theme.spacing.md,
-    height: 52,
+    minHeight: 52,
     gap: 8,
     ...theme.shadows.sm,
   },

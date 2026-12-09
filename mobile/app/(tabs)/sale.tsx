@@ -1210,7 +1210,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   discountInputField: {
     flex: 1,
     fontSize: theme.fontSize.sm,
-    height: 40,
+    minHeight: 40,
     backgroundColor: Colors.light.backgroundSecondary,
     borderRadius: theme.borderRadius.md,
     borderWidth: 1,

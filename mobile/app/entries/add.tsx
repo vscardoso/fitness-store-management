@@ -2464,7 +2464,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: theme.borderRadius.md,
     paddingHorizontal: theme.spacing.sm,
-    height: 44,
+    minHeight: 44,
     marginTop: theme.spacing.xs,
   },
   supplierChipText: {
@@ -2624,6 +2624,6 @@ const styles = StyleSheet.create({
   variantRemoveBtn: {
     margin: 0,
     width: 28,
-    height: 28,
+    minHeight: 28,
   },
 });

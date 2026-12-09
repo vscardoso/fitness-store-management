@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     minWidth: 0,
-    height: 36,
+    minHeight: 36,
     fontSize: theme.fontSize.sm,
     backgroundColor: Colors.light.backgroundSecondary,
     borderRadius: theme.borderRadius.md,

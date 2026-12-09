@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.light.border,
     paddingHorizontal: theme.spacing.md,
-    height: 52,
+    minHeight: 52,
     fontSize: theme.fontSize.base,
     color: Colors.light.text,
   },

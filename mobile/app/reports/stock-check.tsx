@@ -1417,7 +1417,7 @@ const styles = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   stepBtn: {
     width: 32,
-    height: 40,
+    minHeight: 40,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1427,7 +1427,7 @@ const styles = StyleSheet.create({
   },
   countInput: {
     width: 52,
-    height: 40,
+    minHeight: 40,
     borderWidth: 1,
     borderColor: Colors.light.border,
     borderRadius: 10,

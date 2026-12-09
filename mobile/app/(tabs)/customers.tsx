@@ -409,7 +409,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.light.card,
     borderRadius: theme.borderRadius.lg,
     paddingHorizontal: theme.spacing.sm,
-    height: 44,
+    minHeight: 44,
     gap: theme.spacing.sm,
     borderWidth: 1,
     borderColor: Colors.light.border,

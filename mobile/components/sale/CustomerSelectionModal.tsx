@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.light.border,
     paddingHorizontal: theme.spacing.sm + 4,
-    height: 44,
+    minHeight: 44,
     gap: theme.spacing.sm,
   },
   searchIcon: {},

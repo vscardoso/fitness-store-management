@@ -295,7 +295,7 @@ const styles = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.4)' },
   dotActive: { width: 24, backgroundColor: Colors.light.white },
   primaryBtn: {
-    height: 54,
+    minHeight: 54,
     borderRadius: 16,
     backgroundColor: Colors.light.white,
     flexDirection: 'row',

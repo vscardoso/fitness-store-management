@@ -442,7 +442,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.light.border,
     paddingHorizontal: theme.spacing.sm,
-    height: 44,
+    minHeight: 44,
     fontSize: theme.fontSize.sm,
     color: Colors.light.text,
   },
@@ -469,7 +469,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: Colors.light.border,
     borderRadius: theme.borderRadius.xl,
-    height: 44,
+    minHeight: 44,
   },
   miniCancelText: {
     fontSize: theme.fontSize.sm,
@@ -477,7 +477,7 @@ const styles = StyleSheet.create({
   },
   miniSaveBtn: {
     flex: 2,
-    height: 44,
+    minHeight: 44,
   },
   miniSaveGradient: {
     flex: 1,
