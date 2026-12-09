@@ -3,21 +3,12 @@
  *
  * Esta rota foi consolidada em /products/wizard.
  * Mantida aqui apenas para evitar erros em links antigos ou deep links externos.
+ * Redirect declarativo: com router.replace dentro de useEffect, abrir o link direto (aba nova) dava "Ops! Algo deu errado"
+ * porque o redirecionamento rodava antes do layout raiz montar. A rota do assistente decide se segue nele ou na Receber compra.
  */
-import { useEffect } from 'react';
-import { View } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 
 export default function AddProductRedirect() {
-  const router = useRouter();
   const { prefillData } = useLocalSearchParams<{ prefillData?: string }>();
-
-  useEffect(() => {
-    router.replace({
-      pathname: '/products/wizard',
-      params: prefillData ? { prefillData } : {},
-    });
-  }, []);
-
-  return <View />;
+  return <Redirect href={{ pathname: '/products/wizard', params: prefillData ? { prefillData } : {} }} />;
 }

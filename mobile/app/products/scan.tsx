@@ -17,7 +17,8 @@ import { Text, Button, Card, Chip, ProgressBar } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { HelpIconButton } from '@/components/help/HelpHost';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
+import { FEATURES } from '@/constants/features';
 import { Colors, theme } from '@/constants/Colors';
 import { useAIScanner } from '@/hooks/useAIScanner';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -31,7 +32,13 @@ import { plural } from '@/utils/plural';
 
 const { width } = Dimensions.get('window');
 
-export default function ScanProductScreen() {
+/** Com a chave `receberCompra` ligada, a leitura da foto por IA é da tela Receber compra (a mesma, já na câmera). */
+export default function ScanProductRoute() {
+  if (FEATURES.receberCompra) return <Redirect href={'/receber?scan=1' as any} />;
+  return <ScanProductScreen />;
+}
+
+function ScanProductScreen() {
   const brandingColors = useBrandingColors();
   const styles = useMemo(() => createStyles(brandingColors.primary), [brandingColors.primary]);
   const router = useRouter();

@@ -24,7 +24,7 @@ import { HelpIconButton } from '@/components/help/HelpHost';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, useRouter, useLocalSearchParams, useNavigation, useFocusEffect } from 'expo-router';
 import { FEATURES } from '@/constants/features';
-import { peekPresetEntry } from '@/utils/presetEntry';
+import { destinoDoNovoProduto } from '@/utils/novoProdutoRoute';
 import { trailMark, trailReport } from '@/utils/navTrail';
 import { clearWizardCompleted, markWizardCompleted, PRODUCT_LIST_ROUTE, wasWizardJustCompleted } from '@/utils/wizardGuard';
 import { Colors, theme } from '@/constants/Colors';
@@ -43,19 +43,13 @@ import { logError } from '@/services/debugLog';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 
 /**
- * Com a chave `receberCompra` ligada (ambiente de teste), "Novo produto" abre a tela única Receber compra. Só o cadastro
- * "puro" é desviado: o que chega com parâmetros (Scanner IA, volta de uma entrada) ou de dentro de uma entrada
- * (botão "Produto novo", que guarda a entrada em presetEntry) continua no assistente.
+ * Com a chave `receberCompra` ligada, "Novo produto" abre a tela única Receber compra, venha de onde vier (lista, +, entrada,
+ * atalhos, link antigo). Só segue no assistente quem continua um cadastro que já começou nele (utils/novoProdutoRoute.ts).
  */
 export default function ProductWizardRoute() {
   const routeParams = useLocalSearchParams();
-  const keys = Object.keys(routeParams).filter((k) => k !== 'from');
-  const plain = keys.length === 0;
-  const scannerOnly = keys.length === 1 && routeParams.method === 'scanner';   // botão Scanner IA do + e da lista: abre a Receber compra já na leitura da foto
-  if (FEATURES.receberCompra && peekPresetEntry() == null) {
-    if (plain) return <Redirect href={'/receber' as any} />;
-    if (scannerOnly) return <Redirect href={'/receber?scan=1' as any} />;
-  }
+  const destino = destinoDoNovoProduto(routeParams, FEATURES.receberCompra);
+  if (destino) return <Redirect href={destino as any} />;
   return <ProductWizardScreen />;
 }
 

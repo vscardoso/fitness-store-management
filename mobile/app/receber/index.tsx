@@ -26,7 +26,7 @@ import BottomSheet from '@/components/ui/BottomSheet';
 import ProgressOverlay from '@/components/ui/ProgressOverlay';
 import { createCategory } from '@/services/categoryService';
 import { addStoreSize, getStoreSizes } from '@/services/sizeService';
-import { getPurchaseChoices } from '@/services/stockEntryService';
+import { getPurchaseChoices, getStockEntryById } from '@/services/stockEntryService';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { getFinanceOverview } from '@/services/financeService';
 import { uploadProductImageWithFallback } from '@/services/uploadService';
@@ -111,7 +111,9 @@ function ReceberCompra() {
   const [scanSecs, setScanSecs] = useState(0);
   const [photoJob, setPhotoJob] = useState<{ done: number; total: number } | null>(null);   // enviando as fotos dos produtos novos
   const openedScan = useRef(false);
-  const params = useLocalSearchParams<{ scan?: string }>();
+  const params = useLocalSearchParams<{ scan?: string; entry?: string }>();
+  const entryParam = Number(params.entry) || 0;                 // vem do detalhe da entrada: as peças entram nela
+  const appliedEntry = useRef(false);
   const [aiPreset, setAiPreset] = useState<ScanPreset | null>(null);      // o que o Scanner IA sugeriu para a peça nova
   const [aiDup, setAiDup] = useState<{ product_id: number; product_name: string; preset: ScanPreset } | null>(null);
   const [dateText, setDateText] = useState('');       // data da compra em DD/MM/AAAA (a tela "Concluir compra" deixa mudar)
@@ -374,6 +376,20 @@ function ReceberCompra() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.scan, draft]);
+
+  // Chegou do detalhe de uma entrada ("Produto novo" / "Produto já cadastrado"): a entrada já vem escolhida e o fornecedor dela, sem abrir outra
+  useEffect(() => {
+    if (!entryParam || !draft || appliedEntry.current) return;
+    appliedEntry.current = true;
+    autoPicked.current = true;
+    getStockEntryById(entryParam)
+      .then((e) => {
+        setTarget(e);
+        setDraft((d) => (d && !d.supplier.name && e.supplier_name ? { ...d, supplier: { id: e.supplier_id ?? undefined, name: e.supplier_name } } : d));
+      })
+      .catch(() => showToast('Não consegui abrir essa entrada. Você pode lançar como compra nova.'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entryParam, draft]);
 
   const aiSameAsExisting = async () => {
     if (!aiDup) return;
@@ -703,8 +719,17 @@ function ReceberCompra() {
   // ════════════════════════════ início ════════════════════════════
   return (
     <View style={styles.container}>
-      <PageHeader title="Receber compra" subtitle={draft.date === dateToIso(new Date()) ? `Hoje, ${todayBr().slice(0, 5)}` : draft.date.split('-').reverse().join('/')} showBackButton backFallback="/(tabs)/more" />
+      <PageHeader title="Receber compra" subtitle={draft.date === dateToIso(new Date()) ? `Hoje, ${todayBr().slice(0, 5)}` : draft.date.split('-').reverse().join('/')} showBackButton backFallback={entryParam ? `/entries/${entryParam}` : '/(tabs)/more'} />
       <ScrollView contentContainerStyle={[styles.content, desktop, { paddingBottom: 130 }]} keyboardShouldPersistTaps="handled">
+        {!!target && (
+          <View style={[styles.card, { borderColor: brand.primary }]} testID="entry-banner">
+            <Text style={styles.cardTitle}>As peças entram na entrada {target.entry_code.replace(/-/g, '‑')}</Text>
+            <Text style={styles.muted}>
+              {String(target.entry_date).slice(0, 10).split('-').reverse().join('/')} · {target.supplier_name} · {formatCurrency(Number(target.total_cost))}. Nenhuma entrada nova é aberta.
+            </Text>
+            <AppButton variant="text" size="sm" label="Lançar como compra nova" onPress={() => setTarget(null)} />
+          </View>
+        )}
         <View>
           <Text style={styles.label}>Comprando de</Text>
           <TouchableOpacity style={styles.supplierRow} onPress={() => setPicker({ target: 'purchase' })} accessibilityRole="button" accessibilityLabel="Trocar fornecedor">

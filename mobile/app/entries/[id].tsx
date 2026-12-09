@@ -61,6 +61,7 @@ import { isAdminRole, isManagerRole } from '@/utils/roles';
 import SendToSupplierModal from '@/components/entries/SendToSupplierModal';
 import AddProductToEntryModal from '@/components/entries/AddProductToEntryModal';
 import { setPresetEntry } from '@/utils/presetEntry';
+import { FEATURES } from '@/constants/features';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { plural } from '@/utils/plural';
@@ -768,6 +769,8 @@ export default function StockEntryDetailsScreen() {
   }
 
   // Garantir que entry existe antes de usar
+  // Só entrada de compra (local ou online) recebe mais peças pela Receber compra; as outras (estoque inicial, ajuste, devolução...) seguem no caminho antigo
+  const receberNaTelaNova = FEATURES.receberCompra && (entry.entry_type === 'local' || entry.entry_type === 'online');
   const { bestSellers, slowMovers } = analyzeProducts(entry?.entry_items || []);
 
   return (
@@ -999,16 +1002,20 @@ export default function StockEntryDetailsScreen() {
                     label="Produto novo"
                     icon="sparkles-outline"
                     fullWidth
-                oneLine
+                    oneLine
                     onPress={() => {
+                      if (receberNaTelaNova) { router.push({ pathname: '/receber', params: { entry: String(entryId) } } as any); return; }
                       setPresetEntry(entryId);
                       router.push('/products/wizard' as any);
                     }}
                   />
                 </View>
-                <View style={styles.entryActionCell}>
-                  <AppButton label="Produto já cadastrado" icon="add-circle-outline" variant="outlined" fullWidth oneLine onPress={() => setAddProductOpen(true)} />
-                </View>
+                {/* Na Receber compra a mesma busca acha a peça nova e a já cadastrada: um botão só. O seletor antigo fica para as entradas que ela não recebe. */}
+                {!receberNaTelaNova && (
+                  <View style={styles.entryActionCell}>
+                    <AppButton label="Produto já cadastrado" icon="add-circle-outline" variant="outlined" fullWidth oneLine onPress={() => setAddProductOpen(true)} />
+                  </View>
+                )}
               </>
             )}
             <View style={styles.entryActionCell}>
