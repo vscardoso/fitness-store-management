@@ -589,10 +589,10 @@ function ReceberCompra() {
             <Text style={styles.cardTitle}>Lançar em</Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={{ flex: 1 }}>
-                <AppButton variant={target ? 'outlined' : 'primary'} size="md" fullWidth label="Compra nova" onPress={() => setTarget(null)} />
+                <AppButton variant={target ? 'outlined' : 'primary'} size="md" fullWidth oneLine label="Compra nova" onPress={() => setTarget(null)} />
               </View>
               <View style={{ flex: 1 }}>
-                <AppButton variant={target ? 'primary' : 'outlined'} size="md" fullWidth label="Entrada que já existe" onPress={() => setEntrySheet(true)} />
+                <AppButton variant={target ? 'primary' : 'outlined'} size="md" fullWidth oneLine label="Entrada existente" onPress={() => setEntrySheet(true)} />
               </View>
             </View>
             {!target && !!suggested && (
@@ -614,8 +614,8 @@ function ReceberCompra() {
               <View style={{ gap: 8 }} testID="cash-first">
                 <Text style={styles.cardTitle}>Quem paga as peças novas</Text>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <View style={{ flex: 1 }}><AppButton variant={cashFirst ? 'primary' : 'outlined'} size="md" fullWidth label={`${targetAcc.name} + Caixa`} onPress={() => setCashFirst(true)} /></View>
-                  <View style={{ flex: 1 }}><AppButton variant={cashFirst ? 'outlined' : 'primary'} size="md" fullWidth label={`Só ${targetAcc.name}`} onPress={() => setCashFirst(false)} /></View>
+                  <View style={{ flex: 1 }}><AppButton variant={cashFirst ? 'primary' : 'outlined'} size="md" fullWidth oneLine label={`${targetAcc.name} + Caixa`} onPress={() => setCashFirst(true)} /></View>
+                  <View style={{ flex: 1 }}><AppButton variant={cashFirst ? 'outlined' : 'primary'} size="md" fullWidth oneLine label={`Só ${targetAcc.name}`} onPress={() => setCashFirst(false)} /></View>
                 </View>
                 <Text style={styles.muted}>
                   {cashFirst
@@ -667,15 +667,17 @@ function ReceberCompra() {
             const chosen = freightFrom === 'same' ? sameAcc : typeof freightFrom === 'number' ? finance.accounts.find((a) => a.id === freightFrom) : undefined;
             return (
               <View style={styles.card} testID="freight-paid-from">
-                <Text style={styles.cardTitle}>De onde saíram as despesas ({formatCurrency(draft.freight)})</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  <Choice on={freightFrom === 'same'} label={sameAcc ? `Mesma da compra (${sameAcc.name})` : 'Mesma conta da compra'}
+                <Text style={styles.cardTitle}>De onde saíram as despesas</Text>
+                <View style={{ gap: 8 }}>
+                  <Choice block on={freightFrom === 'same'} label={sameAcc ? `${sameAcc.name} · mesma da compra` : 'Mesma conta da compra'}
+                    detail={sameAcc ? formatCurrency(sameAcc.balance) : undefined} negative={!!sameAcc && sameAcc.balance < 0}
+                    a11y={sameAcc ? `Mesma conta da compra, ${sameAcc.name}, saldo ${formatCurrency(sameAcc.balance)}` : undefined}
                     onPress={() => setFreightFrom('same')} />
                   {finance.accounts.filter((a) => a.kind !== 'card' && a.id !== sameAcc?.id).map((a) => (
-                    <Choice key={a.id} on={freightFrom === a.id} label={`${a.name} · ${formatCurrency(a.balance)}`}
+                    <Choice key={a.id} block on={freightFrom === a.id} label={a.name} detail={formatCurrency(a.balance)} negative={a.balance < 0}
                       onPress={() => setFreightFrom(a.id)} />
                   ))}
-                  <Choice on={freightFrom === 'outside'} label="Não saiu das contas do app" onPress={() => setFreightFrom('outside')} />
+                  <Choice block on={freightFrom === 'outside'} label="Não saiu das contas do app" onPress={() => setFreightFrom('outside')} />
                 </View>
                 <Text style={styles.muted}>
                   {chosen ? `Sai ${formatCurrency(draft.freight)} de ${chosen.name}.`

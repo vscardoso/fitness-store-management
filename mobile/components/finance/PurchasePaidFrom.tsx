@@ -14,15 +14,27 @@ import { formatCurrency } from '@/utils/format';
 import { Colors, theme } from '@/constants/Colors';
 import { splitPurchase } from '@/utils/purchaseSplit';
 import { useBrandingColors } from '@/store/brandingStore';
+import { FitText } from '@/components/ui/PriceDisplay';
 
-/** Uma opção da escolha (só uma marcada): marcada = borda e fundo da loja + visto; tocar de novo NÃO desmarca. */
-export function Choice({ on, label, a11y, onPress }: { on: boolean; label: string; a11y?: string; onPress: () => void }) {
+/**
+ * Uma opção da escolha (só uma marcada): marcada = borda e fundo da loja + visto; tocar de novo NÃO desmarca.
+ * `block`: linha inteira, uma por linha, todas da mesma largura (lista de contas com nome longo e saldo).
+ * `detail`: o valor à direita da linha (o saldo da conta), em vermelho quando `negative`.
+ */
+export function Choice({ on, label, a11y, onPress, block, detail, negative }: {
+  on: boolean; label: string; a11y?: string; onPress: () => void; block?: boolean; detail?: string; negative?: boolean;
+}) {
   const brand = useBrandingColors();
   return (
-    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={a11y ?? label}
-      style={({ pressed }) => [styles.choice, on && { borderColor: brand.primary, backgroundColor: brand.primary + '14' }, pressed && { opacity: 0.75 }]}>
-      <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={on ? brand.primary : Colors.light.textTertiary} />
-      <Text style={[styles.choiceText, on && { color: brand.primary, fontWeight: theme.fontWeight.bold }]}>{label}</Text>
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on}
+      accessibilityLabel={a11y ?? (detail ? `${label}, ${detail}` : label)}
+      style={({ pressed }) => [styles.choice, block && styles.choiceBlock, on && { borderColor: brand.primary, backgroundColor: brand.primary + '14' }, pressed && { opacity: 0.75 }]}>
+      <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={block ? 20 : 18} color={on ? brand.primary : Colors.light.textTertiary} />
+      <Text style={[styles.choiceText, block && styles.choiceLabelBlock, on && { color: brand.primary, fontWeight: theme.fontWeight.bold }]}>{label}</Text>
+      {!!detail && (
+        <FitText size={theme.fontSize.sm} minSize={12}
+          style={[styles.choiceDetail, negative && { color: Colors.light.error }]}>{detail}</FitText>
+      )}
     </Pressable>
   );
 }
@@ -69,7 +81,7 @@ export default function PurchasePaidFrom({ value, onChange, amount, entryDate }:
         {accounts.map((a) => {
           const on = value.accountId === a.id && !value.outside && !value.withCash;
           return (
-            <Choice key={a.id} on={on} label={`${a.name} · ${formatCurrency(a.balance)}`}
+            <Choice key={a.id} block on={on} label={a.name} detail={formatCurrency(a.balance)} negative={a.balance < 0}
               a11y={`Pago com ${a.name}, saldo ${formatCurrency(a.balance)}`}
               onPress={() => pick({ accountId: a.id, outside: false, withCash: false })} />
           );
@@ -77,13 +89,13 @@ export default function PurchasePaidFrom({ value, onChange, amount, entryDate }:
         {cash && accounts.filter((a) => a.kind === 'bank').map((b) => {
           const on = value.accountId === b.id && !!value.withCash && !value.outside;
           return (
-            <Choice key={`cash-${b.id}`} on={on} label={`${b.name} + Caixa (gaveta)`} a11y={`Pago com o dinheiro do caixa e o resto de ${b.name}`}
+            <Choice key={`cash-${b.id}`} block on={on} label={`${b.name} + Caixa (gaveta)`} a11y={`Pago com o dinheiro do caixa e o resto de ${b.name}`}
               onPress={() => pick({ accountId: b.id, outside: false, withCash: true })} />
           );
         })}
-        <Choice on={value.outside} label="Não saiu das contas do app"
+        <Choice block on={value.outside} label="Não saiu das contas do app"
           onPress={() => pick({ accountId: null, outside: true, withCash: false })} />
-        <Choice on={!value.outside && !value.accountId} label="Escolher depois"
+        <Choice block on={!value.outside && !value.accountId} label="Escolher depois"
           a11y="Escolher a conta depois: a compra fica em Compras sem conta"
           onPress={() => pick(NO_PURCHASE_PAYMENT)} />
       </View>
@@ -121,9 +133,12 @@ export default function PurchasePaidFrom({ value, onChange, amount, entryDate }:
 const styles = StyleSheet.create({
   wrap: { marginBottom: theme.spacing.md },
   label: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold, color: Colors.light.text, marginBottom: theme.spacing.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm },
+  chips: { gap: theme.spacing.sm },   // uma opção por linha, todas da mesma largura
   choice: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 12, borderRadius: 10,
     borderWidth: 1.5, borderColor: Colors.light.border, backgroundColor: Colors.light.card },
+  choiceBlock: { alignSelf: 'stretch', gap: 10, minHeight: 48, paddingHorizontal: 14 },
   choiceText: { fontSize: theme.fontSize.sm, color: Colors.light.text },
+  choiceLabelBlock: { flex: 1 },
+  choiceDetail: { fontWeight: theme.fontWeight.semibold, color: Colors.light.textSecondary, textAlign: 'right' },
   help: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary, marginTop: theme.spacing.sm },
 });
