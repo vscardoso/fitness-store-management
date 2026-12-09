@@ -42,7 +42,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import { getCategories } from '@/services/categoryService';
 import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
-import { getGroupedProducts } from '@/services/productService';
+import { getGroupedProducts, getProductById } from '@/services/productService';
 import { receivePurchase, type ReceivePurchaseResult } from '@/services/purchaseService';
 import { getSupplierProducts, getSuppliers } from '@/services/supplierService';
 import { useBrandingColors } from '@/store/brandingStore';
@@ -111,7 +111,9 @@ function ReceberCompra() {
   const [scanSecs, setScanSecs] = useState(0);
   const [photoJob, setPhotoJob] = useState<{ done: number; total: number } | null>(null);   // enviando as fotos dos produtos novos
   const openedScan = useRef(false);
-  const params = useLocalSearchParams<{ scan?: string; entry?: string }>();
+  const params = useLocalSearchParams<{ scan?: string; entry?: string; product?: string }>();
+  const productParam = Number(params.product) || 0;               // vem do detalhe do produto ("Nova cor ou tamanho", "Dar entrada"): a folha da peça já abre
+  const appliedProduct = useRef(false);
   const entryParam = Number(params.entry) || 0;                 // vem do detalhe da entrada: as peças entram nela
   const appliedEntry = useRef(false);
   const [aiPreset, setAiPreset] = useState<ScanPreset | null>(null);      // o que o Scanner IA sugeriu para a peça nova
@@ -390,6 +392,15 @@ function ReceberCompra() {
       .catch(() => showToast('Não consegui abrir essa entrada. Você pode lançar como compra nova.'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entryParam, draft]);
+
+  useEffect(() => {
+    if (!productParam || !draft || appliedProduct.current) return;
+    appliedProduct.current = true;
+    getProductById(productParam, SKIP)
+      .then((p) => openBought({ product_id: p.id, product_name: p.name } as SupplierProduct))
+      .catch(() => showToast('Não consegui abrir essa peça. Digite o nome dela.'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productParam, draft]);
 
   const aiSameAsExisting = async () => {
     if (!aiDup) return;
@@ -719,7 +730,7 @@ function ReceberCompra() {
   // ════════════════════════════ início ════════════════════════════
   return (
     <View style={styles.container}>
-      <PageHeader title="Receber compra" subtitle={draft.date === dateToIso(new Date()) ? `Hoje, ${todayBr().slice(0, 5)}` : draft.date.split('-').reverse().join('/')} showBackButton backFallback={entryParam ? `/entries/${entryParam}` : '/(tabs)/more'} />
+      <PageHeader title="Receber compra" subtitle={draft.date === dateToIso(new Date()) ? `Hoje, ${todayBr().slice(0, 5)}` : draft.date.split('-').reverse().join('/')} showBackButton backFallback={entryParam ? `/entries/${entryParam}` : productParam ? `/products/${productParam}` : '/(tabs)/more'} />
       <ScrollView contentContainerStyle={[styles.content, desktop, { paddingBottom: 130 }]} keyboardShouldPersistTaps="handled">
         {!!target && (
           <View style={[styles.card, { borderColor: brand.primary }]} testID="entry-banner">

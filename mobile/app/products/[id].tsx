@@ -24,6 +24,7 @@ import { getProductStock } from '@/services/inventoryService';
 import { getProductVariants, getVariantGrid, formatVariantLabel, deleteVariant } from '@/services/productVariantService';
 import { parseApiError } from '@/utils/apiError';
 import AddProductToEntryModal from '@/components/entries/AddProductToEntryModal';
+import { FEATURES } from '@/constants/features';
 import { variantCodeText } from '@/utils/shortCode';
 import { useAuth } from '@/hooks/useAuth';
 import { isAdminRole, isManagerRole } from '@/utils/roles';
@@ -423,7 +424,7 @@ export default function ProductDetailsScreen() {
     const items: any[] = (product as any)?.entry_items ?? [];
     return items.reduce((best: any, e: any) => (!best || (e.entry_id ?? 0) > (best.entry_id ?? 0) ? e : best), null);
   })();
-  const openNewVariant = () => (lastEntry ? setNewVariantOpen(true) : goToEntry());
+  const openNewVariant = () => (FEATURES.receberCompra || !lastEntry ? goToEntry() : setNewVariantOpen(true));
   // Ajustar quantidade: só o admin, e pela conferência (conta a peça, baixa FIFO com motivo registrado)
   const productCode = (() => {
     const code = (variants ?? []).map((v: any) => variantCodeText(v)).find(Boolean) as string | undefined;
@@ -448,14 +449,14 @@ export default function ProductDetailsScreen() {
       <View style={{ flex: 1 }}>
         <Text style={[styles.newVariantTitle, { color: brandingColors.primary }]}>Nova cor ou tamanho</Text>
         <Text style={styles.newVariantSub}>
-          {lastEntry ? `Mesmo produto, entra na entrada ${lastEntry.entry_code ?? ''} com quantidade e custo` : 'Mesmo produto: abre uma entrada nova com quantidade e custo'}
+          {FEATURES.receberCompra ? 'Mesmo produto: lance a cor ou o tamanho novo na Receber compra, com quantidade e custo' : lastEntry ? `Mesmo produto, entra na entrada ${lastEntry.entry_code ?? ''} com quantidade e custo` : 'Mesmo produto: abre uma entrada nova com quantidade e custo'}
         </Text>
       </View>
     </TouchableOpacity>
   );
 
   const goToEntry = () =>
-    router.push({
+    FEATURES.receberCompra ? router.push({ pathname: '/receber', params: { product: String(productId) } } as any) : router.push({
       pathname: '/entries/add',
       params: {
         fromCatalog: 'true',
@@ -1286,7 +1287,7 @@ export default function ProductDetailsScreen() {
         onConfirm={(ids) => removeVariantsMutation.mutate(ids)}
       />
 
-      {!!lastEntry && (
+      {!FEATURES.receberCompra && !!lastEntry && (
         <AddProductToEntryModal
           visible={newVariantOpen}
           entryId={lastEntry.entry_id}

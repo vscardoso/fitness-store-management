@@ -59,17 +59,30 @@ t('a lista não guarda arquivo que deixou de chamar o assistente', () => {
   const sobra = Object.keys(PERMITIDOS).filter((f) => !chamadores.includes(f));
   assert.deepEqual(sobra, [], `tire da lista: ${sobra.join(', ')}`);
 });
-t('detalhe da entrada de compra: "Produto novo" abre a Receber compra com a entrada e o botão duplicado some', () => {
+t('detalhe da entrada: "Produto novo" abre a Receber compra com a entrada; o seletor antigo só existe com a chave desligada', () => {
   const src = readFileSync(join(raiz, 'app/entries/[id].tsx'), 'utf8');
   assert.equal((src.match(/pathname: '\/receber', params: \{ entry: String\(entryId\) \}/g) ?? []).length, 1);
   assert.match(src, /label="Produto novo"/);
-  // o seletor antigo só existe fora da Receber compra (entradas que ela não recebe: estoque inicial, ajuste, devolução...)
-  assert.match(src, /\{!receberNaTelaNova && \(\s*<View style=\{styles\.entryActionCell\}>\s*<AppButton label="Produto já cadastrado"/);
+  assert.match(src, /\{!FEATURES\.receberCompra && \(\s*<View style=\{styles\.entryActionCell\}>\s*<AppButton label="Produto já cadastrado"/);
+  // entrada que a Receber compra não recebe (ajuste, estoque inicial, devolução) não mostra botão de lançar peça com a chave ligada
+  assert.match(src, /isManagerRole\(user\?\.role\) && \(!FEATURES\.receberCompra \|\| receberNaTelaNova\)/);
   assert.match(src, /receberNaTelaNova = FEATURES\.receberCompra && \(entry\.entry_type === 'local' \|\| entry\.entry_type === 'online'\)/);
 });
-t('a Receber compra lê a entrada da rota', () => {
+t('detalhe do produto: "Nova cor ou tamanho" e "Dar entrada" abrem a Receber compra com a peça, sem o seletor antigo', () => {
+  const src = readFileSync(join(raiz, 'app/products/[id].tsx'), 'utf8');
+  assert.match(src, /FEATURES\.receberCompra \? router\.push\(\{ pathname: '\/receber', params: \{ product: String\(productId\) \} \} as any\)/);
+  assert.match(src, /openNewVariant = \(\) => \(FEATURES\.receberCompra \|\| !lastEntry \? goToEntry\(\) : setNewVariantOpen\(true\)\)/);
+  assert.match(src, /\{!FEATURES\.receberCompra && !!lastEntry && \(\s*<AddProductToEntryModal/);
+});
+t('o seletor antigo (AddProductToEntryModal) só é desenhado com a chave desligada', () => {
+  const donos = arquivos.filter((f) => /<AddProductToEntryModal/.test(readFileSync(f, 'utf8'))).map((f) => relative(raiz, f).replaceAll('\\', '/')).filter((f) => f !== 'components/entries/AddProductToEntryModal.tsx');
+  assert.deepEqual(donos.sort(), ['app/entries/[id].tsx', 'app/products/[id].tsx']);
+});
+t('a Receber compra lê a entrada e a peça da rota', () => {
   const src = readFileSync(join(raiz, 'app/receber/index.tsx'), 'utf8');
   assert.match(src, /params\.entry/);
   assert.match(src, /getStockEntryById\(entryParam\)/);
+  assert.match(src, /params\.product/);
+  assert.match(src, /getProductById\(productParam, SKIP\)/);
 });
 console.log(`${n} testes de Novo produto só na Receber compra passaram`);

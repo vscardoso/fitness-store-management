@@ -769,7 +769,7 @@ export default function StockEntryDetailsScreen() {
   }
 
   // Garantir que entry existe antes de usar
-  // Só entrada de compra (local ou online) recebe mais peças pela Receber compra; as outras (estoque inicial, ajuste, devolução...) seguem no caminho antigo
+  // Só entrada de compra (local ou online) recebe mais peças pela Receber compra (regra do servidor); nas outras (estoque inicial, ajuste, devolução...) os botões de lançar peça não aparecem
   const receberNaTelaNova = FEATURES.receberCompra && (entry.entry_type === 'local' || entry.entry_type === 'online');
   const { bestSellers, slowMovers } = analyzeProducts(entry?.entry_items || []);
 
@@ -995,7 +995,7 @@ export default function StockEntryDetailsScreen() {
           </Text>
           {/* Ações da entrada: mesmo botão do app em grade de duas colunas (antes eram cinco estilos diferentes e quebra irregular) */}
           <View style={styles.entryActionGrid}>
-            {isManagerRole(user?.role) && (
+            {isManagerRole(user?.role) && (!FEATURES.receberCompra || receberNaTelaNova) && (
               <>
                 <View style={styles.entryActionCell}>
                   <AppButton
@@ -1010,8 +1010,8 @@ export default function StockEntryDetailsScreen() {
                     }}
                   />
                 </View>
-                {/* Na Receber compra a mesma busca acha a peça nova e a já cadastrada: um botão só. O seletor antigo fica para as entradas que ela não recebe. */}
-                {!receberNaTelaNova && (
+                {/* Na Receber compra a mesma busca acha a peça nova e a já cadastrada: um botão só. O seletor antigo só existe com a chave desligada. */}
+                {!FEATURES.receberCompra && (
                   <View style={styles.entryActionCell}>
                     <AppButton label="Produto já cadastrado" icon="add-circle-outline" variant="outlined" fullWidth oneLine onPress={() => setAddProductOpen(true)} />
                   </View>
