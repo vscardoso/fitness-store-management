@@ -6,10 +6,13 @@ Para ver na tela o que vai para produção ANTES de publicar. Backend e banco de
 
 ## Um comando (PowerShell, na raiz do projeto)
 
-- `.mbiente-teste.ps1` sobe tudo com o código ATUAL (refaz o app, uns 3 a 5 min; cria a loja de exemplo na primeira vez).
-- `.mbiente-teste.ps1 -SemBuild` sobe reaproveitando o app já gerado (rápido).
-- `.mbiente-teste.ps1 -Recriar` apaga o banco de teste e refaz a loja de exemplo.
-- `.mbiente-teste.ps1 parar` desliga; `.mbiente-teste.ps1 status` mostra o que está no ar.
+- `.\ambiente-teste.ps1` sobe tudo com o código ATUAL (refaz o app, uns 3 a 5 min; cria a loja de exemplo na primeira vez).
+- `.\ambiente-teste.ps1 -SemBuild` sobe reaproveitando o app já gerado (rápido).
+- `.\ambiente-teste.ps1 -Recriar` apaga o banco de teste e refaz a loja de exemplo.
+- `.\ambiente-teste.ps1 parar` desliga; `.\ambiente-teste.ps1 status` mostra o que está no ar.
+- `.\ambiente-teste.ps1 conferir` só confere se o código desta pasta contém a `origin/main`.
+
+**Trava (09/12/2026):** o SIT é a `main` com as chaves ligadas, nunca uma branch que ficou para trás. Se a branch não contém a `origin/main`, o script RECUSA subir e mostra quantos commits faltam (`git fetch origin; git rebase origin/main`). `-SemChecarMain` sobe mesmo assim, só para comparar; o que se vê assim não vale como teste do que está em produção. Regras completas em `docs/COORDENACAO.md`.
 
 Depois abra `http://127.0.0.1:8081` (NÃO `:8000`, que é só a API e mostra "Not Found"). Logs em `ambiente-teste-logs/` (ignorado pelo git).
 Mudou o código? Rode de novo sem `-SemBuild` (o app precisa ser gerado de novo).

@@ -14,10 +14,25 @@ Duas sessões trabalham no mesmo repositório, na branch `main`:
 5. Ao fim da tarefa: commit em português, push e acompanhar os workflows (Deploy VPS, Deploy App Web). Atualizar a tabela abaixo no mesmo commit.
 6. Nunca commitar segredo: o repositório é público. Documentar só o NOME da variável e onde ela fica.
 
+## Como não voltar a divergir (09/12/2026)
+
+Em novembro o lado PC passou a integrar numa branch longa (`dev/receber-compra`, o "SIT") e em worktrees `setor/*`, enquanto a nuvem seguia na `main`. Em 09/12 o SIT estava 116 commits atrás e 88 à frente da `main`, o condicional existia duas vezes e juntar as duas linhas dava 69 arquivos em conflito. As regras 1 a 6 já impediam isso; faltava o resto abaixo.
+
+7. **Uma linha só: a `main`.** Nada de branch longa. Branch de trabalho (`local/<tema>` ou `nuvem/<tema>`) vive no máximo 2 dias, começa e termina na `main` (rebase antes de cada push) e vai para o GitHub no fim de toda sessão. Branch que só existe no PC não existe.
+8. **O SIT não é uma branch: é a `main` (ou uma branch curta que a contém) com as chaves ligadas.** `.\ambiente-teste.ps1` recusa subir código que não contém `origin/main`; `.\ambiente-teste.ps1 conferir` só confere. Assim o SIT nunca fica atrás de produção.
+9. **Trabalho pela metade entra na `main` atrás de chave** (`mobile/constants/features.ts`, falsa em produção; o SIT liga com `EXPO_PUBLIC_FEATURES`). Não se guarda em branch esperando ficar pronto.
+10. **Um escritor por área.** Antes de começar, ler a tabela abaixo e registrar a tarefa com dono e arquivos. Se a área já tem dono, falar com o Victor. Foi assim que o condicional virou dois.
+11. **Nunca cherry-pick entre linhas.** Ele cria um commit gêmeo com outro SHA que depois conflita. Mover trabalho é merge ou rebase; para subir só uma parte, dividir em branches menores.
+12. **Log de sessão fora do `CLAUDE.md`.** O `CLAUDE.md` guarda regras estáveis; o que foi feito na sessão vai em `docs/log/AAAA-MM-DD-quem.md` (um arquivo por sessão, sem conflito).
+13. **Começo e fim de sessão.** Começar com `.\scripts\status_linhas.ps1` (cada branch: atrás e à frente da `main`, parada há quanto tempo, se só existe no PC) e `git pull --rebase origin main`; terminar com push. O workflow `Branches defasadas` roda todo dia e falha (e-mail do GitHub) quando uma branch passa de 20 commits atrás da `main`.
+14. **Migração Alembic.** O teste `backend/tests/test_alembic_uma_cabeca.py` falha no CI se houver mais de uma cabeça.
+
 ## Quem faz o quê
 
 | Tarefa | Dono | Estado | Arquivos |
 |---|---|---|---|
+| Igualar o SIT à `main` e portar, em lotes, o que só existe nele (segurança, modo de desconto, cliente na hora, troca, UX por setor) | PC | em andamento desde 09/12/2026; inventário e lotes em `docs/log/2026-12-09-pc-inventario-sit.md` | ver o inventário |
+| Condicional: vale o da `main` (remodelado pela nuvem em 04 e 08/12, com o checkout do PDV); do SIT só entra o que a `main` não tem (bipar no recebimento, "O que não voltou", peças extras no envio) | PC e Nuvem (combinar antes de mexer) | decidido pelo Victor em 09/12/2026 | `mobile/app/(tabs)/conditional/*`, `backend/app/services/conditional_shipment.py` |
 | WhatsApp Cloud API: modelos, migração, webhook (assinatura, idempotência), testes com eventos simulados | Nuvem | PRONTO (base): rota `GET/POST /webhooks/whatsapp-cloud`, migração `20261023_whatsapp_cloud`, script `scripts/wa_cloud_vincular_numero.py`; 23 testes SQLite + 2 no Postgres. Sem os segredos o webhook responde 503 (recusa tudo) | `backend/app/models/whatsapp_cloud.py`, `backend/app/services/whatsapp_cloud_service.py`, `backend/app/webhooks/whatsapp_cloud.py`, `backend/scripts/wa_cloud_vincular_numero.py`, `backend/tests/test_whatsapp_cloud.py`, `backend/tests/pg/test_whatsapp_cloud_postgres.py` |
 | Meta (app, número 3433050261, webhook no painel), tokens e `.env.prod` no VPS | PC | aguardando o Victor dizer em que passo da Meta está (13.4); variáveis nomeadas em `docs/whatsapp-cloud-plano.md` | VPS, painel da Meta |
 | Custo por lote | PC | publicado (ab779c9), migração aplicada em produção | ver CLAUDE.md |

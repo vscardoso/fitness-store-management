@@ -1,0 +1,23 @@
+name: Branches defasadas
+
+# Todo dia, e quando alguém quiser, confere se alguma branch do GitHub está longe demais da main.
+# Falhar aqui manda e-mail do GitHub: é o aviso para as duas sessões (PC e nuvem) não voltarem a divergir.
+# Regra completa: docs/COORDENACAO.md (itens 7 a 13).
+
+on:
+  schedule:
+    - cron: '17 9 * * *' # 06:17 em Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  defasadas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Conferir branches
+        run: bash scripts/branches_defasadas.sh

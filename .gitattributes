@@ -1,1 +1,3 @@
 *.sh text eol=lf
+# CLAUDE.md recebe linhas das duas sessões; "union" junta os dois lados em vez de parar o merge/rebase em conflito.
+CLAUDE.md merge=union

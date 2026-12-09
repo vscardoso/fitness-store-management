@@ -6,10 +6,13 @@
 #   .\ambiente-teste.ps1 -Recriar        apaga o banco de teste e refaz a loja de exemplo
 #   .\ambiente-teste.ps1 parar           desliga tudo
 #   .\ambiente-teste.ps1 status          mostra o que está no ar
+#   .\ambiente-teste.ps1 conferir        só confere se este código contém a origin/main (o SIT nunca fica atrás de produção)
+#   -SemChecarMain                       sobe mesmo atrás da main (só para comparar; o teste NÃO vale como o de produção)
 param(
-  [ValidateSet('subir', 'parar', 'status')][string]$Acao = 'subir',
+  [ValidateSet('subir', 'parar', 'status', 'conferir')][string]$Acao = 'subir',
   [switch]$SemBuild,
-  [switch]$Recriar
+  [switch]$Recriar,
+  [switch]$SemChecarMain
 )
 $ErrorActionPreference = 'Stop'
 $Raiz = $PSScriptRoot
@@ -38,6 +41,30 @@ function No-Ar([string]$url) {
   try { (Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch { $false }
 }
 
+# Trava: o SIT é a main com as chaves ligadas. Código que não contém a origin/main está atrás de produção e o teste não vale.
+function Conferir-Main {
+  $antes = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try {
+    & git -C $Raiz fetch origin main --quiet *> $null
+    & git -C $Raiz rev-parse --verify --quiet origin/main *> $null
+    if ($LASTEXITCODE -ne 0) { Write-Host 'Aviso: não achei origin/main; não consegui conferir se este código contém a main.'; return $true }
+    & git -C $Raiz merge-base --is-ancestor origin/main HEAD *> $null
+    if ($LASTEXITCODE -eq 0) { return $true }
+    $atras = (& git -C $Raiz rev-list --count HEAD..origin/main)
+    $branch = (& git -C $Raiz rev-parse --abbrev-ref HEAD)
+    Write-Host ''
+    Write-Host "RECUSADO: a branch '$branch' está $atras commit(s) atrás da main (produção)." -ForegroundColor Red
+    Write-Host 'Testar assim valida uma versão que não é a de produção. Atualize primeiro:  git fetch origin; git rebase origin/main' -ForegroundColor Red
+    Write-Host 'Para subir mesmo assim (só para comparar): -SemChecarMain.'
+    return $false
+  } finally { $ErrorActionPreference = $antes }
+}
+
+if ($Acao -eq 'conferir') {
+  if (-not (Conferir-Main)) { throw 'Atualize a branch com a main antes de testar.' }
+  Write-Host 'OK: este código contém a origin/main (não está atrás de produção).'
+  return
+}
 if ($Acao -eq 'parar') { Parar-Servidores; Write-Host 'Ambiente de teste desligado.'; return }
 if ($Acao -eq 'status') {
   Write-Host ("API  {0}: {1}" -f $Api, $(if (No-Ar "$Api/health") { 'no ar' } else { 'fora' }))
@@ -45,6 +72,7 @@ if ($Acao -eq 'status') {
   return
 }
 
+if (-not $SemChecarMain -and -not (Conferir-Main)) { throw 'Atualize a branch com a main antes de subir o SIT (ou use -SemChecarMain só para comparar).' }
 if (-not (Test-Path $Py)) { throw "Python do backend não encontrado em $Py (crie o venv do backend primeiro)." }
 New-Item -ItemType Directory -Force $Logs | Out-Null
 Parar-Servidores
