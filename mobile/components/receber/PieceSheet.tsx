@@ -24,7 +24,7 @@ import { moneyInput, parseMoneyBr, toMoneyField } from '@/utils/cashMoney';
 import { formatCurrency } from '@/utils/format';
 import {
   NO_SIZE, cleanSize, defaultSizesFor, gridOfProduct, linesToQuantities, quantitiesToFlat, quantitiesToLines, quantitiesTotal, sheetProblem,
-  sortSizes, suggestCategory, visibleCells, visibleQuantities, zeroLeftovers, zeroNotice,
+  sizesOfColor, sizesOfProduct, sortSizes, suggestCategory, visibleCells, visibleQuantities, zeroLeftovers, zeroNotice,
   type ReceiveItem, type SupplierRef, type VariantInfo,
 } from '@/utils/receivePurchase';
 
@@ -114,7 +114,8 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
     setHasVariants(!soloPiece);
     setSingle(soloPiece ? (q['']?.[''] ?? 0) : 0);
     const aiSize = isNewModel && !it ? model.preset?.size : undefined;       // volume lido na embalagem (perfume)
-    const sizesBase = it ? sortSizes(lineSizes.length ? lineSizes : knownSizes) : (aiSize ? [aiSize] : (isNewModel ? defaultSizesFor(cat?.name) : knownSizes));
+    // peça cadastrada: só vêm marcados os tamanhos que ELA TEM (os padrões P M G GG continuam na lista, desmarcados); peça nova: o padrão da categoria
+    const sizesBase = it ? sortSizes(lineSizes.length ? lineSizes : knownSizes) : (aiSize ? [aiSize] : (isNewModel ? defaultSizesFor(cat?.name) : sizesOfProduct(model.variants)));
     setSizesSel(sizesBase);
     const aiColor = isNewModel && !it ? model.preset?.color : undefined;
     setColorsSel(aiColor ? [aiColor] : lineColors);
@@ -215,7 +216,12 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
       setColorSizes((cur) => { const { [c]: _gone, ...rest } = cur; return rest; });
     } else {
       setColorsSel((cur) => [...cur, c]);
-      setColorSizes((cur) => (cur[c] ? cur : { ...cur, [c]: [...sizesSel] }));
+      // os tamanhos que essa cor já tem (Preto só em M abre só com M); outro tamanho a pessoa marca no bloco da cor
+      setColorSizes((cur) => {
+        if (cur[c]) return cur;
+        const own = model ? sizesOfColor(model.variants, c) : [];
+        return { ...cur, [c]: own.length ? own : [...sizesSel] };
+      });
     }
   };
 
@@ -292,15 +298,15 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
                 <Text style={styles.label}>Categoria</Text>
                 <View style={styles.chips}>
                   {categories.map((c) => (
-                    <TouchableOpacity key={c.id} style={[styles.chip, c.id === categoryId && { borderColor: brand.primary, backgroundColor: brand.primary + '14' }]}
-                      onPress={() => switchCategory(c, true)} accessibilityRole="radio" accessibilityState={{ selected: c.id === categoryId }}>
-                      <Text style={[styles.chipText, c.id === categoryId && { color: brand.primary }]}>
-                        {c.name}{c.id === suggestedId && !catTouched ? '  · sugerida' : ''}
-                      </Text>
+                    <TouchableOpacity key={c.id} style={[styles.chip, styles.catChip, c.id === categoryId && { borderColor: brand.primary, backgroundColor: brand.primary + '14' }]}
+                      onPress={() => switchCategory(c, true)} accessibilityRole="radio" accessibilityState={{ selected: c.id === categoryId }}
+                      accessibilityLabel={c.id === suggestedId && !catTouched ? `${c.name}, sugerida` : c.name}>
+                      <Text style={[styles.chipText, c.id === categoryId && { color: brand.primary }]}>{c.name}</Text>
+                      {c.id === suggestedId && !catTouched && <Text style={[styles.chipSub, c.id === categoryId && { color: brand.primary }]}>sugerida pelo nome</Text>}
                     </TouchableOpacity>
                   ))}
                   {!!onCreateCategory && (
-                    <TouchableOpacity style={[styles.chip, { borderColor: brand.primary, borderStyle: 'dashed' }]} onPress={() => { setNewCatOpen((v) => !v); setNewCatError(''); }}
+                    <TouchableOpacity style={[styles.chip, styles.catChip, { borderColor: brand.primary, borderStyle: 'dashed' }]} onPress={() => { setNewCatOpen((v) => !v); setNewCatError(''); }}
                       accessibilityRole="button" accessibilityLabel="Criar uma categoria nova" testID="new-category-chip">
                       <Text style={[styles.chipText, { color: brand.primary }]}>+ Nova categoria</Text>
                     </TouchableOpacity>
@@ -319,16 +325,12 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
                 )}
               </View>
 
-              <View style={styles.photoRow} testID="piece-photo">
-                {photoUri ? <Image source={{ uri: photoUri }} style={styles.photoThumb} accessibilityLabel="Foto da peça" /> : (
-                  <View style={[styles.photoThumb, styles.photoEmpty]}><Ionicons name="camera-outline" size={26} color={Colors.light.textTertiary} /></View>
-                )}
-                <View style={{ flex: 1, gap: 6 }}>
-                  <Text style={styles.label}>Foto da peça{photoUri ? '' : ' (opcional)'}</Text>
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <View style={{ flex: 1 }}><AppButton variant="outlined" size="sm" fullWidth icon="camera-outline" label={photoUri ? 'Trocar foto' : 'Tirar foto'} onPress={() => takePhoto('camera')} /></View>
-                    <View style={{ flex: 1 }}><AppButton variant="outlined" size="sm" fullWidth icon="images-outline" label="Galeria" onPress={() => takePhoto('gallery')} /></View>
-                  </View>
+              <View testID="piece-photo">
+                <Text style={styles.label}>Foto da peça{photoUri ? '' : ' (opcional)'}</Text>
+                <View style={styles.photoRow}>
+                  {!!photoUri && <Image source={{ uri: photoUri }} style={styles.photoThumb} accessibilityLabel="Foto da peça" />}
+                  <View style={{ flex: 1 }}><AppButton variant="outlined" size="md" fullWidth icon="camera-outline" label={photoUri ? 'Trocar foto' : 'Tirar foto'} onPress={() => takePhoto('camera')} /></View>
+                  <View style={{ flex: 1 }}><AppButton variant="outlined" size="md" fullWidth icon="images-outline" label="Galeria" onPress={() => takePhoto('gallery')} /></View>
                 </View>
               </View>
             </>
@@ -338,12 +340,18 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
             <View>
               <Text style={styles.label}>Cores que este produto já tem</Text>
               <View style={styles.chips}>
-                {knownColors.map((c) => (
-                  <TouchableOpacity key={c} style={[styles.chip, colorsSel.includes(c) && { borderColor: brand.primary, backgroundColor: brand.primary + '14' }]}
-                    onPress={() => toggleKnownColor(c)} accessibilityRole="checkbox" accessibilityState={{ checked: colorsSel.includes(c) }}>
-                    <Text style={[styles.chipText, colorsSel.includes(c) && { color: brand.primary }]}>{c}</Text>
-                  </TouchableOpacity>
-                ))}
+                {knownColors.map((c) => {
+                  const on = colorsSel.includes(c);
+                  const has = model ? sizesOfColor(model.variants, c).map((s) => (s === NO_SIZE ? 'Único' : s)).join(' ') : '';
+                  return (
+                    <TouchableOpacity key={c} style={[styles.chip, styles.knownChip, on && { borderColor: brand.primary, backgroundColor: brand.primary + '14' }]}
+                      onPress={() => toggleKnownColor(c)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
+                      accessibilityLabel={has ? `${c}, já tem ${has}` : c}>
+                      <Text style={[styles.chipText, on && { color: brand.primary }]}>{c}</Text>
+                      {!!has && <Text style={[styles.chipSub, on && { color: brand.primary }]}>{has}</Text>}
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             </View>
           )}
@@ -426,12 +434,15 @@ const styles = StyleSheet.create({
   strong: { fontWeight: theme.fontWeight.bold, color: Colors.light.text },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderWidth: 1.5, borderColor: Colors.light.border, borderRadius: 999, backgroundColor: Colors.light.card },
-  chipText: { fontSize: 13, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
+  chipText: { fontSize: 13, fontWeight: theme.fontWeight.semibold, color: Colors.light.text, textAlign: 'center' },
+  knownChip: { alignItems: 'center', paddingVertical: 6 },
+  // categoria: duas por linha, mesma largura (a última sozinha ocupa a linha inteira), nome centralizado
+  catChip: { flexGrow: 1, flexBasis: '45%', alignItems: 'center', paddingVertical: 6 },
+  chipSub: { fontSize: 12, fontWeight: theme.fontWeight.semibold, color: Colors.light.textSecondary, textAlign: 'center' },
   pair: { flexDirection: 'row', gap: 10 },
   newCat: { gap: 8, marginTop: 10 },
-  photoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  photoThumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: Colors.light.backgroundSecondary },
-  photoEmpty: { alignItems: 'center', justifyContent: 'center' },
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  photoThumb: { width: 48, height: 48, borderRadius: 10, backgroundColor: Colors.light.backgroundSecondary },
   error: { fontSize: 12, fontWeight: theme.fontWeight.bold, color: Colors.light.error, marginTop: 4 },
   hint: { fontSize: 13, fontWeight: theme.fontWeight.semibold, color: Colors.light.textSecondary, textAlign: 'center' },
   singleBox: { gap: 6 },

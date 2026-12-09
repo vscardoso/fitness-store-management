@@ -85,4 +85,15 @@ t('a Receber compra lê a entrada e a peça da rota', () => {
   assert.match(src, /params\.product/);
   assert.match(src, /getProductById\(productParam, SKIP\)/);
 });
+t('Receber compra: "Nesta compra" vem ANTES do histórico do fornecedor (o que a pessoa lança primeiro fica no topo)', () => {
+  const src = readFileSync(join(raiz, 'app/receber/index.tsx'), 'utf8');
+  const cartao = src.indexOf('{!showResults && thisPurchase}');
+  const historico = src.indexOf('Já comprou de {draft.supplier.name}');
+  assert.ok(cartao > 0 && historico > 0, 'cartões não encontrados');
+  assert.ok(cartao < historico, '"Nesta compra" tem que ser desenhado antes de "Já comprou de"');
+  // durante a busca o resultado fica sob o campo e o cartão desce para depois dele
+  assert.match(src, /\)\) : \(showResults \? thisPurchase : null\)\}/);
+  // o cartão só existe com peça lançada
+  assert.match(src, /const thisPurchase = draft\.items\.length > 0 \? \(/);
+});
 console.log(`${n} testes de Novo produto só na Receber compra passaram`);

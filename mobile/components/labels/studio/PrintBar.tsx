@@ -1,6 +1,6 @@
 /**
  * Barra fixa de baixo: UM botão principal que muda conforme a etapa.
- *   edit       "Gerar PDF e imprimir" (gerar o PDF já salva a impressão: tira da fila e anda a folha)
+ *   edit       "Gerar PDF e imprimir" (gerar o PDF já salva a impressão: tira da fila e anda a folha, e já abre o compartilhar no mesmo toque)
  *   done       "Abrir o PDF e imprimir" (abre no Safari; de lá o Compartilhar entrega ao Label Expert)   [Compartilhar o arquivo PDF]   [Não saiu? Desfazer]   [Imprimir mais]
  */
 import React, { useMemo } from 'react';
@@ -55,7 +55,7 @@ export default function PrintBar({ p, summary }: Props) {
               <Text style={styles.primaryText}>{p.busy === 'generate' ? 'Gerando...' : 'Gerar PDF e imprimir'}</Text>
             </TouchableOpacity>
           </View>
-          <Text style={styles.sub}>Ao gerar o PDF, as etiquetas já contam como impressas e saem da fila. Se não saírem, use “Não saiu? Desfazer”.</Text>
+          <Text style={styles.sub}>Ao gerar, o PDF já abre para enviar à impressora e as etiquetas contam como impressas e saem da fila. Se não saírem, use “Não saiu? Desfazer”.</Text>
         </>
       ) : null}
 
@@ -65,7 +65,7 @@ export default function PrintBar({ p, summary }: Props) {
             PDF gerado e salvo{p.printedTotal > 0 ? `: ${p.printedTotal} etiqueta${p.printedTotal !== 1 ? 's' : ''}` : ''}
           </Text>
           <Text style={styles.sub}>
-            As etiquetas já estão marcadas como impressas. Toque em “Compartilhar o arquivo PDF”, depois em Imprimir e compartilhe com a impressora.
+            As etiquetas já estão marcadas como impressas. Se o compartilhar não abriu sozinho, toque em “Compartilhar o arquivo PDF”, depois em Imprimir e compartilhe com a impressora.
           </Text>
           {/* UM botão de PDF: Compartilhar o arquivo PDF (Victor, 12/11/2026). Sem Baixar nem Abrir. */}
           <PdfActions pdf={p.pdf} shareLabel="Compartilhar o arquivo PDF" />

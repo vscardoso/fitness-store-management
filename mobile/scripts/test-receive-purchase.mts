@@ -4,7 +4,7 @@ import {
   visibleCells, visibleQuantities, quantitiesToFlat, zeroLeftovers, zeroNotice,
   addGrade, buildPayload, paymentFields, cleanSize, colorTotal, discountTotal, emptyDraft, extraPerPiece, gradePresets, gridOfProduct, groupsBySupplier,
   itemPieces, linesToQuantities, defaultSizesFor, isPerfumeCategory, matchesName, quantitiesToLines, quantitiesTotal, removeItem, setQuantity, sheetProblem,
-  similarByTypo, sortSizes, suggestCategory, totals, upsertItem, supplierKey, type ReceiveItem,
+  similarByTypo, sortSizes, suggestCategory, totals, upsertItem, supplierKey, sizesOfProduct, sizesOfColor, NO_SIZE, type ReceiveItem,
 } from '../utils/receivePurchase.ts';
 
 let n = 0;
@@ -56,6 +56,30 @@ t('produto cadastrado sem cor e sem tamanho: grade "Sem cor" x "Único" e a peç
   // peça nova de tamanho único: cor escolhida, sem tamanho
   assert.deepEqual(quantitiesToLines({ Preto: { '': 2 } }, []), [{ variantId: undefined, color: 'Preto', size: null, quantity: 2 }]);
   assert.deepEqual(sortSizes(['M', '', 'P']), ['', 'P', 'M']);
+});
+t('a folha da peça cadastrada mostra o que a peça TEM: tamanhos do produto e tamanhos de cada cor (sem os padrões)', () => {
+  // caso real do teste na tela (Legging QA 1233): Preto só tem M, Bordô só GG, Rosa tem os 4, Rosa Claro tem M e GG
+  const v = [
+    { id: 1, color: 'Preto', size: 'M' }, { id: 2, color: 'Bordô', size: 'GG' },
+    { id: 3, color: 'Rosa', size: 'M' }, { id: 4, color: 'Rosa', size: 'P' }, { id: 5, color: 'Rosa', size: 'G' }, { id: 6, color: 'Rosa', size: 'GG' },
+    { id: 7, color: 'Rosa Claro', size: 'GG' }, { id: 8, color: 'Rosa Claro', size: 'M' },
+  ];
+  assert.deepEqual(sizesOfProduct(v), ['P', 'M', 'G', 'GG']);
+  assert.deepEqual(sizesOfColor(v, 'Preto'), ['M']);
+  assert.deepEqual(sizesOfColor(v, 'Bordô'), ['GG']);
+  assert.deepEqual(sizesOfColor(v, 'Rosa'), ['P', 'M', 'G', 'GG']);
+  assert.deepEqual(sizesOfColor(v, 'Rosa Claro'), ['M', 'GG']);
+  assert.deepEqual(sizesOfColor(v, 'Verde'), []);   // cor que o produto não tem
+  // produto que só tem M NÃO ganha P, G e GG marcados (eles continuam à escolha na lista de tamanhos)
+  assert.deepEqual(sizesOfProduct([{ id: 1, color: 'Preto', size: 'M' }]), ['M']);
+  // tamanho numerado e tamanho único
+  assert.deepEqual(sizesOfProduct([{ id: 1, color: 'Azul', size: '42' }, { id: 2, color: 'Azul', size: '38' }]), ['38', '42']);
+  assert.deepEqual(sizesOfProduct([{ id: 1, color: 'Preto', size: null }]), []);
+  assert.deepEqual(sizesOfColor([{ id: 1, color: 'Preto', size: null }], 'Preto'), [NO_SIZE]);
+  // cor com tamanho e também sem tamanho: o "sem tamanho" vem por último
+  assert.deepEqual(sizesOfColor([{ id: 1, color: 'Preto', size: 'G' }, { id: 2, color: 'Preto', size: null }, { id: 3, color: 'Preto', size: 'P' }], 'Preto'), ['P', 'G', NO_SIZE]);
+  // quem não tem cor (produto de uma cor só, sem nome de cor)
+  assert.deepEqual(sizesOfColor([{ id: 1, color: null, size: 'P' }], ''), ['P']);
 });
 t('grade fechada soma uma caixa por toque, por cor', () => {
   const sizes = ['P', 'M', 'G', 'GG'];

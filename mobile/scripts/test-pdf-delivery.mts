@@ -45,7 +45,8 @@ t('nenhum arquivo monta blob: de PDF nem compartilha application/pdf por conta p
 });
 
 t('só o hook e o serviço entregam PDF (.deliver): telas usam <PdfActions /> ou usePdfDelivery', () => {
-  const DELIVER_OK = new Set(['services/pdfDelivery.ts', 'hooks/usePdfDelivery.ts']);
+  // utils/pdfAutoDeliver.ts: casca fina (try/catch) para gerar e já compartilhar no mesmo toque; não implementa entrega, só chama o deliver do serviço
+  const DELIVER_OK = new Set(['services/pdfDelivery.ts', 'hooks/usePdfDelivery.ts', 'utils/pdfAutoDeliver.ts']);
   const bad: string[] = [];
   for (const f of files) {
     const r = rel(f);

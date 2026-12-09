@@ -143,6 +143,10 @@ export default function BottomSheet({
     }
   };
 
+  // 3 ou mais botões não cabem lado a lado: o rótulo quebrava em 3 linhas e ficava torto. Em coluna, cada um com a largura toda
+  // (o principal em cima, o de perigo por último); 1 ou 2 continuam lado a lado.
+  const stacked = actions.length >= 3;
+
   const getActionTextStyle = (variant: BottomSheetAction['variant'] = 'primary') => {
     switch (variant) {
       case 'secondary': return styles.actionTextSecondary;
@@ -220,7 +224,7 @@ export default function BottomSheet({
 
           {/* Barra de ações fixa */}
           {actions.length > 0 && (
-            <View style={styles.actionsBar}>
+            <View style={[styles.actionsBar, stacked && styles.actionsBarStacked]}>
               {actions.map((action, i) => (
                 <TouchableOpacity
                   key={i}
@@ -233,6 +237,7 @@ export default function BottomSheet({
                     getActionStyle(action.variant),
                     (action.disabled || action.loading) && styles.actionDisabled,
                     actions.length === 1 && styles.actionFull,
+                    stacked && styles.actionBtnStacked,
                   ]}
                 >
                   {action.loading ? (
@@ -397,6 +402,10 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.light.border,
     backgroundColor: Colors.light.card,
   },
+  actionsBarStacked: {
+    flexDirection: 'column',
+    gap: 8,
+  },
   actionBtn: {
     flex: 1,
     flexDirection: 'row',
@@ -404,7 +413,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingVertical: 13,
+    minHeight: 48,
     borderRadius: theme.borderRadius.xl,
+  },
+  actionBtnStacked: {
+    flex: 0,
+    alignSelf: 'stretch',
   },
   actionFull: {
     flex: 1,
@@ -424,6 +438,8 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.md,
     fontWeight: '600',
     color: Colors.light.white,
+    textAlign: 'center',   // rótulo que quebra em duas linhas fica no meio do botão, não colado à esquerda
+    flexShrink: 1,
   },
   actionTextSecondary: {
     color: Colors.light.text,

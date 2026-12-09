@@ -727,6 +727,29 @@ function ReceberCompra() {
     );
   }
 
+  // O que a pessoa já lançou nesta compra vem PRIMEIRO: é o trabalho dela. O histórico do fornecedor é só atalho e fica abaixo.
+  // Enquanto ela digita, o resultado da busca fica logo sob o campo e este cartão desce para depois dele.
+  const thisPurchase = draft.items.length > 0 ? (
+    <View style={styles.card} testID="this-purchase">
+      <View style={styles.rowBetween}>
+        <Text style={styles.cardTitle}>Nesta compra</Text>
+        <Text style={styles.muted}>{t.products} produto{t.products === 1 ? '' : 's'} · {t.pieces} peças</Text>
+      </View>
+      {draft.items.map((it) => (
+        <TouchableOpacity key={it.key} style={styles.line} onPress={() => openEdit(it)} accessibilityRole="button" accessibilityLabel={`Editar ${it.name}`}>
+          <View style={[styles.thumb, { backgroundColor: brand.primary + '14' }]}>
+            <Text style={[styles.thumbText, { color: brand.primary }]}>{it.name.trim()[0]?.toUpperCase()}</Text>
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.name} numberOfLines={1}>{it.name}{!it.productId ? '  · nova' : ''}</Text>
+            <Text style={styles.muted} numberOfLines={2}>{it.supplier.name} · {linesText(it)}</Text>
+          </View>
+          <Text style={styles.name}>{itemPieces(it)} un</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  ) : null;
+
   // ════════════════════════════ início ════════════════════════════
   return (
     <View style={styles.container}>
@@ -825,6 +848,8 @@ function ReceberCompra() {
           </View>
         )}
 
+        {!showResults && thisPurchase}
+
         {!showResults && bought.length > 0 && (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Já comprou de {draft.supplier.name}</Text>
@@ -857,32 +882,13 @@ function ReceberCompra() {
           <View style={styles.card}><Text style={[styles.cardText, { textAlign: 'center', color: Colors.light.textSecondary }]}>
             {bought.length > 0 ? 'Nada lançado ainda. Toque numa peça acima ou digite o nome.' : 'Nada lançado ainda. Digite o nome da primeira peça que chegou.'}
           </Text></View>
-        )) : (
-          <View style={styles.card}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.cardTitle}>Nesta compra</Text>
-              <Text style={styles.muted}>{t.products} produto{t.products === 1 ? '' : 's'} · {t.pieces} peças</Text>
-            </View>
-            {draft.items.map((it) => (
-              <TouchableOpacity key={it.key} style={styles.line} onPress={() => openEdit(it)} accessibilityRole="button" accessibilityLabel={`Editar ${it.name}`}>
-                <View style={[styles.thumb, { backgroundColor: brand.primary + '14' }]}>
-                  <Text style={[styles.thumbText, { color: brand.primary }]}>{it.name.trim()[0]?.toUpperCase()}</Text>
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.name} numberOfLines={1}>{it.name}{!it.productId ? '  · nova' : ''}</Text>
-                  <Text style={styles.muted} numberOfLines={2}>{it.supplier.name} · {linesText(it)}</Text>
-                </View>
-                <Text style={styles.name}>{itemPieces(it)} un</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
+        )) : (showResults ? thisPurchase : null)}
       </ScrollView>
 
       <View style={styles.bar}>
         <View style={desktop}>
           <AppButton variant="primary" size="lg" fullWidth disabled={!draft.items.length}
-            label={draft.items.length ? `Concluir compra · ${t.pieces} peças · ${formatCurrency(t.value)}` : 'Concluir compra'}
+            label="Concluir compra" detail={draft.items.length ? `${t.pieces} peças · ${formatCurrency(t.value)}` : undefined}
             onPress={() => { setSubmitError(''); setStep('review'); }} />
           <Text style={styles.hint}>Salvo sozinho como rascunho neste aparelho.</Text>
         </View>

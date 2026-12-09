@@ -211,6 +211,18 @@ export function linesToQuantities(lines: ReceiveLine[]): Quantities {
 
 export const NO_SIZE = '—';   // como o construtor mostra "sem tamanho" (vira vazio na quantidade)
 
+/** Tamanhos que o produto JÁ TEM (só os cadastrados, sem os padrões da categoria), em ordem natural. Vazio = só tamanho único. */
+export function sizesOfProduct(variants: VariantInfo[]): string[] {
+  return sortSizes(variants.map((v) => v.size ?? '').filter((s) => s !== ''));
+}
+
+/** Tamanhos que ESTA cor já tem no produto; `NO_SIZE` no fim quando a cor também tem a variação sem tamanho. */
+export function sizesOfColor(variants: VariantInfo[], color: string): string[] {
+  const mine = variants.filter((v) => (v.color ?? '') === color);
+  const sized = sortSizes(mine.map((v) => v.size ?? '').filter((s) => s !== ''));
+  return mine.some((v) => !v.size) ? [...sized, NO_SIZE] : sized;
+}
+
 /** Células da grade que aparecem na tela: cada cor com os tamanhos dela (sem cor: uma coluna só; sem tamanho: uma célula só). */
 export function visibleCells(colors: string[], colorSizes: Record<string, string[]>, sizes: string[]): { color: string; size: string }[] {
   const out: { color: string; size: string }[] = [];

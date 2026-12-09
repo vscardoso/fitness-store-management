@@ -16,6 +16,7 @@ import {
   type PrintedPdf, type StickerSize, type TagLabelLayout,
 } from '@/services/labelService';
 import { addToQueue, getPrintState, undoPrint } from '@/services/labelQueueService';
+import { tryDeliverNow } from '@/utils/pdfAutoDeliver';
 
 export interface StickerItem {
   variantId: number;
@@ -171,12 +172,13 @@ export function useLabelPrint({ items, initialQty, fromQueue, entryId, onGenerat
       setPrintedTotal(total);
       setNotice(null);
       setStep('done');
+      // UM toque só: o compartilhar abre logo aqui, antes de qualquer espera (o iPhone só deixa dentro do toque). Se o aparelho recusar, a tela
+      // já está no passo "done" com o botão "Compartilhar o arquivo PDF", como antes. Não esperamos a folha fechar: a fila atualiza por trás.
+      void tryDeliverNow(printed);
       await refresh();
       onGenerated?.();
       onPrinted?.();
-      // O PDF NÃO abre sozinho: no iPhone a aba aberta sem toque vinha PRETA (12/11/2026). O caminho que a impressora (Label Expert) aceita
-      // é o arquivo salvo no celular: o botão "Baixar o PDF e imprimir" baixa o arquivo (Content-Disposition: attachment) e o app
-      // da impressora abre dali. "Abrir o PDF" e "Compartilhar o arquivo PDF" ficam como botões de apoio.
+      // Só o COMPARTILHAR é tentado sozinho. Abrir uma aba sem toque no iPhone vinha PRETA (12/11/2026): isso continua só por botão.
     });
   }, [total, run, paper, start, lines, size, fromQueue, entryId, refresh, onGenerated, onPrinted]);
 

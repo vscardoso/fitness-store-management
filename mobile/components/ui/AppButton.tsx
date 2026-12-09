@@ -68,6 +68,8 @@ interface AppButtonProps {
   fullWidth?: boolean;
   /** Texto sempre em uma linha: encolhe a fonte para caber (botões lado a lado, ex.: "Fila de impressão (1)") */
   oneLine?: boolean;
+  /** Segunda linha menor, centralizada sob o texto (ex.: "28 peças · R$ 980,00"). O botão fica mais alto; nenhuma das duas linhas quebra. */
+  detail?: string;
   /** Estilo externo (margin, flex, etc.) */
   style?: ViewStyle;
   /** Sobrescrever cor do texto/ícone */
@@ -89,6 +91,7 @@ export default function AppButton({
   disabled = false,
   fullWidth = false,
   oneLine = false,
+  detail,
   style,
   textColor,
   backgroundColor,
@@ -107,8 +110,10 @@ export default function AppButton({
 
   // ── Tamanho do container ──────────────────────────────────────────────────
 
+  const hasDetail = !!detail && !!label && !iconOnly && !loading;
   const containerStyle: ViewStyle = {
-    height: iconOnly ? tok.height : tok.height,
+    height: hasDetail ? undefined : tok.height,
+    minHeight: hasDetail ? tok.height + 8 : undefined,
     minWidth: iconOnly ? tok.height : undefined,  // quadrado quando iconOnly
     width: iconOnly ? tok.height : fullWidth ? '100%' : undefined,
     borderRadius: iconOnly ? tok.height / 2 : tok.borderRadius,
@@ -128,6 +133,7 @@ export default function AppButton({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: iconOnly ? 0 : tok.paddingH,
+    paddingVertical: hasDetail ? 8 : 0,
     gap: tok.gap,
   };
 
@@ -140,7 +146,12 @@ export default function AppButton({
       {icon && (
         <Ionicons name={icon} size={tok.iconSize} color={resolvedColor} />
       )}
-      {!iconOnly && label && (oneLine ? (
+      {!iconOnly && label && (hasDetail ? (
+        <View style={styles.stack}>
+          <FitText size={tok.fontSize} minSize={12} style={[styles.label, { fontSize: tok.fontSize, color: resolvedColor }]}>{label}</FitText>
+          <FitText size={13} minSize={12} style={[styles.detail, { color: resolvedColor }]}>{detail}</FitText>
+        </View>
+      ) : oneLine ? (
         <FitText size={tok.fontSize} minSize={10} style={[styles.label, { fontSize: tok.fontSize, color: resolvedColor }]}>
           {label}
         </FitText>
@@ -160,7 +171,7 @@ export default function AppButton({
         onPress={onPress}
         disabled={isDisabled}
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={detail && label ? `${label}, ${detail}` : label}
         activeOpacity={0.82}
         style={[styles.base, containerStyle]}
       >
@@ -181,7 +192,7 @@ export default function AppButton({
       onPress={onPress}
       disabled={isDisabled}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={detail && label ? `${label}, ${detail}` : label}
       activeOpacity={variant === 'ghost' || variant === 'text' ? 0.6 : 0.8}
       style={[
         styles.base,
@@ -276,5 +287,8 @@ const styles = StyleSheet.create({
   label: {
     fontWeight: theme.fontWeight.semibold,
     letterSpacing: 0.2,
+    textAlign: 'center',   // rótulo que quebra em duas linhas fica no meio do botão, não colado à esquerda
   },
+  stack: { alignItems: 'center', flexShrink: 1, maxWidth: '100%' },
+  detail: { fontWeight: theme.fontWeight.semibold, textAlign: 'center', opacity: 0.92 },
 });
