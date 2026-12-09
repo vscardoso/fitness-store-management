@@ -2,10 +2,11 @@ name: Monitor externo da producao
 
 # Roda fora do VPS (nos servidores do GitHub). Se a producao cair, abre uma issue "Producao fora do ar"
 # (o GitHub avisa por e-mail e no app do celular) e fecha sozinha quando voltar.
-# O GitHub atrasa agendamentos em horas de pico: espere de 5 a 15 min para o aviso.
+# Roda de hora em hora (decisão do Victor, 09/12/2026): a queda pode levar até 1 hora para gerar o aviso.
+# O GitHub ainda atrasa agendamentos em horas de pico, então some mais alguns minutos.
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '0 * * * *'
   workflow_dispatch:
     inputs:
       simular_falha:
