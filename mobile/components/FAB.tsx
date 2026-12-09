@@ -217,7 +217,7 @@ export default function FAB({ bottom = 20, directRoute, onPress, label }: FABPro
                 {quickActions.map((action) => (
                   <TouchableOpacity
                     key={action.id}
-                    style={[styles.actionCard, { width: actionCardWidth }]}
+                    style={[styles.actionCard, { width: actionCardWidth, minHeight: actionCardWidth }]}
                     onPress={() => handleActionPress(action.route)}
                     activeOpacity={0.7}
                   >
@@ -345,28 +345,31 @@ const styles = StyleSheet.create({
   actionsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'center', // cartão sozinho na última fileira fica no meio, não encostado na esquerda
     gap: theme.spacing.md,
     marginBottom: theme.spacing.lg,
   },
+  // Sem aspectRatio: o cartão tem a altura mínima de um quadrado (minHeight, passado no JSX) mas CRESCE com o
+  // texto. Com aspectRatio:1 + overflow:hidden, título ou subtítulo em duas linhas (tela estreita, fonte maior do
+  // sistema, texto novo) passava da altura e era cortado. Cartões da mesma fileira ficam com a mesma altura.
   actionCard: {
-    aspectRatio: 1,
     borderRadius: theme.borderRadius.xl,
     overflow: 'hidden',
     elevation: 4,
   },
   actionGradient: {
-    flex: 1,
+    flexGrow: 1,
     padding: theme.spacing.md,
+    gap: theme.spacing.sm,
     justifyContent: 'space-between',
   },
   actionIconContainer: {
-    width: 56,
-    height: 56,
+    width: 48,
+    height: 48,
     borderRadius: theme.borderRadius.xl,
     backgroundColor: 'rgba(255, 255, 255, 0.2)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: theme.spacing.sm,
   },
   actionTitle: {
     fontSize: theme.fontSize.md,
