@@ -296,18 +296,34 @@ export default function ReceivablesScreen() {
 
       <BottomSheet visible={!!history} onDismiss={() => setHistory(null)} title="Recebimentos"
         subtitle={history ? `${history.customer_name ?? ''} · ${label(history)}` : undefined} icon="time-outline">
-        <View style={{ gap: 8 }}>
-          {(payments ?? []).map((p) => (
-            <View key={p.id} style={styles.payRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>{formatCurrency(p.amount)} · {p.method_label}</Text>
-                <Text style={styles.itemSub}>{formatDate(p.received_on)}{p.created_by_name ? ` · ${p.created_by_name}` : ''}</Text>
-              </View>
-              {manager && (
-                <AppButton variant="text" size="sm" label="Desfazer" textColor={Colors.light.textSecondary} onPress={() => setUndoing(p.id)} />
+        <View style={{ gap: 12 }}>
+          {!!history && (
+            // a conta da parcela, com os valores do servidor: recebido + abatido + falta = valor da parcela
+            <View style={styles.stats}>
+              <StatTile label="Já recebido" value={history.received_amount} color={Colors.light.successDark} />
+              {history.abated_amount > 0 && <StatTile label="Abatido" value={history.abated_amount} color={Colors.light.textSecondary} />}
+              {history.status !== 'paid' && history.status !== 'canceled' && (
+                <StatTile label="Falta receber" value={history.outstanding} color={Colors.light.warningDark} />
               )}
             </View>
-          ))}
+          )}
+          {payments === undefined ? <ScreenLoader inline /> : (
+            <View style={{ gap: 8 }}>
+              {payments.map((p) => (
+                <View key={p.id} style={styles.payCard} testID={`fiado-recebimento-${p.id}`}>
+                  <View style={styles.payIcon}>
+                    <Ionicons name={methodIcon(p.payment_method)} size={20} color={Colors.light.successDark} />
+                  </View>
+                  <View style={styles.payInfo}>
+                    <FitText style={styles.amount} minSize={12}>{formatCurrency(p.amount)}</FitText>
+                    <Text style={styles.itemSub}>{p.method_label} · {formatDate(p.received_on)}</Text>
+                    {!!p.created_by_name && <Text style={styles.itemSub} numberOfLines={1}>{`Lançado por ${p.created_by_name}`}</Text>}
+                  </View>
+                  {manager && <AppButton variant="danger-outline" size="sm" label="Desfazer" onPress={() => setUndoing(p.id)} />}
+                </View>
+              ))}
+            </View>
+          )}
         </View>
       </BottomSheet>
 
@@ -389,6 +405,15 @@ function LinkButton({ label, icon, color, onPress, center, testID }: { label: st
   );
 }
 
+/** Ícone da forma como a cliente pagou (só enfeite: o texto da forma está sempre escrito ao lado). */
+function methodIcon(method: string): React.ComponentProps<typeof Ionicons>['name'] {
+  if (method === 'cash') return 'cash-outline';
+  if (method === 'pix') return 'flash-outline';
+  if (method === 'debit_card' || method === 'credit_card') return 'card-outline';
+  if (method === 'bank_transfer') return 'swap-horizontal-outline';
+  return 'wallet-outline';
+}
+
 /** Um número do resumo com a palavra que diz o que é; zero fica cinza (nada vencido não é alerta). */
 function StatTile({ label, value, color }: { label: string; value: number; color: string }) {
   return (
@@ -428,7 +453,9 @@ const styles = StyleSheet.create({
   group: { backgroundColor: Colors.light.card, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: Colors.light.border, gap: 10 },
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   row: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
-  payRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  payCard: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, padding: 12, borderWidth: 1, borderColor: Colors.light.border, borderRadius: 14, backgroundColor: Colors.light.card },
+  payIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.light.success + '1F' },
+  payInfo: { flex: 1, minWidth: 0, gap: 2 },
   itemOverdue: { borderColor: Colors.light.error + '66' },
   itemTitle: { fontSize: 15, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
   rowTitle: { fontSize: 13, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
