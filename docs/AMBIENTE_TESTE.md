@@ -20,7 +20,8 @@ Mudou o código? Rode de novo sem `-SemBuild` (o app precisa ser gerado de novo)
 ## Passo a passo manual (o que o script faz)
 
 1. Backend de teste (pasta `backend`, banco `ambiente_teste.db` novo):
-   `CORS_ORIGINS='["http://127.0.0.1:8081"]' DATABASE_URL=sqlite+aiosqlite:///./ambiente_teste.db ENVIRONMENT=development SECRET_KEY=<32+ caracteres> venv/Scripts/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`
+   `CORS_ORIGINS='["http://127.0.0.1:8081"]' DATABASE_URL=sqlite+aiosqlite:///./ambiente_teste.db ENVIRONMENT=development PUBLIC_API_URL=http://127.0.0.1:8000 SECRET_KEY=<32+ caracteres> venv/Scripts/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`
+   `PUBLIC_API_URL` é a base dos links de PDF (comprovante, etiqueta), de foto e do feed. Sem ela vale o padrão, que é a API de PRODUÇÃO: o comprovante da venda tenta baixar de lá, o navegador bloqueia por CORS e dá 404.
 2. Loja de exemplo: `python scripts/ambiente_teste.py` (6 entradas, 3 vendas, fila de etiquetas, financeiro com transferência, despesa e retirada).
 3. App web (pasta `mobile`): `EXPO_PUBLIC_API_URL=http://127.0.0.1:8000/api/v1 CI=1 node node_modules/expo/bin/cli export --platform web --output-dir dist-teste --clear`
 4. Servir: `python -I -X utf8 scripts/spa-server.py dist-teste 8081`.

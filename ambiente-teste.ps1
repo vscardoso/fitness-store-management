@@ -84,6 +84,7 @@ $env:CORS_ORIGINS = '["http://127.0.0.1:8081","http://localhost:8081"]'
 $env:DATABASE_URL = 'sqlite+aiosqlite:///./ambiente_teste.db'
 $env:ENVIRONMENT = 'development'
 $env:SECRET_KEY = 'ambiente-teste-local-0123456789abcdefghij'
+$env:PUBLIC_API_URL = $Api   # base dos links de PDF, foto e feed: sem isso o padrao e a API de PRODUCAO e o comprovante falha (CORS e 404)
 Start-Process -FilePath $Py -ArgumentList '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '8000' `
   -WorkingDirectory $Backend -WindowStyle Hidden -RedirectStandardOutput (Join-Path $Logs 'backend.log') -RedirectStandardError (Join-Path $Logs 'backend.err.log')
 Write-Host 'Ligando o backend...'

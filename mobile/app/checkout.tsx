@@ -30,6 +30,7 @@ import { formatCurrency, discountInCents, roundCents } from '@/utils/format';
 import { balanceToPay, exceedsBalance } from '@/utils/paymentBalance';
 import { centsDigits } from '@/utils/cashMoney';
 import { haptics } from '@/utils/haptics';
+import { dismissKeyboard } from '@/utils/dismissKeyboard';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import AppButton from '@/components/ui/AppButton';
 import { skipLoading } from '@/utils/apiHelpers';
@@ -880,6 +881,7 @@ export default function CheckoutScreen() {
               skipEmptyCartRedirect.current = true;
               cart.clear();
               if (shipment?.sale_number) {
+                dismissKeyboard();   // web: tira o foco do botão antes de a tela sair (senão o navegador avisa de aria-hidden com foco dentro)
                 router.replace({
                   pathname: '/checkout/success',
                   params: {
@@ -986,6 +988,7 @@ export default function CheckoutScreen() {
           cart.clear();
 
           // Navegar para tela de sucesso com troco (se houver)
+          dismissKeyboard();   // web: tira o foco do botão antes de a tela sair (senão o navegador avisa de aria-hidden com foco dentro)
           router.replace({
             pathname: '/checkout/success',
             params: {
