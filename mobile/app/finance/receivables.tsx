@@ -18,6 +18,7 @@ import AppButton from '@/components/ui/AppButton';
 import Badge from '@/components/ui/Badge';
 import EmptyState from '@/components/ui/EmptyState';
 import BottomSheet from '@/components/ui/BottomSheet';
+import OptionGrid from '@/components/ui/OptionGrid';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import DateTimeInput from '@/components/ui/DateTimeInput';
 import CustomerSelectionModal from '@/components/sale/CustomerSelectionModal';
@@ -34,6 +35,7 @@ import { FIADO_INTERVALS, type FiadoInterval, defaultFirstDue, dueDates, splitAm
 import { fiadoSplitText } from '@/utils/fiadoLabel';
 import { dueInfo, groupSummary, lastPaidDay, payLine, todayIso, type DueTone } from '@/utils/fiadoDue';
 import { FitText } from '@/components/ui/PriceDisplay';
+import { plural } from '@/utils/plural';
 import {
   RECEIVE_METHODS, cancelReceivable, createOpeningFiado, listReceivablePayments, listReceivables, receiveFiado,
   undoReceivablePayment, type Receivable, type ReceivableFilter, type ReceiveMethod,
@@ -284,11 +286,8 @@ export default function ReceivablesScreen() {
               onChangeText={(t) => setReceiving({ ...receiving, amount: moneyInput(t) })} activeOutlineColor={brand.primary} />
             <Text style={styles.itemSub}>Pode ser só uma parte: paga primeiro as parcelas que vencem antes.</Text>
             <Text style={styles.label}>Como ela pagou</Text>
-            <View style={styles.filters}>
-              {RECEIVE_METHODS.map((m) => (
-                <Chip key={m.value} text={m.label} on={receiving.method === m.value} color={brand.primary} onPress={() => setReceiving({ ...receiving, method: m.value })} />
-              ))}
-            </View>
+            <OptionGrid columns={3} label="Como ela pagou" testIDPrefix="fiado-forma" value={receiving.method} onChange={(m) => setReceiving({ ...receiving, method: m })}
+              options={RECEIVE_METHODS.map((m) => ({ value: m.value, label: m.label, icon: methodIcon(m.value) }))} />
             <DateTimeInput label="Dia do recebimento" value={receiving.day} onChange={(d) => setReceiving({ ...receiving, day: d })} mode="date" maximumDate={today} />
           </View>
         )}
@@ -346,17 +345,14 @@ export default function ReceivablesScreen() {
               <TextInput mode="outlined" label="Quanto ela deve" value={opening.amount} keyboardType="decimal-pad" left={<TextInput.Affix text="R$" />}
                 onChangeText={(t) => setOpening({ ...opening, amount: moneyInput(t) })} activeOutlineColor={brand.primary} />
               <Text style={styles.label}>Em quantas vezes</Text>
-              <View style={styles.filters}>
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <Chip key={n} text={n === 1 ? '1 vez' : `${n}x`} on={opening.count === n} color={brand.primary} onPress={() => setOpening({ ...opening, count: n })} />
-                ))}
-              </View>
+              <OptionGrid columns={3} label="Em quantas vezes" testIDPrefix="fiado-vezes" value={String(opening.count)} onChange={(n) => setOpening({ ...opening, count: Number(n) })}
+                options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: plural(n, 'vez', 'vezes') }))} />
               {opening.count > 1 && (
-                <View style={styles.filters}>
-                  {FIADO_INTERVALS.map((iv) => (
-                    <Chip key={iv.value} text={iv.label} on={opening.interval === iv.value} color={brand.primary} onPress={() => setOpening({ ...opening, interval: iv.value })} />
-                  ))}
-                </View>
+                <>
+                  <Text style={styles.label}>De quanto em quanto tempo</Text>
+                  <OptionGrid columns={3} label="De quanto em quanto tempo" testIDPrefix="fiado-intervalo" value={String(opening.interval)} onChange={(v) => setOpening({ ...opening, interval: Number(v) as FiadoInterval })}
+                    options={FIADO_INTERVALS.map((iv) => ({ value: String(iv.value), label: iv.label }))} />
+                </>
               )}
               <DateTimeInput label={opening.count > 1 ? 'Primeiro vencimento' : 'Vencimento'} value={opening.first}
                 onChange={(d) => d && setOpening({ ...opening, first: d })} mode="date" />
@@ -372,7 +368,7 @@ export default function ReceivablesScreen() {
         })()}
       </BottomSheet>
 
-      <CustomerSelectionModal visible={pickCustomer} onDismiss={() => setPickCustomer(false)} title="Quem deve?"
+      <CustomerSelectionModal visible={pickCustomer} onDismiss={() => setPickCustomer(false)} title="Quem deve?" subtitle="A cliente que ficou devendo" dismissLabel="Voltar"
         onSelectCustomer={(c) => { setPickCustomer(false); setOpening((o) => (o ? { ...o, customer: c } : o)); }} />
 
       <ConfirmDialog visible={!!canceling} title="Cancelar este lançamento?" type="warning" confirmText="Cancelar lançamento" cancelText="Voltar"
