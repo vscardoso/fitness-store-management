@@ -1,6 +1,6 @@
 /**
- * Central de Notificações: alertas de estoque baixo e produto zerado.
- * Não lidas aparecem primeiro; tocar abre o produto e marca como lida.
+ * Central de Notificações: alertas de estoque baixo e produto zerado e, para admin e gerente, as vendas novas.
+ * Não lidas aparecem primeiro; tocar abre o produto (ou a venda) e marca como lida.
  */
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -18,6 +18,7 @@ import { useDesktopContentStyle, useScrollBleed } from '@/hooks/useLayout';
 const KIND: Record<InboxNotification['kind'], { icon: keyof typeof Ionicons.glyphMap; color: string; bg: string }> = {
   low_stock: { icon: 'alert-circle-outline', color: Colors.light.warning, bg: Colors.light.warning + '22' },
   out_of_stock: { icon: 'close-circle-outline', color: Colors.light.error, bg: Colors.light.error + '22' },
+  sale: { icon: 'cash-outline', color: Colors.light.successDark, bg: Colors.light.success + '22' },
 };
 
 export default function NotificationsScreen() {
@@ -35,7 +36,8 @@ export default function NotificationsScreen() {
 
   const open = (n: InboxNotification) => {
     if (!n.is_read) markRead.mutate(n.id);
-    if (n.product_id) router.push({ pathname: '/products/[id]', params: { id: String(n.product_id) } } as any);
+    if (n.route) router.push(n.route as any);
+    else if (n.product_id) router.push({ pathname: '/products/[id]', params: { id: String(n.product_id) } } as any);
   };
 
   return (

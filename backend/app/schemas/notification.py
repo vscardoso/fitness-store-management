@@ -38,6 +38,7 @@ class AppNotificationResponse(BaseModel):
     title: str
     body: str
     product_id: Optional[int] = None
+    route: Optional[str] = None
     is_read: bool
     created_at: datetime
 

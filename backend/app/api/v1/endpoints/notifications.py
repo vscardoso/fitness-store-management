@@ -15,6 +15,11 @@ from app.models.user import User, UserRole
 router = APIRouter(prefix="/notifications", tags=["Notificações"])
 
 
+def _ve_avisos_de_venda(user: User) -> bool:
+    """Valor das vendas e quem vendeu: só admin e gerente (mesma regra do aviso no celular)."""
+    return str(getattr(user.role, "value", user.role)).lower() in ("admin", "manager")
+
+
 def _somente_fora_de_producao() -> None:
     """Endpoints /test/* varrem todas as lojas: nao existem em producao."""
     from app.core.config import settings
@@ -26,28 +31,29 @@ def _somente_fora_de_producao() -> None:
 async def list_inbox(
     db: AsyncSession = Depends(get_db),
     tenant_id: int = Depends(get_current_tenant_id),
-    _: User = Depends(get_current_active_user),
+    user: User = Depends(get_current_active_user),
 ):
-    """Alertas da loja (estoque baixo e zerado); não lidos primeiro"""
-    return await AppNotificationService().list(db, tenant_id)
+    """Alertas da loja (estoque baixo e zerado e, para admin e gerente, as vendas novas); não lidos primeiro"""
+    return await AppNotificationService().list(db, tenant_id, see_private=_ve_avisos_de_venda(user))
 
 
 @router.get("/inbox/unread-count", response_model=UnreadCountResponse)
 async def inbox_unread_count(
     db: AsyncSession = Depends(get_db),
     tenant_id: int = Depends(get_current_tenant_id),
-    _: User = Depends(get_current_active_user),
+    user: User = Depends(get_current_active_user),
 ):
-    return UnreadCountResponse(count=await AppNotificationService().unread_count(db, tenant_id))
+    return UnreadCountResponse(count=await AppNotificationService().unread_count(
+        db, tenant_id, see_private=_ve_avisos_de_venda(user)))
 
 
 @router.post("/inbox/read-all", response_model=UnreadCountResponse)
 async def inbox_read_all(
     db: AsyncSession = Depends(get_db),
     tenant_id: int = Depends(get_current_tenant_id),
-    _: User = Depends(get_current_active_user),
+    user: User = Depends(get_current_active_user),
 ):
-    await AppNotificationService().mark_all_read(db, tenant_id)
+    await AppNotificationService().mark_all_read(db, tenant_id, see_private=_ve_avisos_de_venda(user))
     return UnreadCountResponse(count=0)
 
 
@@ -56,9 +62,9 @@ async def inbox_mark_read(
     notification_id: int,
     db: AsyncSession = Depends(get_db),
     tenant_id: int = Depends(get_current_tenant_id),
-    _: User = Depends(get_current_active_user),
+    user: User = Depends(get_current_active_user),
 ):
-    n = await AppNotificationService().mark_read(db, tenant_id, notification_id)
+    n = await AppNotificationService().mark_read(db, tenant_id, notification_id, see_private=_ve_avisos_de_venda(user))
     if not n:
         raise HTTPException(status_code=404, detail="Notificação não encontrada")
     return n

@@ -1,3 +1,4 @@
+from typing import Optional
 from sqlalchemy import Column, Integer, String, ForeignKey, Boolean, Text, DateTime
 from sqlalchemy.orm import relationship
 from app.models.base import BaseModel
@@ -54,3 +55,11 @@ class AppNotification(BaseModel):
     product_id = Column(Integer, ForeignKey("products.id"), nullable=True)
     is_read = Column(Boolean, default=False, nullable=False)
     push_sent = Column(Boolean, default=False, nullable=False)  # já virou push no celular
+
+    @property
+    def route(self) -> Optional[str]:
+        """Tela que o toque abre: a venda, no aviso de venda (os de estoque abrem o produto por product_id)."""
+        if self.kind == "sale":
+            sale_id = (self.dedupe_key or "").partition(":")[2]
+            return f"/sales/{sale_id}" if sale_id.isdigit() else None
+        return None

@@ -145,14 +145,18 @@ async def create_sale(
         # Notificação do app instalado para admin e gerente, depois da resposta. Quem vendeu TAMBÉM recebe (nos outros
         # aparelhos dele: vender no notebook e ver o aviso no celular é o uso normal do dono).
         from app.services import web_push_service
+        from app.services.app_notification_service import AppNotificationService
+        pieces = sum(int(i.quantity or 0) for i in sale_data.items)
+        total = f"R$ {float(sale.total_amount):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        aviso_titulo = f"Venda nova: {total}"
+        aviso_corpo = f"{pieces} peça{'s' if pieces != 1 else ''} · {current_user.full_name or current_user.email}"
         if web_push_service.enabled():
-            pieces = sum(int(i.quantity or 0) for i in sale_data.items)
-            total = f"R$ {float(sale.total_amount):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
             background.add_task(
-                web_push_service.notify_tenant, tenant_id, f"Venda nova: {total}",
-                f"{pieces} peça{'s' if pieces != 1 else ''} · {current_user.full_name or current_user.email}",
+                web_push_service.notify_tenant, tenant_id, aviso_titulo, aviso_corpo,
                 f"/sales/{sale.id}", roles=("admin", "manager"), tag=f"sale-{sale.id}",
             )
+        # Também na caixa de Notificações do app (sem isso a venda só aparecia como aviso no celular e sumia depois)
+        await AppNotificationService().record_sale(db, tenant_id, sale.id, aviso_titulo, aviso_corpo)
         return sale
         
     except ValueError as e:

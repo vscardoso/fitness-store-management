@@ -5,7 +5,7 @@
 
 import { useEffect, useRef } from 'react';
 import { AppState, LogBox, View } from 'react-native';
-import { Stack, usePathname, useRouter, useSegments } from 'expo-router';
+import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
 
 LogBox.ignoreLogs([
   'expo-notifications',
@@ -29,6 +29,8 @@ import { useAuthStore } from '@/store/authStore';
 import { useNotificationStore } from '@/store/notificationStore';
 import { useBrandingColors, useBrandingStore } from '@/store/brandingStore';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
+import { routeWithParams } from '@/utils/returnTo';
+import { rememberReturnTo } from '@/utils/returnToStore';
 import { setForceLogoutCallback, setInvalidateQueriesCallback, setSessionEndedCallback } from '@/services/api';
 import { isSessionIdle, markActivity, startActivityTracking } from '@/services/sessionActivity';
 import { IDLE_REASON } from '@/utils/sessionRules';
@@ -133,6 +135,10 @@ function AppLayout() {
   const segments = useSegments();
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useGlobalSearchParams();
+  // Tela atual com os filtros (ex.: /conditional?filter=overdue), para voltar a ela depois de entrar de novo
+  const routeRef = useRef('/');
+  routeRef.current = routeWithParams(pathname, searchParams as Record<string, string | string[] | undefined>);
   // Guarda os dados das telas principais no aparelho para o app abrir já com eles (os novos chegam por trás)
   useEffect(() => startQueryPersist(queryClient, () => useAuthStore.getState().user?.id), []);
   // Trilha de navegação (telas e gestos de voltar) para achar o que aconteceu quando algo sai errado
@@ -194,6 +200,8 @@ function AppLayout() {
   useEffect(() => {
     // Callback de logout forçado
     setForceLogoutCallback(async (reason: string) => {
+      // sessão vencida: guarda a tela em que estava (o aviso tocado, por exemplo) para o login voltar a ela
+      await rememberReturnTo(routeRef.current, useAuthStore.getState().user?.id);
       await forceLogout(reason);
     });
 
@@ -218,6 +226,7 @@ function AppLayout() {
     const stop = startActivityTracking();
     const conferir = async () => {
       if (useAuthStore.getState().isAuthenticated && (await isSessionIdle())) {
+        await rememberReturnTo(routeRef.current, useAuthStore.getState().user?.id);
         await forceLogout(IDLE_REASON);
       }
     };
@@ -237,6 +246,7 @@ function AppLayout() {
     setSessionEndedCallback(() => {
       const first = segmentsRef.current[0];
       if (first === '(auth)') return; // já está no login, cadastro ou recuperação
+      rememberReturnTo(routeRef.current, useAuthStore.getState().user?.id);
       router.replace('/(auth)/login');
     });
     return () => setSessionEndedCallback(null);

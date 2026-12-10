@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from 'react-native-paper';
 import { useAuthStore } from '@/store/authStore';
+import { rememberReturnTo } from '@/utils/returnToStore';
 import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors, useBrandingStore } from '@/store/brandingStore';
 import { useUIStore } from '@/store/uiStore';
@@ -57,9 +58,12 @@ export default function TabsLayout() {
     prevPath.current = pathname;
   }, [pathname]);
 
-  // Se não autenticado, redirecionar para login
+  // Se não autenticado, redirecionar para login. Abriu direto nesta aba sem sessão (aviso, atalho): guarda a aba para voltar a
+  // ela depois de entrar. Sair pelo botão Sair não guarda (a sessão estava ativa quando esta tela abriu).
+  const startedSignedOut = useRef(!isAuthenticated);
   useEffect(() => {
     if (!isAuthenticated) {
+      if (startedSignedOut.current) rememberReturnTo(pathname);
       router.replace('/(auth)/login');
     }
   }, [isAuthenticated]);

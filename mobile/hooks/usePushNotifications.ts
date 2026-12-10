@@ -12,6 +12,7 @@ import { useNotificationStore } from '../store/notificationStore';
 import { createNotification } from '../types/notification';
 import { notificationService } from '../services/notificationService';
 import { useAuthStore } from '../store/authStore';
+import { rememberReturnTo } from '../utils/returnToStore';
 
 // Configurar comportamento padrão das notificações
 Notifications.setNotificationHandler({
@@ -82,6 +83,8 @@ export function usePushNotifications() {
       console.log('👆 Notificação tocada:', response);
       const { data } = response.notification.request.content;
       if (data?.route) {
+        // sem sessão: o login volta a esta tela em vez de cair no início
+        if (!useAuthStore.getState().isAuthenticated) rememberReturnTo(data.route as string);
         router.push(data.route as any);
       }
     });

@@ -15,6 +15,7 @@ import { useCartStore } from './cartStore';
 import { useNotificationStore } from './notificationStore';
 import { useBrandingStore } from './brandingStore';
 import { clearQueryCache } from '@/utils/queryCache';
+import { clearReturnTo } from '@/utils/returnToStore';
 
 const SESSION_STORAGE_KEYS = [
   'auth-storage',
@@ -154,6 +155,7 @@ export const useAuthStore = create<AuthState>()(
         // Sentry.Native.setUser(null);
         
         clearQueryCache();
+        clearReturnTo(); // saiu porque quis: o próximo login (talvez de outra pessoa) começa no início
         // Limpar estado imediatamente
         set({
           user: null,

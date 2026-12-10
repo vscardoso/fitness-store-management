@@ -17,8 +17,41 @@ from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
 
+# Avisos que só admin e gerente veem (o aviso no celular já segue essa regra): valor das vendas e quem vendeu.
+# Caixa e vendedor usam a mesma tela, mas esses não aparecem na lista, no selo nem no "marcar todas como lidas".
+PRIVATE_KINDS = ("sale",)
+# Aviso de venda só serve para o dia a dia: depois disso sai da lista (a venda continua no histórico de vendas)
+SALE_NOTICE_DAYS = 14
+
 
 class AppNotificationService:
+    @staticmethod
+    def _visible(see_private: bool):
+        """Condição extra das consultas: quem não é admin/gerente não enxerga os avisos de venda."""
+        return [] if see_private else [AppNotification.kind.notin_(PRIVATE_KINDS)]
+
+    async def record_sale(self, db: AsyncSession, tenant_id: int, sale_id: int, title: str, body: str) -> None:
+        """Guarda o aviso da venda na caixa de notificações (o push já sai à parte, pelo web_push_service). Um aviso por venda
+        (não duplica). Chamado DEPOIS de a venda estar gravada: falhar aqui nunca desfaz a venda, só deixa de avisar."""
+        from datetime import datetime, timedelta, timezone
+        try:
+            key = f"sale:{sale_id}"
+            exists = (await db.execute(select(AppNotification.id).where(
+                AppNotification.tenant_id == tenant_id, AppNotification.dedupe_key == key,
+                AppNotification.kind == "sale"))).first()
+            if exists:
+                return
+            db.add(AppNotification(tenant_id=tenant_id, kind="sale", dedupe_key=key, title=title, body=body,
+                                   push_sent=True))
+            cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=SALE_NOTICE_DAYS)
+            await db.execute(update(AppNotification).where(
+                AppNotification.tenant_id == tenant_id, AppNotification.kind == "sale",
+                AppNotification.created_at < cutoff).values(is_active=False))
+            await db.commit()
+        except Exception:  # noqa: BLE001
+            await db.rollback()
+            logger.exception("Aviso de venda %s não foi guardado na caixa de notificações", sale_id)
+
     async def _stock_state(self, db: AsyncSession, tenant_id: int) -> dict[int, tuple[str, str, str]]:
         """product_id -> (kind, title, body) para cada produto com problema de estoque agora."""
         rows = (await db.execute(
@@ -116,31 +149,35 @@ class AppNotificationService:
                 ))
         await db.commit()
 
-    async def list(self, db: AsyncSession, tenant_id: int, limit: int = 100) -> list[AppNotification]:
+    async def list(self, db: AsyncSession, tenant_id: int, limit: int = 100, see_private: bool = True) -> list[AppNotification]:
         await self.sync_stock_alerts(db, tenant_id)
         res = await db.execute(
             select(AppNotification)
-            .where(AppNotification.tenant_id == tenant_id, AppNotification.is_active == True)  # noqa: E712
+            .where(AppNotification.tenant_id == tenant_id, AppNotification.is_active == True,  # noqa: E712
+                   *self._visible(see_private))
             .order_by(AppNotification.is_read.asc(), AppNotification.created_at.desc())
             .limit(limit)
         )
         return list(res.scalars().all())
 
-    async def unread_count(self, db: AsyncSession, tenant_id: int) -> int:
+    async def unread_count(self, db: AsyncSession, tenant_id: int, see_private: bool = True) -> int:
         await self.sync_stock_alerts(db, tenant_id)
         return int((await db.execute(
             select(func.count(AppNotification.id)).where(
                 AppNotification.tenant_id == tenant_id,
                 AppNotification.is_active == True,  # noqa: E712
                 AppNotification.is_read == False,  # noqa: E712
+                *self._visible(see_private),
             )
         )).scalar() or 0)
 
-    async def mark_read(self, db: AsyncSession, tenant_id: int, notification_id: int) -> Optional[AppNotification]:
+    async def mark_read(self, db: AsyncSession, tenant_id: int, notification_id: int,
+                        see_private: bool = True) -> Optional[AppNotification]:
         n = (await db.execute(
             select(AppNotification).where(
                 AppNotification.id == notification_id, AppNotification.tenant_id == tenant_id,
                 AppNotification.is_active == True,  # noqa: E712
+                *self._visible(see_private),
             )
         )).scalar_one_or_none()
         if n:
@@ -148,10 +185,11 @@ class AppNotificationService:
             await db.commit()
         return n
 
-    async def mark_all_read(self, db: AsyncSession, tenant_id: int) -> int:
+    async def mark_all_read(self, db: AsyncSession, tenant_id: int, see_private: bool = True) -> int:
         res = await db.execute(
             update(AppNotification)
-            .where(AppNotification.tenant_id == tenant_id, AppNotification.is_read == False)  # noqa: E712
+            .where(AppNotification.tenant_id == tenant_id, AppNotification.is_read == False,  # noqa: E712
+                   *self._visible(see_private))
             .values(is_read=True)
         )
         await db.commit()

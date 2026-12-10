@@ -1,9 +1,10 @@
 /**
- * Caixa de alertas da loja (estoque baixo e zerado). O servidor gera e limpa os alertas sozinho.
+ * Caixa de alertas da loja (estoque baixo e zerado e, para admin e gerente, as vendas novas). O servidor gera e limpa os
+ * alertas sozinho.
  */
 import api from './api';
 
-export type InboxKind = 'low_stock' | 'out_of_stock';
+export type InboxKind = 'low_stock' | 'out_of_stock' | 'sale';
 
 export interface InboxNotification {
   id: number;
@@ -11,6 +12,8 @@ export interface InboxNotification {
   title: string;
   body: string;
   product_id: number | null;
+  /** Tela que o toque abre (ex.: /sales/12 no aviso de venda); sem ela, o aviso de estoque abre o produto */
+  route?: string | null;
   is_read: boolean;
   created_at: string;
 }

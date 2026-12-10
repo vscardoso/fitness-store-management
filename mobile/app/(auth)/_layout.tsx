@@ -5,21 +5,32 @@ import { Colors } from '@/constants/Colors';
  */
 
 import { Stack } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '@/store/authStore';
 import { useNavReady } from '@/hooks/useNavReady';
+import { takeReturnTo } from '@/utils/returnToStore';
 
 export default function AuthLayout() {
   const router = useRouter();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const navReady = useNavReady();
 
-  // Se já autenticado, redirecionar para tabs
+  // Se já autenticado, vai para o início e, se a sessão caiu numa tela (ex.: aviso tocado com o login vencido), volta a ela.
+  // O início fica por baixo: o Voltar dessa tela leva a ele. Roda uma vez por entrada (o efeito pode repetir).
+  const handled = useRef(false);
   useEffect(() => {
-    if (navReady && isAuthenticated) {
-      router.replace('/(tabs)');
+    if (!isAuthenticated) {
+      handled.current = false;
+      return;
     }
+    if (!navReady || handled.current) return;
+    handled.current = true;
+    (async () => {
+      const back = await takeReturnTo(useAuthStore.getState().user?.id);
+      router.replace('/(tabs)');
+      if (back) router.push(back as any);
+    })();
   }, [isAuthenticated, navReady]);
 
   return (
