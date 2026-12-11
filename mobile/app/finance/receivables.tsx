@@ -166,12 +166,6 @@ export default function ReceivablesScreen() {
     setOpening({ customer: null, amount: '', count: 1, interval: 30, first: defaultFirstDue(30), description: '' });
   };
 
-  const label = (r: Receivable) => {
-    const part = r.installments_total > 1 ? `Parcela ${r.installment_number} de ${r.installments_total}` : 'Parcela única';
-    const origin = r.origin === 'opening' ? (r.description || 'Crediário antigo') : 'Venda';
-    return `${origin} · ${part}`;
-  };
-
   // Resumo: o que as clientes devem; embaixo, lado a lado, o que já venceu e o que vence nos próximos 7 dias
   const hero = (
     <View style={styles.hero} testID="fiado-resumo">
@@ -222,7 +216,7 @@ export default function ReceivablesScreen() {
       <View key={r.id} style={styles.rowHead}>
         <View style={[styles.dot, { backgroundColor: tone.dot }]} />
         <View style={styles.rowMain}>
-          <Text style={styles.rowTitle}>{label(r)}</Text>
+          <Text style={styles.rowTitle}>{parcelName(r)}</Text>
           <Text style={[styles.dueText, { color: tone.text }, tone.bold && { fontWeight: theme.fontWeight.bold }]}>{due.text}</Text>
           {pays.length > 0 && (
             <View style={styles.paid}>
@@ -366,7 +360,7 @@ export default function ReceivablesScreen() {
       </BottomSheet>
 
       <BottomSheet visible={!!history} onDismiss={() => setHistory(null)} title="Recebimentos"
-        subtitle={history ? `${history.customer_name ?? ''} · ${label(history)}` : undefined} icon="time-outline">
+        subtitle={history ? `${history.customer_name ?? ''} · ${parcelName(history)}` : undefined} icon="time-outline">
         <View style={{ gap: 12 }}>
           {!!history && (
             // a conta da parcela, com os valores do servidor: recebido + abatido + falta = valor da parcela
@@ -399,7 +393,7 @@ export default function ReceivablesScreen() {
       </BottomSheet>
 
       <BottomSheet visible={!!editingDue} onDismiss={() => setEditingDue(null)} title="Mudar vencimento"
-        subtitle={editingDue ? `${editingDue.receivable.customer_name ?? ''} · ${label(editingDue.receivable)}` : undefined} icon="calendar-outline"
+        subtitle={editingDue ? `${editingDue.receivable.customer_name ?? ''} · ${parcelName(editingDue.receivable)}` : undefined} icon="calendar-outline"
         actions={[{ label: 'Salvar vencimento', variant: 'primary', loading: doChangeDue.isPending,
           disabled: !editingDue || dateToIso(editingDue.day) === editingDue.receivable.due_date,
           onPress: () => { setSheetError(''); doChangeDue.mutate(); } }]}>

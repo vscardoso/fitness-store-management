@@ -20,7 +20,7 @@ Causa: `ReceivableService.receive` com `customer_id` ordena por `(due_date, id)`
 - Backend: 15 testes novos passam. Mutação (desliguei a escolha de propósito): 11 dos 15 falham; religada, 15 passam. Regressão `test_fiado*`, `tests/audit/papeis`, `tests/audit/caixa_fiado`, `test_historico_auditoria`: 109 ok, 10 xfail que já existiam (TZ=BRT3).
 - Mobile: `npx tsc --noEmit` 0 erros; `npm test` verde (EXIT=0).
 - App real no navegador do painel (API 8002 e web 8082 próprias, banco de teste), 390 e 1280 px: cliente com duas compras (#A38 3 x 100,00 e #640 2 x 50,00). Marquei 2 da #A38 e 1 da #640: total R$ 250,00, "A receber" caiu de 400 para 150 e sobraram exatamente a 3 da #A38 e a 2 da #640. Banco lido direto: 3 recebimentos PIX (100, 100, 50) nas parcelas marcadas, histórico `RECEIVABLE_RECEIVED` com as `allocations`. Caminho de erro: parcela recebida por fora com o painel aberto, 409 com a frase "Uma das parcelas escolhidas já foi paga ou cancelada. Atualize a tela e escolha de novo.", nada gravado, lista atualizada. Digitar valor (R$ 10,00) continua indo para a parcela mais antiga. Cliente com 1 parcela não vê a opção de escolher.
-- NÃO conferido: aparelho real e iPhone; perfil de caixa (a matriz de papéis automática passou, mas não abri a tela como caixa); a lista principal do Crediário ainda mostra "Venda · Parcela n de m" sem o código #XXX (só o painel de escolher mostra o código).
+- NÃO conferido: aparelho real e iPhone; perfil de caixa (a matriz de papéis automática passou, mas não abri a tela como caixa); a lista principal do Crediário ainda mostrava "Venda · Parcela n de m" sem o código #XXX (corrigido depois, ver a seção "Lista principal com o código" no fim).
 
 ## Correção dos dados da Érika em produção (APLICADA em 11/12/2026, 10:59, a pedido do Victor)
 
@@ -40,4 +40,13 @@ python - --tenant 2 --customer 16 --user-id 4 --undo 50,51,52,53 --new 14:49.91,
 
 Resultado esperado: parcelas 14, 15, 52 e 53 pagas; 16 parcial com R$ 0,06 (sobra de centavos: a 14 já tinha R$ 0,06 de 29/11, então "2 x 49,97" fecha R$ 99,94 e os R$ 0,06 caem na 16); 17 volta a ficar em aberto; soma ativa do PIX de 10/12 continua R$ 156,56. Para reverter: reativar os recebimentos 50 a 53, desativar os novos e voltar `received_amount` e `status` das parcelas pelos valores de antes (14: 49,97 paid; 15: 49,97 paid; 16: 49,97 paid; 17: 6,71 partial; 52 e 53: 0 open).
 
-Status: aplicado em 11/12/2026 (ver acima). Código publicado na `main` em seguida (ver commit no histórico do git).
+Status: aplicado em 11/12/2026 (ver acima). Código publicado na `main` em seguida (commit `9d21060f`, deploys do servidor e do app web com sucesso, API 200, rota nova 401 sem login).
+
+## Lista principal com o código (11/12/2026, pedido do Victor)
+
+Pedido: "mostra o código #XXX na lista principal do Crediário". A tela tinha uma função local `label` que escrevia "Venda · Parcela n de m" e o painel de escolher usava `parcelName` (de `utils/fiadoPick.ts`, com o código). Apaguei a função local e a tela inteira usa `parcelName`: linha da lista, título de "Mudar vencimento" e de "Recebimentos". Uma regra só para o nome da parcela. Arquivo: `mobile/app/finance/receivables.tsx` (só front; o servidor já devolvia `sale_number`).
+
+Regra do nome: compra no crediário mostra `#BC2 · Parcela 1 de 3` (ou `#693 · Parcela única`); lançamento antigo (sem compra) continua com a observação ou "Crediário anterior ao app" (ex.: `caderno de outubro · Parcela 1 de 2`).
+
+Prova (app real no navegador do painel, API 8002 e web 8082 próprias, banco de teste, usuário de teste descartável): cliente com #BC2 (3 x 100,00) e #02B (2 x 50,00): lista em 390 px com print, "Mudar vencimento" mostra "Marcia Teste Lista · #BC2 · Parcela 1 de 3", "Recebimentos" idem depois de receber R$ 10,00 digitado (continua indo para a parcela mais antiga), e os lançamentos antigos seguem com o nome de antes. 1280 px: texto da página inteira lido, sem rolagem lateral (largura da página = largura da janela), console só com o 401 do carregamento da tela de login. `npx tsc --noEmit` 0 erros; `npm test` EXIT=0, `ℹ fail 0`.
+NÃO conferido: aparelho real e iPhone; perfil de caixa. Código ainda NÃO publicado (aguarda o OK do Victor).
