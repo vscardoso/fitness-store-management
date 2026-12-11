@@ -13,6 +13,8 @@ export interface Receivable {
   customer_id: number;
   customer_name: string | null;
   sale_id: number | null;
+  /** Número da venda (o código curto é o final, #32F). Servidor antigo não manda. */
+  sale_number?: string | null;
   origin: 'sale' | 'opening';
   description: string | null;
   installment_number: number;
@@ -78,8 +80,13 @@ export async function listReceivablePayments(receivableId: number) {
   return data;
 }
 
+/**
+ * Recebe do crediário. Só `customer_id`: o valor entra nas parcelas que vencem antes. Com `allocations` (e `customer_id`):
+ * entra exatamente nas parcelas escolhidas, de uma ou de várias compras; `amount` é a soma delas.
+ */
 export async function receiveFiado(body: {
   customer_id?: number; receivable_id?: number; amount: number; payment_method: ReceiveMethod; received_on?: string;
+  allocations?: { receivable_id: number; amount: number }[];
 }) {
   const { data } = await api.post('/receivables/receive', body, { headers: { 'X-Loading-Message': 'Recebendo...' } });
   return data;

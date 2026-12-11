@@ -1,6 +1,6 @@
 /**
  * Crediário (a receber): quanto as clientes devem, vencidas em destaque, por cliente. Receber (valor parcial permitido,
- * das parcelas mais antigas para as mais novas), ver e desfazer recebimentos (gerente), mudar o vencimento de uma
+ * das parcelas mais antigas para as mais novas, ou nas parcelas que a cliente escolher quando pagou de compras diferentes), ver e desfazer recebimentos (gerente), mudar o vencimento de uma
  * parcela em aberto quando a cliente negociou outra data (gerente), lançar crediário antigo e cancelar lançamento errado
  * (gerente). O dinheiro recebido cai na conta da forma (backend: /receivables).
  *
@@ -34,6 +34,7 @@ import { moneyInput, parseMoneyBr } from '@/utils/cashMoney';
 import { dateToIso, isoToDate } from '@/utils/dateBr';
 import { FIADO_INTERVALS, type FiadoInterval, defaultFirstDue, dueDates, splitAmount } from '@/utils/fiadoPlan';
 import { fiadoSplitText } from '@/utils/fiadoLabel';
+import { keepStillOpen, openParcels, parcelName, pickAllocations, pickTotal } from '@/utils/fiadoPick';
 import { dueInfo, groupSummary, lastPaidDay, payLine, todayIso, type DueTone } from '@/utils/fiadoDue';
 import { FitText } from '@/components/ui/PriceDisplay';
 import { plural } from '@/utils/plural';
@@ -65,6 +66,9 @@ export default function ReceivablesScreen() {
   });
 
   const [receiving, setReceiving] = useState<{ customerId: number; name: string; owed: number; amount: string; method: ReceiveMethod; day: Date | undefined } | null>(null);
+  // "Escolher quais parcelas ela pagou": o dinheiro entra nas parcelas marcadas (de uma ou de várias compras), não nas mais antigas
+  const [choose, setChoose] = useState(false);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
   const [history, setHistory] = useState<Receivable | null>(null);
   const [canceling, setCanceling] = useState<Receivable | null>(null);
   const [undoing, setUndoing] = useState<number | null>(null);
@@ -79,14 +83,34 @@ export default function ReceivablesScreen() {
     enabled: !!history,
   });
 
+  // todas as parcelas em aberto da cliente (a lista da tela pode estar filtrada em "Vencidas"), para escolher em quais ela pagou
+  const { data: customerOpen } = useQuery({
+    queryKey: ['receivables', 'open', receiving?.customerId ?? null],
+    queryFn: () => listReceivables('open', receiving!.customerId),
+    enabled: !!receiving,
+  });
+  const parcels = useMemo(() => openParcels(customerOpen?.items), [customerOpen]);
+  const pickedNow = useMemo(() => keepStillOpen(parcels, picked), [parcels, picked]);
+  const canChoose = parcels.length > 1;
+  const choosing = choose && canChoose;
+  const startReceiving = (r: NonNullable<typeof receiving>) => { setSheetError(''); setChoose(false); setPicked(new Set()); setReceiving(r); };
+  const togglePick = (id: number) => setPicked((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+
   const refresh = () => queryClient.invalidateQueries();
   const doReceive = useMutation({
     mutationFn: () => receiveFiado({
-      customer_id: receiving!.customerId, amount: parseMoneyBr(receiving!.amount) ?? 0,
+      customer_id: receiving!.customerId,
+      ...(choosing
+        ? { amount: pickTotal(parcels, pickedNow), allocations: pickAllocations(parcels, pickedNow) }
+        : { amount: parseMoneyBr(receiving!.amount) ?? 0 }),
       payment_method: receiving!.method, received_on: receiving!.day ? dateToIso(receiving!.day) : undefined,
     }),
-    onSuccess: async () => { setReceiving(null); await refresh(); },
-    onError: (e) => setSheetError(parseApiError(e) || 'Não foi possível receber.'),
+    onSuccess: async () => { setReceiving(null); setChoose(false); setPicked(new Set()); await refresh(); },
+    onError: (e) => {
+      setSheetError(parseApiError(e) || 'Não foi possível receber.');
+      // alguém pode ter recebido a parcela com o painel aberto: recarrega a lista (a parcela paga sai e a escolha se ajusta)
+      queryClient.invalidateQueries({ queryKey: ['receivables'] });
+    },
   });
   const doOpening = useMutation({
     mutationFn: () => {
@@ -258,7 +282,7 @@ export default function ReceivablesScreen() {
             </View>
             {g.owed > 0 && (
               <AppButton variant="primary" size="sm" label="Receber"
-                onPress={() => { setSheetError(''); setReceiving({ customerId: g.id, name: g.name, owed: g.owed, amount: moneyInput(g.owed.toFixed(2)), method: 'pix', day: today }); }} />
+                onPress={() => startReceiving({ customerId: g.id, name: g.name, owed: g.owed, amount: moneyInput(g.owed.toFixed(2)), method: 'pix', day: today })} />
             )}
           </View>
           <View style={styles.groupRows}>{g.items.map(parcel)}</View>
@@ -287,16 +311,52 @@ export default function ReceivablesScreen() {
       </ScrollView>
 
       <BottomSheet visible={!!receiving} onDismiss={() => setReceiving(null)} title="Receber crediário"
-        subtitle={receiving ? `${receiving.name} deve ${formatCurrency(receiving.owed)}` : undefined} icon="cash-outline"
+        subtitle={receiving ? `${receiving.name} deve ${formatCurrency(customerOpen ? pickTotal(parcels, new Set(parcels.map((r) => r.id))) : receiving.owed)}` : undefined} icon="cash-outline"
         actions={[{ label: 'Confirmar recebimento', variant: 'primary', loading: doReceive.isPending,
-          disabled: !(parseMoneyBr(receiving?.amount ?? '') ?? 0),
+          disabled: choosing ? pickedNow.size === 0 : !(parseMoneyBr(receiving?.amount ?? '') ?? 0),
           onPress: () => { setSheetError(''); doReceive.mutate(); } }]}>
         {!!receiving && (
           <View style={{ gap: 10 }}>
             {!!sheetError && <Text style={styles.error}>{sheetError}</Text>}
-            <TextInput mode="outlined" label="Quanto ela pagou" value={receiving.amount} keyboardType="decimal-pad" left={<TextInput.Affix text="R$" />}
-              onChangeText={(t) => setReceiving({ ...receiving, amount: moneyInput(t) })} activeOutlineColor={brand.primary} />
-            <Text style={styles.itemSub}>Pode ser só uma parte: paga primeiro as parcelas que vencem antes.</Text>
+            {choosing ? (
+              <View style={{ gap: 8 }} testID="fiado-escolha">
+                <Text style={styles.label}>Marque as parcelas que ela pagou</Text>
+                {parcels.map((r) => {
+                  const on = pickedNow.has(r.id);
+                  const due = dueInfo(r, todayDay);
+                  return (
+                    <TouchableOpacity key={r.id} onPress={() => togglePick(r.id)} activeOpacity={0.7} style={[styles.pickRow, on && { borderColor: brand.primary }]}
+                      accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={parcelName(r)} testID={`fiado-escolha-${r.id}`}>
+                      <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? brand.primary : Colors.light.textTertiary} />
+                      <View style={styles.rowMain}>
+                        <Text style={styles.rowTitle}>{parcelName(r)}</Text>
+                        <Text style={[styles.dueText, { color: TONE[due.tone].text }]}>{due.text}</Text>
+                      </View>
+                      <Text style={styles.missing}>{`Falta ${formatCurrency(r.outstanding)}`}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+                <View style={styles.pickTotal} testID="fiado-escolha-total">
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.label}>Total que ela pagou</Text>
+                    <Text style={styles.itemSub}>{pickedNow.size === 0 ? 'Nenhuma parcela marcada' : plural(pickedNow.size, 'parcela marcada', 'parcelas marcadas')}</Text>
+                  </View>
+                  <FitText style={styles.amount} minSize={12}>{formatCurrency(pickTotal(parcels, pickedNow))}</FitText>
+                </View>
+                <LinkButton label="Digitar o valor em vez de escolher" color={brand.primary} testID="fiado-escolher-voltar"
+                  onPress={() => { setSheetError(''); setChoose(false); }} />
+              </View>
+            ) : (
+              <>
+                <TextInput mode="outlined" label="Quanto ela pagou" value={receiving.amount} keyboardType="decimal-pad" left={<TextInput.Affix text="R$" />}
+                  onChangeText={(t) => setReceiving({ ...receiving, amount: moneyInput(t) })} activeOutlineColor={brand.primary} />
+                <Text style={styles.itemSub}>Pode ser só uma parte: paga primeiro as parcelas que vencem antes.</Text>
+                {canChoose && (
+                  <LinkButton label="Escolher quais parcelas ela pagou" color={brand.primary} testID="fiado-escolher-parcelas"
+                    onPress={() => { setSheetError(''); setChoose(true); }} />
+                )}
+              </>
+            )}
             <Text style={styles.label}>Como ela pagou</Text>
             <OptionGrid columns={3} label="Como ela pagou" testIDPrefix="fiado-forma" value={receiving.method} onChange={(m) => setReceiving({ ...receiving, method: m })}
               options={RECEIVE_METHODS.map((m) => ({ value: m.value, label: m.label, icon: methodIcon(m.value) }))} />
@@ -508,4 +568,6 @@ const styles = StyleSheet.create({
   missing: { fontSize: 12, fontWeight: theme.fontWeight.bold, color: Colors.light.warningDark },
   rowLinks: { flexDirection: 'row', alignItems: 'center', gap: 16, flexWrap: 'wrap' },
   groupRows: { gap: 14 },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, padding: 10, borderWidth: 1.5, borderColor: Colors.light.border, borderRadius: 12, backgroundColor: Colors.light.card },
+  pickTotal: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: Colors.light.background, borderWidth: 1, borderColor: Colors.light.border },
 });

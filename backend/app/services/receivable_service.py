@@ -27,6 +27,7 @@ from app.services.finance_service import D0, FinanceConflict, FinanceError, Fina
 
 INTERVALS = (7, 15, 30)   # semanal, quinzenal, mensal
 MAX_INSTALLMENTS = 12
+MAX_CHOSEN = 30           # parcelas escolhidas de uma vez no recebimento da cliente (o histórico guarda até 30)
 MIN_INSTALLMENT = Decimal("1.00")
 METHOD_LABEL = {"cash": "Dinheiro", "pix": "PIX", "bank_transfer": "Transferência",
                 "debit_card": "Cartão de débito", "credit_card": "Cartão de crédito"}
@@ -173,6 +174,14 @@ class ReceivableService:
             return {}
         return dict((await self.db.execute(select(Customer.id, Customer.full_name).where(Customer.id.in_(ids)))).all())
 
+    async def _sale_numbers(self, ids) -> Dict[int, str]:
+        """Número da venda de cada parcela (a tela mostra o código curto, #32F, para distinguir as compras da cliente)."""
+        ids = {i for i in ids if i}
+        if not ids:
+            return {}
+        from app.models.sale import Sale
+        return dict((await self.db.execute(select(Sale.id, Sale.sale_number).where(Sale.id.in_(ids)))).all())
+
     async def _payments_of(self, ids) -> Dict[int, List[ReceivablePayment]]:
         """Recebimentos ATIVOS de cada parcela, do mais antigo ao mais novo (recebimento desfeito não conta)."""
         ids = set(ids)
@@ -194,7 +203,8 @@ class ReceivableService:
                 "received_on": p.received_on.isoformat(), "created_by_name": p.created_by_name}
 
     def _public(self, r: Receivable, names: Dict[int, str], today: date,
-                paid: Optional[Dict[int, List[ReceivablePayment]]] = None) -> Dict[str, Any]:
+                paid: Optional[Dict[int, List[ReceivablePayment]]] = None,
+                sales: Optional[Dict[int, str]] = None) -> Dict[str, Any]:
         # parcela cancelada não deve nada (cancelar não mexe no valor recebido nem no abatido, então a conta
         # valor - recebido - abatido daria o valor inteiro e a lista "Todas" mostraria dívida e atraso que não existem)
         left = D0 if r.status == RECEIVABLE_CANCELED else outstanding(r)
@@ -204,7 +214,8 @@ class ReceivableService:
             "last_received_on": max(p.received_on for p in pays).isoformat() if pays else None,
             "payments": [self._payment_public(p) for p in pays],
             "id": r.id, "customer_id": r.customer_id, "customer_name": names.get(r.customer_id),
-            "sale_id": r.sale_id, "origin": r.origin, "description": r.description,
+            "sale_id": r.sale_id, "sale_number": (sales or {}).get(r.sale_id) if r.sale_id else None,
+            "origin": r.origin, "description": r.description,
             "installment_number": r.installment_number, "installments_total": r.installments_total,
             "amount": float(_q(r.amount)), "received_amount": float(_q(r.received_amount)),
             "abated_amount": float(_q(r.abated_amount)), "outstanding": float(left),
@@ -228,7 +239,8 @@ class ReceivableService:
         rows = list((await self.db.execute(stmt.order_by(Receivable.due_date, Receivable.id))).scalars().all())
         names = await self._names(r.customer_id for r in rows)
         paid = await self._payments_of(r.id for r in rows if _q(r.received_amount) > 0)
-        items = [self._public(r, names, today, paid) for r in rows]
+        sales = await self._sale_numbers(r.sale_id for r in rows)
+        items = [self._public(r, names, today, paid, sales) for r in rows]
         return {"items": items, "summary": await self.summary(tenant_id, customer_id=customer_id)}
 
     async def summary(self, tenant_id: int, *, customer_id: Optional[int] = None) -> Dict[str, Any]:
@@ -268,9 +280,14 @@ class ReceivableService:
 
     # ── receber / desfazer / cancelar ───────────────────────────────────────
     async def receive(self, tenant_id: int, user: User, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Recebe `amount` de uma parcela (`receivable_id`) ou da cliente (`customer_id`, das mais antigas primeiro)."""
-        value = money(data.get("amount"), "Valor recebido")
+        """Recebe `amount` de uma parcela (`receivable_id`) ou da cliente (`customer_id`, das mais antigas primeiro).
+
+        Com `allocations` (lista de {receivable_id, amount}) a cliente diz em QUAIS parcelas o dinheiro entra, de uma ou de
+        várias compras; aí o `amount` é opcional e, se vier, tem que ser a soma delas."""
         method = (data.get("payment_method") or "").strip()
+        if data.get("allocations") is not None:
+            return await self._receive_chosen(tenant_id, user, data, method)
+        value = money(data.get("amount"), "Valor recebido")
         if method not in RECEIVE_METHODS:
             raise FinanceError("Escolha como ela pagou: dinheiro, PIX, transferência, débito ou crédito.")
         on = parse_day(data.get("received_on") or today_brazil(), "Data do recebimento")
@@ -310,6 +327,56 @@ class ReceivableService:
             await self.db.rollback()
             raise
         return {"received": float(value), "receivables": touched}
+
+    async def _receive_chosen(self, tenant_id: int, user: User, data: Dict[str, Any], method: str) -> Dict[str, Any]:
+        """Recebimento com as parcelas escolhidas. Tudo ou nada: qualquer parcela que não sirva recusa o recebimento inteiro."""
+        if method not in RECEIVE_METHODS:
+            raise FinanceError("Escolha como ela pagou: dinheiro, PIX, transferência, débito ou crédito.")
+        on = parse_day(data.get("received_on") or today_brazil(), "Data do recebimento")
+        customer_id = as_int(data.get("customer_id"), "a cliente")
+        allocs = data.get("allocations")
+        if not isinstance(allocs, list) or not allocs:
+            raise FinanceError("Escolha pelo menos uma parcela.")
+        if len(allocs) > MAX_CHOSEN:
+            raise FinanceError(f"Escolha no máximo {MAX_CHOSEN} parcelas por recebimento.")
+        wanted: List[tuple] = []
+        seen = set()
+        for item in allocs:
+            if not isinstance(item, dict):
+                raise FinanceError("Parcela escolhida inválida.")
+            rid = as_int(item.get("receivable_id"), "a parcela")
+            if rid in seen:
+                raise FinanceError("A mesma parcela foi escolhida duas vezes.")
+            seen.add(rid)
+            wanted.append((rid, money(item.get("amount"), "Valor da parcela")))
+        total = sum((v for _, v in wanted), D0)
+        if data.get("amount") not in (None, "") and money(data.get("amount"), "Valor recebido") != total:
+            raise FinanceError("O valor recebido não bate com a soma das parcelas escolhidas.")
+        try:
+            rows = (await self.db.execute(select(Receivable).where(
+                Receivable.tenant_id == tenant_id, Receivable.is_active == True,  # noqa: E712
+                Receivable.id.in_(seen)).order_by(Receivable.due_date, Receivable.id).with_for_update())).scalars().all()
+            by_id = {r.id: r for r in rows}
+            touched = []
+            for rid, value in wanted:
+                r = by_id.get(rid)
+                if r is None or r.customer_id != customer_id:
+                    raise FinanceNotFound("Parcela não encontrada.")
+                if r.status not in (RECEIVABLE_OPEN, RECEIVABLE_PARTIAL):
+                    raise FinanceConflict("Uma das parcelas escolhidas já foi paga ou cancelada. Atualize a tela e escolha de novo.")
+                left = outstanding(r)
+                if value > left:
+                    raise FinanceError(f"O valor passa do que falta em uma das parcelas (R$ {left:.2f}).".replace(".", ","))
+                self.db.add(ReceivablePayment(tenant_id=tenant_id, receivable_id=r.id, amount=value,
+                                              payment_method=method, received_on=on, created_by_name=_who(user)))
+                r.received_amount = _q(r.received_amount) + value
+                _refresh_status(r)
+                touched.append(r.id)
+            await self.db.commit()
+        except Exception:
+            await self.db.rollback()
+            raise
+        return {"received": float(total), "receivables": touched}
 
     async def undo_payment(self, tenant_id: int, payment_id: int) -> Dict[str, Any]:
         try:
