@@ -1,7 +1,8 @@
 /**
  * Crediário (a receber): quanto as clientes devem, vencidas em destaque, por cliente. Receber (valor parcial permitido,
- * das parcelas mais antigas para as mais novas), ver e desfazer recebimentos (gerente), lançar crediário antigo e
- * cancelar lançamento errado (gerente). O dinheiro recebido cai na conta da forma (backend: /receivables).
+ * das parcelas mais antigas para as mais novas), ver e desfazer recebimentos (gerente), mudar o vencimento de uma
+ * parcela em aberto quando a cliente negociou outra data (gerente), lançar crediário antigo e cancelar lançamento errado
+ * (gerente). O dinheiro recebido cai na conta da forma (backend: /receivables).
  *
  * Organização: resumo (a receber, vencido, vence em 7 dias), faixa "Cobrar agora" só quando há vencido, filtros em chips
  * e a lista por cliente com uma ação principal (Receber). No notebook: resumo e filtros à esquerda, lista à direita.
@@ -30,15 +31,15 @@ import { isManagerRole } from '@/utils/roles';
 import { formatCurrency, formatDate } from '@/utils/format';
 import { parseApiError, showApiError } from '@/utils/apiError';
 import { moneyInput, parseMoneyBr } from '@/utils/cashMoney';
-import { dateToIso } from '@/utils/dateBr';
+import { dateToIso, isoToDate } from '@/utils/dateBr';
 import { FIADO_INTERVALS, type FiadoInterval, defaultFirstDue, dueDates, splitAmount } from '@/utils/fiadoPlan';
 import { fiadoSplitText } from '@/utils/fiadoLabel';
 import { dueInfo, groupSummary, lastPaidDay, payLine, todayIso, type DueTone } from '@/utils/fiadoDue';
 import { FitText } from '@/components/ui/PriceDisplay';
 import { plural } from '@/utils/plural';
 import {
-  RECEIVE_METHODS, cancelReceivable, createOpeningFiado, listReceivablePayments, listReceivables, receiveFiado,
-  undoReceivablePayment, type Receivable, type ReceivableFilter, type ReceiveMethod,
+  RECEIVE_METHODS, cancelReceivable, changeReceivableDueDate, createOpeningFiado, listReceivablePayments, listReceivables,
+  receiveFiado, undoReceivablePayment, type Receivable, type ReceivableFilter, type ReceiveMethod,
 } from '@/services/receivableService';
 import type { Customer } from '@/types';
 import ScreenLoader from '@/components/ui/ScreenLoader';
@@ -67,6 +68,7 @@ export default function ReceivablesScreen() {
   const [history, setHistory] = useState<Receivable | null>(null);
   const [canceling, setCanceling] = useState<Receivable | null>(null);
   const [undoing, setUndoing] = useState<number | null>(null);
+  const [editingDue, setEditingDue] = useState<{ receivable: Receivable; day: Date } | null>(null);
   const [opening, setOpening] = useState<{ customer: Customer | null; amount: string; count: number; interval: FiadoInterval; first: Date; description: string } | null>(null);
   const [pickCustomer, setPickCustomer] = useState(false);
   const [sheetError, setSheetError] = useState('');
@@ -98,6 +100,11 @@ export default function ReceivablesScreen() {
     },
     onSuccess: async () => { setOpening(null); await refresh(); },
     onError: (e) => setSheetError(parseApiError(e) || 'Não foi possível lançar.'),
+  });
+  const doChangeDue = useMutation({
+    mutationFn: () => changeReceivableDueDate(editingDue!.receivable.id, dateToIso(editingDue!.day)),
+    onSuccess: async () => { setEditingDue(null); await refresh(); },
+    onError: (e) => setSheetError(parseApiError(e) || 'Não foi possível mudar o vencimento.'),
   });
   const doCancel = useMutation({
     mutationFn: (id: number) => cancelReceivable(id),
@@ -186,6 +193,7 @@ export default function ReceivablesScreen() {
     const pays = r.payments ?? [];
     const open = r.status !== 'paid' && r.status !== 'canceled';
     const canCancel = manager && r.origin === 'opening' && r.received_amount === 0 && r.status !== 'canceled';
+    const canChangeDue = manager && open;
     return (
       <View key={r.id} style={styles.rowHead}>
         <View style={[styles.dot, { backgroundColor: tone.dot }]} />
@@ -203,8 +211,12 @@ export default function ReceivablesScreen() {
               {r.abated_amount > 0 && <Text style={styles.paidText}>{`Abatido por devolução · ${formatCurrency(r.abated_amount)}`}</Text>}
             </View>
           )}
-          {(r.received_amount > 0 || canCancel) && (
+          {(r.received_amount > 0 || canCancel || canChangeDue) && (
             <View style={styles.rowLinks}>
+              {canChangeDue && (
+                <LinkButton label="Mudar vencimento" color={brand.primary} testID={`fiado-mudar-vencimento-${r.id}`}
+                  onPress={() => { setSheetError(''); setEditingDue({ receivable: r, day: isoToDate(r.due_date) }); }} />
+              )}
               {r.received_amount > 0 && <LinkButton label="Ver recebimentos" color={brand.primary} onPress={() => setHistory(r)} />}
               {canCancel && <LinkButton label="Cancelar lançamento" color={Colors.light.textSecondary} onPress={() => setCanceling(r)} />}
             </View>
@@ -324,6 +336,21 @@ export default function ReceivablesScreen() {
             </View>
           )}
         </View>
+      </BottomSheet>
+
+      <BottomSheet visible={!!editingDue} onDismiss={() => setEditingDue(null)} title="Mudar vencimento"
+        subtitle={editingDue ? `${editingDue.receivable.customer_name ?? ''} · ${label(editingDue.receivable)}` : undefined} icon="calendar-outline"
+        actions={[{ label: 'Salvar vencimento', variant: 'primary', loading: doChangeDue.isPending,
+          disabled: !editingDue || dateToIso(editingDue.day) === editingDue.receivable.due_date,
+          onPress: () => { setSheetError(''); doChangeDue.mutate(); } }]}>
+        {!!editingDue && (
+          <View style={{ gap: 10 }}>
+            {!!sheetError && <Text style={styles.error}>{sheetError}</Text>}
+            <Text style={styles.itemSub}>{`Vencimento atual: ${formatDate(editingDue.receivable.due_date)}. O valor e o que já foi recebido continuam iguais.`}</Text>
+            <DateTimeInput label="Novo vencimento" value={editingDue.day} mode="date"
+              onChange={(d) => d && setEditingDue({ ...editingDue, day: d })} />
+          </View>
+        )}
       </BottomSheet>
 
       <BottomSheet visible={!!opening && !pickCustomer} onDismiss={() => setOpening(null)} title="Lançar crediário antigo"

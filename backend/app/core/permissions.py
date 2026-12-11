@@ -68,7 +68,7 @@ RULES: list[tuple[Optional[set], str, UserRole]] = [
     (ANY, r"^/finance(/|$)", ADMIN),  # o Financeiro inteiro (saldos, extrato, transferências, contas a pagar...): só admin (decisão do dono)
     ({"POST"}, r"^/receivables/receive$", CASHIER),  # receber crediário é dinheiro entrando, como no caixa
     ({"GET"}, r"^/receivables(/|$)", CASHIER),  # quem recebe no balcão precisa ver quanto ela deve
-    (ANY, r"^/receivables(/|$)", MANAGER),  # crediário antigo, cancelar lançamento, desfazer recebimento
+    (ANY, r"^/receivables(/|$)", MANAGER),  # crediário antigo, cancelar lançamento, mudar vencimento, desfazer recebimento
     (ANY, r"^/cash/sessions(/|$)", MANAGER),  # histórico dos caixas
     (ANY, r"^/cash(/|$)", CASHIER),  # abrir, movimentar e fechar o caixa: todo papel
     ({"POST"}, r"^/returns/reconcile-status$", ADMIN),

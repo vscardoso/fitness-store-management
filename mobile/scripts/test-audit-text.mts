@@ -100,6 +100,17 @@ t('crediário antigo soma parcelas e não inventa valor ausente', () => {
   assert.ok(auditDetails(item).some((d) => d.label === 'Dados informados · Parcelas · 2 · Valor' && d.value === 'R$ 200,20'));
   assert.equal(describeAudit({ action: 'RECEIVABLE_OPENING_CREATED', user_name: 'Victor' }).text, 'Victor lançou um crediário antigo');
 });
+t('mudança de vencimento do crediário mostra o dia de antes e o de depois', () => {
+  const item = { action: 'RECEIVABLE_DUE_DATE_CHANGED', user_name: 'Victor', entity_id: 9,
+    detail: J({ antes: { due_date: '2026-12-10' }, depois: { due_date: '2026-12-20' }, corpo: { due_date: '2026-12-20' },
+      ids: { receivable_id: 9 } }) };
+  assert.equal(describeAudit(item).text, 'Victor mudou o vencimento de uma parcela do crediário de 10/12/2026 para 20/12/2026');
+  // registro sem antes/depois (servidor antigo): frase sem inventar as datas
+  assert.equal(describeAudit({ action: 'RECEIVABLE_DUE_DATE_CHANGED', user_name: 'Victor' }).text, 'Victor mudou o vencimento de uma parcela do crediário');
+  const details = auditDetails(item);
+  assert.ok(details.some((x) => x.label === 'Antes · Vencimento' && x.value === '10/12/2026'));
+  assert.ok(details.some((x) => x.label === 'Depois · Vencimento' && x.value === '20/12/2026'));
+});
 t('detalhes incluem todos os campos registrados e protegem segredos', () => {
   const details = auditDetails({ action: 'PRODUCT_UPDATED', detail: J({
     antes: { amount: 10, outro_campo: 'original' }, depois: { amount: 20, outro_campo: 'novo' },

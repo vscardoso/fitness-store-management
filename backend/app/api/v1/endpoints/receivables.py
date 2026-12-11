@@ -1,7 +1,7 @@
 """Crediário (contas a receber): parcelas em aberto, receber, desfazer recebimento e crediário antigo da implantação.
 
 Permissões (app/core/permissions.py): consultar e receber = caixa (é dinheiro entrando);
-lançar crediário antigo, cancelar lançamento e desfazer recebimento = gerente.
+lançar crediário antigo, cancelar lançamento, mudar vencimento e desfazer recebimento = gerente.
 """
 from typing import Any, Dict, Optional
 
@@ -64,6 +64,12 @@ async def opening(data: Dict[str, Any] = Body(...), db: AsyncSession = Depends(g
 async def cancel(receivable_id: int, db: AsyncSession = Depends(get_db),
                  tenant_id: int = Depends(get_current_tenant_id), current_user: User = Depends(get_current_active_user)):
     return await _run(ReceivableService(db).cancel(tenant_id, receivable_id))
+
+
+@router.patch("/{receivable_id}/due-date", summary="Mudar o vencimento de uma parcela em aberto (negociado com a cliente)")
+async def change_due_date(receivable_id: int, data: Dict[str, Any] = Body(...), db: AsyncSession = Depends(get_db),
+                          tenant_id: int = Depends(get_current_tenant_id), current_user: User = Depends(get_current_active_user)):
+    return await _run(ReceivableService(db).change_due_date(tenant_id, receivable_id, data))
 
 
 @router.delete("/payments/{payment_id}", summary="Desfazer um recebimento")

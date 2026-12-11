@@ -250,7 +250,7 @@ export const DINHEIRO: HelpEntry[] = [
       'Quando ela pagar, toque em “Receber” ao lado do nome, digite quanto ela pagou, escolha como pagou e toque em “Confirmar recebimento”. Pode ser só uma parte.',
       'Use os filtros “Em aberto”, “Vencidas”, “Pagas” e “Todas”.',
       'Crediário de antes do app (caderno, planilha): toque em “Lançar crediário antigo”, escolha a cliente, o valor, as vezes e o vencimento e toque em “Lançar”.',
-      'Recebeu errado? Toque em “Ver recebimentos” na parcela e depois em “Desfazer”.',
+      'Recebeu errado? Toque em “Ver recebimentos” na parcela e depois em “Desfazer”. Combinou outra data com a cliente? Toque em “Mudar vencimento”, escolha o novo dia e toque em “Salvar vencimento”.',
       'Crediário antigo lançado errado e sem nada recebido: toque em “Cancelar lançamento” na parcela (gerente ou admin).',
     ],
     parts: [
@@ -263,7 +263,7 @@ export const DINHEIRO: HelpEntry[] = [
       'A venda no crediário conta como venda no dia em que foi feita. O dinheiro só entra na gaveta, no banco ou na maquininha quando ela paga (em dinheiro com o caixa aberto, entra no que a gaveta deve ter).',
       'Devolução de peça comprada no crediário abate primeiro o que ela ainda deve; só o que passar volta em dinheiro.',
       'Venda no crediário com parcela já recebida não pode ser cancelada: use a Devolução.',
-      'Lançar crediário antigo, cancelar lançamento e desfazer recebimento são do gerente ou do admin.',
+      'Lançar crediário antigo, cancelar lançamento, mudar vencimento e desfazer recebimento são do gerente ou do admin. A mudança de vencimento fica no Histórico de alterações.',
     ],
     related: ['contas-saldos', 'caixa'],
     sources: ['app/finance/receivables.tsx', 'app/checkout.tsx'],

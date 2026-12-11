@@ -349,6 +349,31 @@ class ReceivableService:
             raise
         return {"canceled": receivable_id}
 
+    async def change_due_date(self, tenant_id: int, receivable_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Muda o vencimento de UMA parcela ainda em aberto (ex.: a cliente negociou outra data). Não mexe em valor, em
+        recebimento nem nas outras parcelas. De que dia para que dia, e quem mudou, fica no histórico de alterações
+        (`audit_trail`). Pode ser data passada (corrigir um lançamento errado); só não pode passar de 2 anos (erro de digitação)."""
+        new = parse_day(data.get("due_date"), "Novo vencimento", allow_future=True)
+        if new > _add_months(today_brazil(), 24):
+            raise FinanceError("Novo vencimento: no máximo 2 anos a partir de hoje.")
+        try:
+            r = (await self.db.execute(select(Receivable).where(
+                Receivable.id == receivable_id, Receivable.tenant_id == tenant_id,
+                Receivable.is_active == True).with_for_update())).scalar_one_or_none()  # noqa: E712
+            if r is None:
+                raise FinanceNotFound("Parcela não encontrada.")
+            if r.status not in (RECEIVABLE_OPEN, RECEIVABLE_PARTIAL):
+                raise FinanceConflict("Só dá para mudar o vencimento de parcela em aberto.")
+            if r.due_date == new:
+                raise FinanceConflict("Essa já é a data de vencimento desta parcela.")
+            old = r.due_date
+            r.due_date = new
+            await self.db.commit()
+        except Exception:
+            await self.db.rollback()
+            raise
+        return {"receivable_id": receivable_id, "old_due_date": old.isoformat(), "due_date": new.isoformat()}
+
     # ── venda cancelada e devolução (dentro da transação de quem chama) ─────
     async def _for_sale(self, sale_id: int) -> List[Receivable]:
         return list((await self.db.execute(select(Receivable).where(

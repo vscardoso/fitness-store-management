@@ -269,6 +269,13 @@ export function describeAudit(item: AuditItem): AuditSentence {
     case 'RECEIVABLE_CANCELLED':
       text = `${who} cancelou um crediário lançado`;
       break;
+    case 'RECEIVABLE_DUE_DATE_CHANGED': {
+      const dia = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10).split('-').reverse().join('/') : null);
+      const de = dia(d.antes?.due_date);
+      const para = dia(d.depois?.due_date);
+      text = `${who} mudou o vencimento de uma parcela do crediário${de && para ? ` de ${de} para ${para}` : ''}`;
+      break;
+    }
     case 'RECEIVABLE_PAYMENT_UNDONE':
       text = `${who} desfez um recebimento de crediário`;
       break;

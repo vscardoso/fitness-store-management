@@ -97,6 +97,14 @@ export async function cancelReceivable(id: number) {
   return data;
 }
 
+/** Muda o vencimento de UMA parcela em aberto (negociado com a cliente). Gerente ou admin. `dueDate` em AAAA-MM-DD. */
+export async function changeReceivableDueDate(id: number, dueDate: string) {
+  const { data } = await api.patch<{ receivable_id: number; old_due_date: string; due_date: string }>(
+    `/receivables/${id}/due-date`, { due_date: dueDate }, { headers: { 'X-Loading-Message': 'Salvando...' } },
+  );
+  return data;
+}
+
 export async function undoReceivablePayment(paymentId: number) {
   const { data } = await api.delete(`/receivables/payments/${paymentId}`);
   return data;

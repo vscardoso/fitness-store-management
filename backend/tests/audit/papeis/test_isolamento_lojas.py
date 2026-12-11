@@ -159,6 +159,7 @@ async def test_B_nao_le_nem_mexe_em_nada_da_loja_A(test_client, async_session, d
         ("POST", "/receivables/receive", {"customer_id": cli, "amount": "5", "payment_method": "cash"}),
         ("POST", "/receivables/receive", {"receivable_id": rec0, "amount": "5", "payment_method": "pix"}),
         ("POST", f"/receivables/{rec0}/cancel", {}), ("DELETE", f"/receivables/payments/{m['rec_pay']}", None),
+        ("PATCH", f"/receivables/{rec0}/due-date", {"due_date": "2027-06-01"}),
         ("POST", "/receivables/opening", {"customer_id": cli, "amount": "99", "due_date": HOJE}),
         ("POST", "/finance/transfers", {"from_account_id": contas["Gaveta"], "to_account_id": contas["Banco A"], "amount": "1"}),
         ("POST", "/finance/transfers", {"from_account_id": contas_b["Gaveta"], "to_account_id": contas["Banco A"], "amount": "1"}),

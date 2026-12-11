@@ -35,6 +35,7 @@ _R = [
     ("POST", "/receivables/receive", "RECEIVABLE_RECEIVED", "receivable", None, None),
     ("POST", "/receivables/opening", "RECEIVABLE_OPENING_CREATED", "receivable", None, None),
     ("POST", "/receivables/{receivable_id}/cancel", "RECEIVABLE_CANCELLED", "receivable", None, "receivable_id"),
+    ("PATCH", "/receivables/{receivable_id}/due-date", "RECEIVABLE_DUE_DATE_CHANGED", "receivable", "receivables", "receivable_id"),
     ("DELETE", "/receivables/payments/{payment_id}", "RECEIVABLE_PAYMENT_UNDONE", "receivable_payment", None, "payment_id"),
     ("POST", "/cash/open", "CASH_SESSION_OPENED", "cash_session", None, None),
     ("POST", "/cash/close", "CASH_SESSION_CLOSED", "cash_session", None, None),

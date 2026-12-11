@@ -32,7 +32,7 @@ TABELA = [
     # crediário: consultar e receber é do caixa; o resto é do gerente
     ("GET", "/receivables", C), ("GET", "/receivables/summary", C), ("GET", f"/receivables/{X}/payments", C),
     ("POST", "/receivables/receive", C), ("POST", "/receivables/opening", M), ("POST", f"/receivables/{X}/cancel", M),
-    ("DELETE", f"/receivables/payments/{X}", M),
+    ("DELETE", f"/receivables/payments/{X}", M), ("PATCH", f"/receivables/{X}/due-date", M),
     # financeiro (só administrador)
     ("GET", "/finance/accounts", A), ("GET", "/finance/card-schedule", A), ("POST", "/finance/card-settlement", A),
     ("POST", "/finance/setup", A), ("POST", "/finance/accounts", A), ("PUT", f"/finance/accounts/{X}/pix", A),
