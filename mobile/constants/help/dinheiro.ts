@@ -247,7 +247,7 @@ export const DINHEIRO: HelpEntry[] = [
     purpose: 'Quem deve para a loja, quanto e quando vence. Ao receber, o dinheiro entra na conta da forma de pagamento.',
     steps: [
       'Para vender no crediário: no carrinho escolha a cliente, no pagamento toque em “Crediário”, escolha em quantas vezes, o intervalo e o vencimento e toque em “Confirmar Venda”.',
-      'Quando ela pagar, toque em “Receber”, digite quanto ela pagou (pode ser só uma parte), escolha como pagou e toque em “Confirmar recebimento”. Pagou parcelas de compras diferentes? Toque em “Escolher quais parcelas ela pagou” e marque cada uma.',
+      'Quando ela pagar, toque em “Receber esta parcela” (ou em “Receber” na cliente), marque as parcelas pagas (“Marcar todas” marca a compra inteira) e digite o valor de cada uma, se ela pagou só uma parte. Escolha como pagou e toque em “Confirmar recebimento”.',
       'Use os filtros “Em aberto”, “Vencidas”, “Pagas” e “Todas”.',
       'Crediário de antes do app (caderno, planilha): toque em “Lançar crediário antigo”, escolha a cliente, o valor, as vezes e o vencimento e toque em “Lançar”.',
       'Recebeu errado? Toque em “Ver recebimentos” na parcela e depois em “Desfazer”. Combinou outra data com a cliente? Toque em “Mudar vencimento”, escolha o novo dia e toque em “Salvar vencimento”.',

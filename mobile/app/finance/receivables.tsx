@@ -1,6 +1,7 @@
 /**
- * Crediário (a receber): quanto as clientes devem, vencidas em destaque, por cliente. Receber (valor parcial permitido,
- * das parcelas mais antigas para as mais novas, ou nas parcelas que a cliente escolher quando pagou de compras diferentes), ver e desfazer recebimentos (gerente), mudar o vencimento de uma
+ * Crediário (a receber): quanto as clientes devem, vencidas em destaque, por cliente. Receber é POR PARCELA ou POR COMPRA
+ * (contrato): a pessoa marca a parcela (ou todas as de uma compra, de uma ou de várias compras) e, em cada uma, pode digitar um
+ * valor menor se a cliente pagou só uma parte ou negociou; nunca abre com o total da cliente. Ver e desfazer recebimentos (gerente), mudar o vencimento de uma
  * parcela em aberto quando a cliente negociou outra data (gerente), lançar crediário antigo e cancelar lançamento errado
  * (gerente). O dinheiro recebido cai na conta da forma (backend: /receivables).
  *
@@ -34,7 +35,10 @@ import { moneyInput, parseMoneyBr } from '@/utils/cashMoney';
 import { dateToIso, isoToDate } from '@/utils/dateBr';
 import { FIADO_INTERVALS, type FiadoInterval, defaultFirstDue, dueDates, splitAmount } from '@/utils/fiadoPlan';
 import { fiadoSplitText } from '@/utils/fiadoLabel';
-import { keepStillOpen, openParcels, parcelName, pickAllocations, pickTotal } from '@/utils/fiadoPick';
+import {
+  groupByContract, hasPickProblem, keepStillOpen, openParcels, partName, parcelName, pickAllocations, pickProblem, pickTotal, pickValue,
+  toggleContract,
+} from '@/utils/fiadoPick';
 import { dueInfo, groupSummary, lastPaidDay, payLine, todayIso, type DueTone } from '@/utils/fiadoDue';
 import { FitText } from '@/components/ui/PriceDisplay';
 import { plural } from '@/utils/plural';
@@ -65,10 +69,10 @@ export default function ReceivablesScreen() {
     queryFn: () => listReceivables(filter, customerFilter),
   });
 
-  const [receiving, setReceiving] = useState<{ customerId: number; name: string; owed: number; amount: string; method: ReceiveMethod; day: Date | undefined } | null>(null);
-  // "Escolher quais parcelas ela pagou": o dinheiro entra nas parcelas marcadas (de uma ou de várias compras), não nas mais antigas
-  const [choose, setChoose] = useState(false);
+  const [receiving, setReceiving] = useState<{ customerId: number; name: string; method: ReceiveMethod; day: Date | undefined } | null>(null);
+  // O dinheiro entra nas parcelas marcadas (de uma ou de várias compras), cada uma com o seu valor; nada vem marcado por padrão
   const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [typedText, setTypedText] = useState<Record<number, string>>({});
   const [history, setHistory] = useState<Receivable | null>(null);
   const [canceling, setCanceling] = useState<Receivable | null>(null);
   const [undoing, setUndoing] = useState<number | null>(null);
@@ -90,22 +94,33 @@ export default function ReceivablesScreen() {
     enabled: !!receiving,
   });
   const parcels = useMemo(() => openParcels(customerOpen?.items), [customerOpen]);
+  const contracts = useMemo(() => groupByContract(parcels), [parcels]);
   const pickedNow = useMemo(() => keepStillOpen(parcels, picked), [parcels, picked]);
-  const canChoose = parcels.length > 1;
-  const choosing = choose && canChoose;
-  const startReceiving = (r: NonNullable<typeof receiving>) => { setSheetError(''); setChoose(false); setPicked(new Set()); setReceiving(r); };
-  const togglePick = (id: number) => setPicked((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  // valor digitado por parcela marcada (texto inválido ou vazio vira null e trava a confirmação)
+  const typed = useMemo(() => Object.fromEntries(Object.entries(typedText).map(([id, t]) => [Number(id), parseMoneyBr(t)])), [typedText]);
+  const pickedTotal = pickTotal(parcels, pickedNow, typed);
+  const pickedProblem = hasPickProblem(parcels, pickedNow, typed);
+  // abre o painel sem nada marcado (ou com a parcela de onde a pessoa tocou em "Receber")
+  const startReceiving = (r: NonNullable<typeof receiving>, marked: number[] = []) => {
+    setSheetError(''); setPicked(new Set(marked)); setTypedText({}); setReceiving(r);
+  };
+  const togglePick = (id: number) => {
+    setPicked((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+    setTypedText((cur) => { const { [id]: _drop, ...rest } = cur; return rest; });
+  };
+  const toggleAll = (ids: number[]) => {
+    setPicked((cur) => toggleContract(cur, ids));
+    setTypedText((cur) => { const next = { ...cur }; ids.forEach((id) => { delete next[id]; }); return next; });
+  };
 
   const refresh = () => queryClient.invalidateQueries();
   const doReceive = useMutation({
     mutationFn: () => receiveFiado({
       customer_id: receiving!.customerId,
-      ...(choosing
-        ? { amount: pickTotal(parcels, pickedNow), allocations: pickAllocations(parcels, pickedNow) }
-        : { amount: parseMoneyBr(receiving!.amount) ?? 0 }),
+      amount: pickedTotal, allocations: pickAllocations(parcels, pickedNow, typed),
       payment_method: receiving!.method, received_on: receiving!.day ? dateToIso(receiving!.day) : undefined,
     }),
-    onSuccess: async () => { setReceiving(null); setChoose(false); setPicked(new Set()); await refresh(); },
+    onSuccess: async () => { setReceiving(null); setPicked(new Set()); setTypedText({}); await refresh(); },
     onError: (e) => {
       setSheetError(parseApiError(e) || 'Não foi possível receber.');
       // alguém pode ter recebido a parcela com o painel aberto: recarrega a lista (a parcela paga sai e a escolha se ajusta)
@@ -212,6 +227,7 @@ export default function ReceivablesScreen() {
     const open = r.status !== 'paid' && r.status !== 'canceled';
     const canCancel = manager && r.origin === 'opening' && r.received_amount === 0 && r.status !== 'canceled';
     const canChangeDue = manager && open;
+    const canReceive = open && r.outstanding > 0;
     return (
       <View key={r.id} style={styles.rowHead}>
         <View style={[styles.dot, { backgroundColor: tone.dot }]} />
@@ -229,8 +245,12 @@ export default function ReceivablesScreen() {
               {r.abated_amount > 0 && <Text style={styles.paidText}>{`Abatido por devolução · ${formatCurrency(r.abated_amount)}`}</Text>}
             </View>
           )}
-          {(r.received_amount > 0 || canCancel || canChangeDue) && (
+          {(r.received_amount > 0 || canCancel || canChangeDue || canReceive) && (
             <View style={styles.rowLinks}>
+              {canReceive && (
+                <LinkButton label="Receber esta parcela" color={brand.primary} testID={`fiado-receber-parcela-${r.id}`}
+                  onPress={() => startReceiving({ customerId: r.customer_id, name: r.customer_name || 'Cliente', method: 'pix', day: today }, [r.id])} />
+              )}
               {canChangeDue && (
                 <LinkButton label="Mudar vencimento" color={brand.primary} testID={`fiado-mudar-vencimento-${r.id}`}
                   onPress={() => { setSheetError(''); setEditingDue({ receivable: r, day: isoToDate(r.due_date) }); }} />
@@ -276,7 +296,7 @@ export default function ReceivablesScreen() {
             </View>
             {g.owed > 0 && (
               <AppButton variant="primary" size="sm" label="Receber"
-                onPress={() => startReceiving({ customerId: g.id, name: g.name, owed: g.owed, amount: moneyInput(g.owed.toFixed(2)), method: 'pix', day: today })} />
+                onPress={() => startReceiving({ customerId: g.id, name: g.name, method: 'pix', day: today })} />
             )}
           </View>
           <View style={styles.groupRows}>{g.items.map(parcel)}</View>
@@ -305,29 +325,67 @@ export default function ReceivablesScreen() {
       </ScrollView>
 
       <BottomSheet visible={!!receiving} onDismiss={() => setReceiving(null)} title="Receber crediário"
-        subtitle={receiving ? `${receiving.name} deve ${formatCurrency(customerOpen ? pickTotal(parcels, new Set(parcels.map((r) => r.id))) : receiving.owed)}` : undefined} icon="cash-outline"
+        subtitle={receiving ? `${receiving.name}${customerOpen ? ` · ${plural(parcels.length, 'parcela em aberto', 'parcelas em aberto')}` : ''}` : undefined} icon="cash-outline"
         actions={[{ label: 'Confirmar recebimento', variant: 'primary', loading: doReceive.isPending,
-          disabled: choosing ? pickedNow.size === 0 : !(parseMoneyBr(receiving?.amount ?? '') ?? 0),
+          disabled: pickedNow.size === 0 || pickedProblem,
           onPress: () => { setSheetError(''); doReceive.mutate(); } }]}>
         {!!receiving && (
           <View style={{ gap: 10 }}>
             {!!sheetError && <Text style={styles.error}>{sheetError}</Text>}
-            {choosing ? (
-              <View style={{ gap: 8 }} testID="fiado-escolha">
-                <Text style={styles.label}>Marque as parcelas que ela pagou</Text>
-                {parcels.map((r) => {
-                  const on = pickedNow.has(r.id);
-                  const due = dueInfo(r, todayDay);
+            {!customerOpen ? <ScreenLoader inline /> : parcels.length === 0 ? (
+              <Text style={styles.itemSub}>Esta cliente não tem parcela em aberto.</Text>
+            ) : (
+              <View style={{ gap: 10 }} testID="fiado-escolha">
+                <View style={{ gap: 2 }}>
+                  <Text style={styles.label}>Marque o que ela pagou</Text>
+                  <Text style={styles.itemSub}>Toque na parcela, ou em “Marcar todas” para uma compra inteira. Em cada parcela você pode digitar um valor menor.</Text>
+                </View>
+                {contracts.map((c) => {
+                  const ids = c.parcels.map((r) => r.id);
+                  const allOn = ids.every((id) => pickedNow.has(id));
                   return (
-                    <TouchableOpacity key={r.id} onPress={() => togglePick(r.id)} activeOpacity={0.7} style={[styles.pickRow, on && { borderColor: brand.primary }]}
-                      accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={parcelName(r)} testID={`fiado-escolha-${r.id}`}>
-                      <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? brand.primary : Colors.light.textTertiary} />
-                      <View style={styles.rowMain}>
-                        <Text style={styles.rowTitle}>{parcelName(r)}</Text>
-                        <Text style={[styles.dueText, { color: TONE[due.tone].text }]}>{due.text}</Text>
+                    <View key={c.key} style={styles.contract} testID={`fiado-contrato-${c.key}`}>
+                      <View style={styles.contractHead}>
+                        <View style={styles.rowMain}>
+                          <Text style={styles.itemTitle} numberOfLines={1}>{c.title}</Text>
+                          <Text style={styles.itemSub}>{`${plural(c.parcels.length, 'parcela', 'parcelas')} em aberto · falta ${formatCurrency(c.outstanding)}`}</Text>
+                        </View>
+                        {c.parcels.length > 1 && (
+                          <LinkButton label={allOn ? 'Desmarcar todas' : 'Marcar todas'} color={brand.primary} testID={`fiado-marcar-todas-${c.key}`}
+                            onPress={() => toggleAll(ids)} />
+                        )}
                       </View>
-                      <Text style={styles.missing}>{`Falta ${formatCurrency(r.outstanding)}`}</Text>
-                    </TouchableOpacity>
+                      {c.parcels.map((r) => {
+                        const on = pickedNow.has(r.id);
+                        const due = dueInfo(r, todayDay);
+                        const problem = on ? pickProblem(r, typed[r.id]) : '';
+                        const value = pickValue(r, typed[r.id]);
+                        const rest = Math.round((r.outstanding - value) * 100) / 100;
+                        return (
+                          <View key={r.id} style={[styles.pickRow, on && { borderColor: brand.primary }]}>
+                            <TouchableOpacity onPress={() => togglePick(r.id)} activeOpacity={0.7} style={styles.pickLine}
+                              accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={parcelName(r)} testID={`fiado-escolha-${r.id}`}>
+                              <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? brand.primary : Colors.light.textTertiary} />
+                              <View style={styles.rowMain}>
+                                <Text style={styles.rowTitle}>{partName(r)}</Text>
+                                <Text style={[styles.dueText, { color: TONE[due.tone].text }]}>{due.text}</Text>
+                              </View>
+                              <Text style={styles.missing}>{`Falta ${formatCurrency(r.outstanding)}`}</Text>
+                            </TouchableOpacity>
+                            {on && (
+                              <View style={styles.pickAmount}>
+                                <TextInput mode="outlined" dense label="Quanto ela pagou desta parcela" value={typedText[r.id] ?? moneyInput(r.outstanding.toFixed(2))}
+                                  keyboardType="decimal-pad" left={<TextInput.Affix text="R$" />} error={!!problem} testID={`fiado-valor-${r.id}`}
+                                  onChangeText={(t) => setTypedText((cur) => ({ ...cur, [r.id]: moneyInput(t) }))} activeOutlineColor={brand.primary} />
+                                {problem === 'invalid' && <Text style={styles.error}>Digite um valor maior que zero.</Text>}
+                                {problem === 'over' && <Text style={styles.error}>{`Passa do que falta nesta parcela (${formatCurrency(r.outstanding)}).`}</Text>}
+                                {!problem && rest > 0 && <Text style={styles.itemSub}>{`Vai continuar faltando ${formatCurrency(rest)} desta parcela.`}</Text>}
+                              </View>
+                            )}
+                          </View>
+                        );
+                      })}
+                    </View>
                   );
                 })}
                 <View style={styles.pickTotal} testID="fiado-escolha-total">
@@ -335,21 +393,9 @@ export default function ReceivablesScreen() {
                     <Text style={styles.label}>Total que ela pagou</Text>
                     <Text style={styles.itemSub}>{pickedNow.size === 0 ? 'Nenhuma parcela marcada' : plural(pickedNow.size, 'parcela marcada', 'parcelas marcadas')}</Text>
                   </View>
-                  <FitText style={styles.amount} minSize={12}>{formatCurrency(pickTotal(parcels, pickedNow))}</FitText>
+                  <FitText style={styles.amount} minSize={12}>{formatCurrency(pickedTotal)}</FitText>
                 </View>
-                <LinkButton label="Digitar o valor em vez de escolher" color={brand.primary} testID="fiado-escolher-voltar"
-                  onPress={() => { setSheetError(''); setChoose(false); }} />
               </View>
-            ) : (
-              <>
-                <TextInput mode="outlined" label="Quanto ela pagou" value={receiving.amount} keyboardType="decimal-pad" left={<TextInput.Affix text="R$" />}
-                  onChangeText={(t) => setReceiving({ ...receiving, amount: moneyInput(t) })} activeOutlineColor={brand.primary} />
-                <Text style={styles.itemSub}>Pode ser só uma parte: paga primeiro as parcelas que vencem antes.</Text>
-                {canChoose && (
-                  <LinkButton label="Escolher quais parcelas ela pagou" color={brand.primary} testID="fiado-escolher-parcelas"
-                    onPress={() => { setSheetError(''); setChoose(true); }} />
-                )}
-              </>
             )}
             <Text style={styles.label}>Como ela pagou</Text>
             <OptionGrid columns={3} label="Como ela pagou" testIDPrefix="fiado-forma" value={receiving.method} onChange={(m) => setReceiving({ ...receiving, method: m })}
@@ -562,6 +608,10 @@ const styles = StyleSheet.create({
   missing: { fontSize: 12, fontWeight: theme.fontWeight.bold, color: Colors.light.warningDark },
   rowLinks: { flexDirection: 'row', alignItems: 'center', gap: 16, flexWrap: 'wrap' },
   groupRows: { gap: 14 },
-  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, padding: 10, borderWidth: 1.5, borderColor: Colors.light.border, borderRadius: 12, backgroundColor: Colors.light.card },
+  contract: { gap: 8 },
+  contractHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  pickRow: { gap: 8, padding: 10, borderWidth: 1.5, borderColor: Colors.light.border, borderRadius: 12, backgroundColor: Colors.light.card },
+  pickLine: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  pickAmount: { gap: 4 },
   pickTotal: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: Colors.light.background, borderWidth: 1, borderColor: Colors.light.border },
 });
