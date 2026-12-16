@@ -43,6 +43,7 @@ import type { SaleWithDetails } from '@/types';
 import { Money } from '@/components/ui/PriceDisplay';
 import { useDesktopContentStyle, useDesktopFooterStyle } from '@/hooks/useLayout';
 import ScreenLoader from '@/components/ui/ScreenLoader';
+import { exchangeAccount, exchangeCreditOnSale, legacyExchangeCredit } from '@/utils/exchangeView';
 /**
  * Aviso "Troca da venda X" da venda criada pela troca: fechado mostra a linha; aberto mostra o que voltou, o que a cliente levou,
  * a diferença e o link da venda original (mesmo bloco da tela da venda original).
@@ -119,6 +120,10 @@ function ReturnBlock({ ret, onOpenSale, hideExchangeLink }: { ret: SaleReturn; o
   });
   const net = Number(ret.net_amount ?? 0);
   const how = ret.settlement_method ? settlementName[ret.settlement_method] ?? ret.settlement_method : '';
+  // Conta da troca: o que voltou abate primeiro as parcelas desta venda; só o que sobrar é crédito nas peças novas.
+  // A linha de crédito só aparece se a conta fecha no centavo com o total da venda da troca (nunca uma conta que não bate).
+  const abated = Number(ret.receivable_abated ?? 0);
+  const acc = exchange ? exchangeAccount(ret, Number(exchange.total_amount)) : null;
   return (
     <View>
       <View style={styles.returnMeta}>
@@ -138,6 +143,12 @@ function ReturnBlock({ ret, onOpenSale, hideExchangeLink }: { ret: SaleReturn; o
           <Text style={styles.returnItemVal}>{formatCurrency(item.refund_amount)}</Text>
         </View>
       ))}
+      {isExchange && abated > 0.005 && (
+        <View style={styles.returnItem} testID="troca-abatido">
+          <Text style={[styles.returnItemName, { flex: 1 }]}>Abatido das parcelas desta venda</Text>
+          <Text style={styles.returnItemVal}>{formatCurrency(abated)}</Text>
+        </View>
+      )}
       {isExchange ? (
         <>
           <Text style={styles.returnGroupLabel}>Levou</Text>
@@ -154,8 +165,14 @@ function ReturnBlock({ ret, onOpenSale, hideExchangeLink }: { ret: SaleReturn; o
               <Text style={[styles.returnItemVal, { color: Colors.light.successDark }]}>{formatCurrency(Number(it.subtotal))}</Text>
             </View>
           ))}
+          {!!acc && acc.closes && acc.credit > 0.005 && (
+            <View style={styles.returnItem} testID="troca-credito">
+              <Text style={[styles.returnItemName, { flex: 1 }]}>Menos o crédito do que voltou</Text>
+              <Text style={styles.returnItemVal}>−{formatCurrency(acc.credit)}</Text>
+            </View>
+          )}
           <View style={styles.returnTotal}>
-            <Text style={styles.returnTotalLabel}>Diferença</Text>
+            <Text style={styles.returnTotalLabel}>{abated > 0.005 && net > 0.005 ? 'Peças novas' : 'Diferença'}</Text>
             <Text style={[styles.returnTotalValue, { color: net > 0.005 ? Colors.light.successDark : Colors.light.textSecondary }]} testID="troca-diferenca">
               {net > 0.005 ? (ret.settlement_method === 'on_account' ? `Ficou no crediário: ${formatCurrency(net)}` : `Cliente pagou ${formatCurrency(net)}${how ? ` (${how})` : ''}`)
                 : net < -0.005 ? `Loja devolveu ${formatCurrency(-net)}${how ? ` (${how})` : ''}` : 'Sem diferença a pagar'}
@@ -393,6 +410,11 @@ export default function SaleDetailsScreen() {
   }
 
   const statusStyle = statusMap[sale.status] || statusMap.pending;
+  // Venda criada por troca: parte do total foi crédito do que voltou (não foi paga nem foi para o crediário).
+  // Venda original com troca antiga (feita antes de a troca abater as parcelas): explica o valor que ainda está dentro das parcelas.
+  const exchangeCredit = /^Troca da venda /.test(sale.notes ?? '')
+    ? exchangeCreditOnSale(Number(sale.total_amount), sale.payments.map((p) => ({ amount: Number(p.amount) }))) : 0;
+  const legacyCredit = legacyExchangeCredit(returns, sale.fiado_status);
   const formattedDateTime = formatDateTime(sale.created_at);
   const [datePart, timePart] = formattedDateTime.split(' ');
   // Título curto, como nas demais telas de detalhe: o número completo fica no cartão do total
@@ -479,11 +501,31 @@ export default function SaleDetailsScreen() {
                           : `${sale.fiado_status === 'overdue' ? 'Vencido' : 'Em aberto'}: falta receber ${formatCurrency(Number(sale.fiado_outstanding) || 0)}`}
                       </Text>
                     )}
+                    {p.method === 'on_account' && legacyCredit > 0.005 && (
+                      <Text style={styles.paymentInstallments} testID="troca-antiga-aviso">
+                        {`Dentro disso, ${formatCurrency(legacyCredit)} é da peça trocada: já foi usado como crédito na venda da troca.`}
+                      </Text>
+                    )}
                   </View>
                   <Text style={styles.paymentMethodAmount}>{formatCurrency(p.amount)}</Text>
                 </View>
               </View>
             ))}
+            {exchangeCredit > 0.005 && (
+              <View>
+                <View style={styles.itemDivider} />
+                <View style={styles.paymentRow} testID="troca-credito-na-venda">
+                  <View style={styles.paymentIconWrap}>
+                    <Ionicons name="swap-horizontal-outline" size={18} color={brandingColors.primary} />
+                  </View>
+                  <View style={styles.paymentMethodInfo}>
+                    <Text style={styles.paymentMethodLabel}>Crédito do que voltou</Text>
+                    <Text style={styles.paymentInstallments}>Valor da peça devolvida, já descontado</Text>
+                  </View>
+                  <Text style={styles.paymentMethodAmount}>{formatCurrency(exchangeCredit)}</Text>
+                </View>
+              </View>
+            )}
           </View>
         )}
 

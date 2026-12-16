@@ -105,7 +105,7 @@ async def test_pdf_do_relatorio_de_vendas_com_desconto_mostra_o_valor_pago(test_
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
         f.write(pdf.content)
-    txt = subprocess.run(["pdftotext", "-layout", f.name, "-"], capture_output=True, text=True).stdout
+    txt = subprocess.run(["pdftotext", "-enc", "UTF-8", "-layout", f.name, "-"], capture_output=True, text=True).stdout   # -enc: xpdf do Windows sai em Latin-1
     assert "900,00" in txt, txt[:1500]
     assert "1.000,00" not in txt, "o PDF mostra o preço cheio (R$ 1.000,00) em vez do valor pago"
 

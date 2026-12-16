@@ -73,6 +73,7 @@ class SaleReturnResponse(BaseModel):
     exchange_sale_number: Optional[str] = None
     net_amount: Optional[Decimal] = None
     settlement_method: Optional[str] = None
+    receivable_abated: Optional[Decimal] = None   # quanto do valor devolvido abateu as parcelas em aberto da venda (crediário)
     items: List[ReturnItemResponse] = []
     created_at: datetime
     processed_by_id: int
@@ -91,6 +92,7 @@ class ReturnEligibilityResponse(BaseModel):
     reason: Optional[str] = None
     max_return_days: int = 7
     allow_money_refund: bool = True
+    receivable_outstanding: Decimal = Decimal('0')   # falta receber desta venda no crediário (teto do abatimento ao devolver/trocar)
     items: List["ReturnableItemResponse"] = []
 
 

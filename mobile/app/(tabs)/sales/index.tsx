@@ -19,7 +19,7 @@ import DesktopSalesTable from '@/components/sale/DesktopSalesTable';
 import { saleCodesText } from '@/utils/saleCodes';
 import { paymentSummary, fiadoPaymentText } from '@/utils/paymentLabel';
 import { FLAG_CHIPS, FLAG_GROUPS, NO_FLAGS, activeChips, flagsToParams, hasFlags, isChipOn, toggleChip } from '@/utils/salesFilters';
-import { piecesText, shortSaleNumber, summaryLine } from '@/utils/saleListView';
+import { exchangeOriginText, piecesText, shortSaleNumber, summaryLine } from '@/utils/saleListView';
 import { saleRefundView } from '@/utils/saleRefund';
 import type { SalesFlags } from '@/utils/salesFilters';
 
@@ -124,13 +124,14 @@ function MobileSalesListScreen() {
       .filter(Boolean).join(' · ');
     const codes = saleCodesText(item, 3);
     const name = item.customer_name || 'Sem cliente';
+    const exchangeTag = exchangeOriginText(item.notes);
 
     return (
       <TouchableOpacity
         activeOpacity={0.7}
         onPress={() => router.push(`/sales/${item.id}`)}
         accessibilityRole="button"
-        accessibilityLabel={`${name}, ${formatCurrency(view.amount)}, ${meta}${fiadoTxt.text ? `, ${fiadoTxt.text}` : ''}${view.tag ? `, ${view.tag}` : ''}`}
+        accessibilityLabel={`${name}, ${formatCurrency(view.amount)}, ${meta}${fiadoTxt.text ? `, ${fiadoTxt.text}` : ''}${view.tag ? `, ${view.tag}` : ''}${exchangeTag ? `, ${exchangeTag}` : ''}`}
       >
         <View style={styles.saleCard}>
           <View style={styles.cardTop}>
@@ -142,8 +143,14 @@ function MobileSalesListScreen() {
           </View>
           <Text style={styles.metaText} numberOfLines={1}>{meta}</Text>
           {!!codes && <Text style={styles.codesText} numberOfLines={1}>{codes}</Text>}
-          {(!!fiadoTxt.text || !!view.tag) && (
+          {(!!fiadoTxt.text || !!view.tag || !!exchangeTag) && (
             <View style={styles.tagsRow}>
+              {!!exchangeTag && (
+                <View style={[styles.tag, { backgroundColor: TONES.neutral.bg }]} testID="selo-troca">
+                  <Ionicons name="swap-horizontal-outline" size={12} color={TONES.neutral.fg} />
+                  <Text style={[styles.tagText, { color: TONES.neutral.fg }]} numberOfLines={1}>{exchangeTag}</Text>
+                </View>
+              )}
               {!!view.tag && (
                 <View style={[styles.tag, { backgroundColor: statusTone.bg }]}>
                   <Text style={[styles.tagText, { color: statusTone.fg }]} numberOfLines={1}>{view.tag}</Text>

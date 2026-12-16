@@ -47,6 +47,14 @@ def _diff_word(net: float, exchange: dict) -> str:
     return "devolvida"
 
 
+def _diff_label(net: float, exchange: dict, abated: float) -> str:
+    """Rótulo da linha de valor da troca. Quando o que voltou abateu as parcelas da venda, o valor das peças novas não é uma
+    'diferença': é o que ficou a pagar por elas (a conta fecha: peças novas menos o crédito que sobrou)."""
+    if abated > 0.005 and net > 0:
+        return "Peças novas no crediário" if exchange.get("settlement") == PAYMENT_LABELS["on_account"] else "Peças novas pagas"
+    return "Diferença " + _diff_word(net, exchange)
+
+
 def _enum(v: Any) -> str:
     return str(getattr(v, "value", v) or "").lower()
 
@@ -130,6 +138,7 @@ async def _returns_data(db: AsyncSession, sale: Any, tenant_id: int) -> Dict[str
             "items": [{"name": names.get(i.product_id, "Produto"), "variant": _variant_text(variants.get(i.variant_id)),
                        "quantity": int(i.quantity_returned), "refund": float(i.refund_amount or 0)} for i in r.items],
             "refund": round(refund, 2),
+            "abated": round(float(r.receivable_abated or 0), 2),   # parte do valor devolvido que abateu parcelas do crediário
             "exchange": None if ex is None else {
                 "sale_number": ex.sale_number,
                 "items": [{"name": names.get(i.product_id, "Produto"), "variant": _variant_text(variants.get(i.variant_id)),
@@ -204,8 +213,9 @@ async def build_receipt_data(db: AsyncSession, sale: Any, tenant_id: int, change
                                      Receivable.is_active == True)  # noqa: E712
             .order_by(Receivable.installment_number)
         )).scalars().all()
-        fiado = [{"number": r.installment_number, "total": r.installments_total, "amount": float(r.amount),
-                  "due": r.due_date.strftime("%d/%m/%Y")} for r in rows]
+        # parcela abatida por devolução ou troca mostra o que sobrou dela; a que foi toda abatida sai da lista
+        fiado = [{"number": r.installment_number, "total": r.installments_total, "amount": float(_dec(r.amount) - _dec(r.abated_amount)),
+                  "due": r.due_date.strftime("%d/%m/%Y")} for r in rows if _dec(r.amount) - _dec(r.abated_amount) > 0]
 
     ret = await _returns_data(db, sale, tenant_id)
     loyalty = None
@@ -307,6 +317,8 @@ def build_receipt_text(d: Dict[str, Any]) -> str:
         for it in r["items"]:
             label = it["name"] + (f" ({it['variant']})" if it["variant"] else "")
             out.append(f"- {it['quantity']}x {label}: {brl(it['refund'])}")
+        if r["abated"] > 0.005:
+            out.append(f"Abatido das parcelas desta venda: {brl(r['abated'])}")
         if r["exchange"]:
             out.append("Levou no lugar:")
             for it in r["exchange"]["items"]:
@@ -314,7 +326,7 @@ def build_receipt_text(d: Dict[str, Any]) -> str:
                 out.append(f"- {it['quantity']}x {label}: {brl(it['total'])}")
             net = r["exchange"]["net_amount"]
             if net:
-                out.append(f"Diferença {_diff_word(net, r['exchange'])}: {brl(abs(net))}")
+                out.append(f"{_diff_label(net, r['exchange'], r['abated'])}: {brl(abs(net))}")
         else:
             out.append(f"Estornado: {brl(r['refund'])} ({r['method']})")
     if d["returns"]:
@@ -473,6 +485,8 @@ def build_receipt_pdf(d: Dict[str, Any], size: str = "80") -> bytes:
         for it in r["items"]:
             label = it["name"] + (f" · {it['variant']}" if it["variant"] else "")
             p.pair(f"{it['quantity']} x {label}", "-" + brl(it["refund"]), 8)
+        if r["abated"] > 0.005:
+            p.pair("Abatido das parcelas desta venda", brl(r["abated"]), 8)
         if r["exchange"]:
             p.gap(2)
             p.text("Levou no lugar:", 8, bold=True)
@@ -481,7 +495,7 @@ def build_receipt_pdf(d: Dict[str, Any], size: str = "80") -> bytes:
                 p.pair(f"{it['quantity']} x {label}", brl(it["total"]), 8)
             net = r["exchange"]["net_amount"]
             if net:
-                p.pair("Diferença " + _diff_word(net, r["exchange"]), brl(abs(net)), 8)
+                p.pair(_diff_label(net, r["exchange"], r["abated"]), brl(abs(net)), 8)
         else:
             p.pair("Estornado (" + r["method"] + ")", brl(r["refund"]), 8, bold=True)
     if d["returns"]:

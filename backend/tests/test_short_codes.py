@@ -232,7 +232,8 @@ def _run_pdf_tool(cmd: list, content: bytes, tail: tuple = ()) -> str:
 
 
 def _pdf_text(content: bytes) -> str:
-    return _run_pdf_tool(["pdftotext", "-layout"], content, ("-",))
+    # -enc UTF-8: o pdftotext do Windows (xpdf) sai em Latin-1 e derrubava a leitura do Python (texto vinha None); o do poppler já é UTF-8
+    return _run_pdf_tool(["pdftotext", "-enc", "UTF-8", "-layout"], content, ("-",))
 
 
 def _pages(content: bytes) -> int:
@@ -240,7 +241,7 @@ def _pages(content: bytes) -> int:
         info = _run_pdf_tool(["pdfinfo"], content)
         return int(next(line.split()[-1] for line in info.splitlines() if line.startswith("Pages:")))
     except FileNotFoundError:  # sem pdfinfo (Windows): uma quebra de página (FF) por página, via pdftotext
-        return _run_pdf_tool(["pdftotext"], content, ("-",)).count(chr(12))
+        return _run_pdf_tool(["pdftotext", "-enc", "UTF-8"], content, ("-",)).count(chr(12))
 
 
 async def test_pdf_das_pecas(test_client, async_session):

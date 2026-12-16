@@ -30,7 +30,8 @@ import { useDesktopContentStyle, useIsDesktop } from '@/hooks/useLayout';
 import { useAuth } from '@/hooks/useAuth';
 import { isManagerRole } from '@/utils/roles';
 import { formatCurrency, formatDate } from '@/utils/format';
-import { parseApiError, showApiError } from '@/utils/apiError';
+import { parseApiError, showApiError, showApiSuccess } from '@/utils/apiError';
+import { brDay, byDueDate, dueChangedNotice, receivedNotice, withNewDueDate } from '@/utils/fiadoNotice';
 import { moneyInput, parseMoneyBr } from '@/utils/cashMoney';
 import { dateToIso, isoToDate } from '@/utils/dateBr';
 import { FIADO_INTERVALS, type FiadoInterval, defaultFirstDue, dueDates, splitAmount } from '@/utils/fiadoPlan';
@@ -77,6 +78,8 @@ export default function ReceivablesScreen() {
   const [canceling, setCanceling] = useState<Receivable | null>(null);
   const [undoing, setUndoing] = useState<number | null>(null);
   const [editingDue, setEditingDue] = useState<{ receivable: Receivable; day: Date } | null>(null);
+  // a parcela que acabou de mudar de data: a linha dela fica marcada e diz "Mudou de ... para ..." (ela pula de lugar na lista)
+  const [changedDue, setChangedDue] = useState<{ id: number; before: string; after: string } | null>(null);
   const [opening, setOpening] = useState<{ customer: Customer | null; amount: string; count: number; interval: FiadoInterval; first: Date; description: string } | null>(null);
   const [pickCustomer, setPickCustomer] = useState(false);
   const [sheetError, setSheetError] = useState('');
@@ -102,7 +105,7 @@ export default function ReceivablesScreen() {
   const pickedProblem = hasPickProblem(parcels, pickedNow, typed);
   // abre o painel sem nada marcado (ou com a parcela de onde a pessoa tocou em "Receber")
   const startReceiving = (r: NonNullable<typeof receiving>, marked: number[] = []) => {
-    setSheetError(''); setPicked(new Set(marked)); setTypedText({}); setReceiving(r);
+    setSheetError(''); setChangedDue(null); setPicked(new Set(marked)); setTypedText({}); setReceiving(r);
   };
   const togglePick = (id: number) => {
     setPicked((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
@@ -120,7 +123,12 @@ export default function ReceivablesScreen() {
       amount: pickedTotal, allocations: pickAllocations(parcels, pickedNow, typed),
       payment_method: receiving!.method, received_on: receiving!.day ? dateToIso(receiving!.day) : undefined,
     }),
-    onSuccess: async () => { setReceiving(null); setPicked(new Set()); setTypedText({}); await refresh(); },
+    onSuccess: async () => {
+      // a parcela quitada sai da lista: sem este aviso a pessoa não via nada acontecer
+      const method = RECEIVE_METHODS.find((m) => m.value === receiving?.method)?.label ?? '';
+      showApiSuccess(receivedNotice({ ids: Array.from(pickedNow), who: receiving?.name, total: pickedTotal, method }, formatCurrency).text, 'Recebimento lançado');
+      setReceiving(null); setPicked(new Set()); setTypedText({}); await refresh();
+    },
     onError: (e) => {
       setSheetError(parseApiError(e) || 'Não foi possível receber.');
       // alguém pode ter recebido a parcela com o painel aberto: recarrega a lista (a parcela paga sai e a escolha se ajusta)
@@ -142,7 +150,19 @@ export default function ReceivablesScreen() {
   });
   const doChangeDue = useMutation({
     mutationFn: () => changeReceivableDueDate(editingDue!.receivable.id, dateToIso(editingDue!.day)),
-    onSuccess: async () => { setEditingDue(null); await refresh(); },
+    onSuccess: async (res) => {
+      const ed = editingDue!;
+      const after = res?.due_date ?? dateToIso(ed.day);
+      // a data nova aparece na hora, antes de o servidor responder a lista de novo
+      queryClient.setQueriesData({ queryKey: ['receivables'] }, (old: unknown) => {
+        const cur = old as { items?: Receivable[] } | undefined;
+        return cur && Array.isArray(cur.items) ? { ...cur, items: withNewDueDate(cur.items, ed.receivable.id, after, todayIso()) } : old;
+      });
+      setChangedDue({ id: ed.receivable.id, before: ed.receivable.due_date, after });
+      showApiSuccess(dueChangedNotice({ id: ed.receivable.id, who: ed.receivable.customer_name, label: parcelName(ed.receivable), before: ed.receivable.due_date, after }).text, 'Vencimento mudou');
+      setEditingDue(null);
+      await refresh();
+    },
     onError: (e) => setSheetError(parseApiError(e) || 'Não foi possível mudar o vencimento.'),
   });
   const doCancel = useMutation({
@@ -167,6 +187,8 @@ export default function ReceivablesScreen() {
       map.set(r.customer_id, g);
     });
     const all = Array.from(map.values());
+    // quem vence primeiro aparece primeiro, também logo depois de mudar uma data (a lista nova ainda não voltou do servidor)
+    if (filter === 'open' || filter === 'overdue') all.forEach((g) => { g.items = byDueDate(g.items); });
     if (filter === 'paid') all.sort((a, b) => lastPaidDay(b.items).localeCompare(lastPaidDay(a.items)));
     return all;
   }, [data, filter]);
@@ -214,7 +236,7 @@ export default function ReceivablesScreen() {
   const filters = (
     <View style={styles.filters}>
       {FILTERS.map((f) => (
-        <Chip key={f.id} text={f.label} on={filter === f.id} color={brand.primary} role="tab" onPress={() => setFilter(f.id)} />
+        <Chip key={f.id} text={f.label} on={filter === f.id} color={brand.primary} role="tab" onPress={() => { setChangedDue(null); setFilter(f.id); }} />
       ))}
     </View>
   );
@@ -228,12 +250,19 @@ export default function ReceivablesScreen() {
     const canCancel = manager && r.origin === 'opening' && r.received_amount === 0 && r.status !== 'canceled';
     const canChangeDue = manager && open;
     const canReceive = open && r.outstanding > 0;
+    const justChanged = changedDue?.id === r.id;
     return (
-      <View key={r.id} style={styles.rowHead}>
+      <View key={r.id} style={[styles.rowHead, justChanged && styles.rowChanged]} testID={justChanged ? 'fiado-linha-mudou' : undefined}>
         <View style={[styles.dot, { backgroundColor: tone.dot }]} />
         <View style={styles.rowMain}>
           <Text style={styles.rowTitle}>{parcelName(r)}</Text>
           <Text style={[styles.dueText, { color: tone.text }, tone.bold && { fontWeight: theme.fontWeight.bold }]}>{due.text}</Text>
+          {justChanged && (
+            <View style={styles.changedLine}>
+              <Ionicons name="checkmark-circle" size={14} color={Colors.light.success} />
+              <Text style={styles.paidText} testID={`fiado-mudou-${r.id}`}>{`Mudou de ${brDay(changedDue!.before)} para ${brDay(changedDue!.after)}`}</Text>
+            </View>
+          )}
           {pays.length > 0 && (
             <View style={styles.paid}>
               {pays.map((p) => (
@@ -449,6 +478,9 @@ export default function ReceivablesScreen() {
             <Text style={styles.itemSub}>{`Vencimento atual: ${formatDate(editingDue.receivable.due_date)}. O valor e o que já foi recebido continuam iguais.`}</Text>
             <DateTimeInput label="Novo vencimento" value={editingDue.day} mode="date"
               onChange={(d) => d && setEditingDue({ ...editingDue, day: d })} />
+            {dateToIso(editingDue.day) !== editingDue.receivable.due_date
+              ? <Text style={styles.dueNew} testID="fiado-vencimento-novo">{`Vai passar de ${brDay(editingDue.receivable.due_date)} para ${brDay(dateToIso(editingDue.day))}.`}</Text>
+              : <Text style={styles.itemSub}>Escolha a nova data para poder salvar.</Text>}
           </View>
         )}
       </BottomSheet>
@@ -600,7 +632,11 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5, marginTop: 4 },
   rowMain: { flex: 1, minWidth: 0, gap: 3 },
   rowHead: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
+  // parcela que acabou de mudar de data: fundo verde claro com um respiro, para o olho achar a linha depois que ela pula de lugar
+  rowChanged: { backgroundColor: Colors.light.successLight, borderRadius: 10, padding: 8, margin: -8 },
+  changedLine: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   dueText: { fontSize: 12 },
+  dueNew: { fontSize: 13, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
   paid: { gap: 3, marginTop: 2 },
   payItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   paidText: { fontSize: 12, color: Colors.light.textSecondary, flexShrink: 1 },

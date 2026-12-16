@@ -233,6 +233,11 @@ class ReturnService:
                 items=[],
             )
         
+        # Quanto ainda falta receber desta venda no crediário: é o teto do que o valor devolvido abate das parcelas
+        # (a tela de troca usa para mostrar a mesma conta que o servidor vai fazer).
+        from app.services.receivable_service import ReceivableService
+        receivable_outstanding = await ReceivableService(self.db).outstanding_for_sale(tenant_id, sale.id)
+
         return ReturnEligibilityResponse(
             sale_id=sale.id,
             sale_number=sale.sale_number,
@@ -241,6 +246,7 @@ class ReturnService:
             is_eligible=True,
             reason=None,
             max_return_days=max_days,
+            receivable_outstanding=receivable_outstanding,
             items=returnable_items,
         )
     
@@ -485,20 +491,21 @@ class ReturnService:
             return_number = f"DEV-{now_brazil().strftime('%Y%m%d%H%M%S')}"
             
             # 7. Criar registro de devolução
-            # 6.1 Troca: cria a venda com as peças novas na mesma transação
+            # 6.1 Crediário: o que voltou abate PRIMEIRO o que o cliente ainda deve desta venda (da última parcela para a
+            # primeira), seja devolução seca ou troca; só o que sobrar vira dinheiro devolvido ou crédito nas peças novas.
+            # Assim a venda original não continua cobrando a peça que voltou.
+            from app.services.receivable_service import ReceivableService
+            receivable_abated = await ReceivableService(self.db).abate_for_return(sale.id, total_refund)
+
+            # 6.2 Troca: cria a venda com as peças novas na mesma transação. `net_amount` é o que o cliente paga agora
+            # pelas peças novas (ou o que a loja devolve, se negativo) já descontado o crédito que sobrou do que voltou.
             exchange_sale = None
             net_amount = None
             if exchange_lines:
                 exchange_sale, net_amount = await self._create_exchange_sale(
                     sale, exchange_lines, total_refund, return_data.settlement_method, processed_by_id, tenant_id,
-                    allow_refund=allow_refund,
+                    allow_refund=allow_refund, credit_abated=receivable_abated,
                 )
-
-            # 6.2 Crediário: devolução (sem troca) abate primeiro o que o cliente ainda deve desta venda; só o resto é dinheiro
-            receivable_abated = Decimal('0')
-            if not exchange_lines:
-                from app.services.receivable_service import ReceivableService
-                receivable_abated = await ReceivableService(self.db).abate_for_return(sale.id, total_refund)
 
             sale_return = SaleReturn(
                 return_number=return_number,
@@ -583,11 +590,14 @@ class ReturnService:
             await self.db.rollback()
             raise e
     
-    async def _create_exchange_sale(self, original, lines, total_refund, settlement_method, user_id, tenant_id, *, allow_refund=True):
+    async def _create_exchange_sale(self, original, lines, total_refund, settlement_method, user_id, tenant_id, *, allow_refund=True,
+                                    credit_abated=Decimal('0')):
         """
         Venda das peças novas de uma troca. Sem commit (faz parte da transação da devolução).
 
-        Dinheiro: a diferença (peças novas - valor devolvido) é paga NA HORA, como pagamento confirmado desta venda
+        Crédito: o valor do que voltou (`total_refund`) primeiro abateu as parcelas em aberto da venda original
+        (`credit_abated`, já feito por quem chama); só o que sobrou (`total_refund - credit_abated`) é crédito nas peças novas.
+        Dinheiro: a diferença (peças novas - crédito que sobrou) é paga NA HORA, como pagamento confirmado desta venda
         (dinheiro, PIX ou cartão, o que o cliente usar), então entra no caixa e nos relatórios por forma de pagamento.
         Receita: a venda nova soma o valor das peças novas e a devolução subtrai o que foi devolvido, então o
         resultado do dia já sai líquido. Diferença negativa só é aceita se a loja devolve dinheiro.
@@ -597,7 +607,7 @@ class ReturnService:
         from app.models.sale import Payment, PaymentMethod
 
         total_new = sum((l['unit_price'] * l['quantity'] for l in lines), Decimal('0'))
-        net = total_new - Decimal(str(total_refund))
+        net = total_new - (Decimal(str(total_refund)) - Decimal(str(credit_abated or 0)))
         if net < 0 and not allow_refund:
             raise ValueError(
                 f"A peça nova vale R$ {(-net):.2f} a menos que a devolvida e esta loja não devolve dinheiro. "

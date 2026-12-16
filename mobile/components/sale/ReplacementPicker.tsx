@@ -45,6 +45,11 @@ interface Props {
   returnedPrefix?: string;
   /** Valor de CADA peça que volta (já com o desconto que ela teve): base para mostrar quanto muda no valor. */
   returnedUnitValue?: number;
+  /**
+   * Parte do valor de cada peça que volta que SOBRA como crédito para a peça nova: numa venda no crediário, o que voltou abate
+   * primeiro as parcelas em aberto. Sem informar, vale o valor inteiro da peça. Só muda o texto de cada opção, não o topo.
+   */
+  creditUnitValue?: number;
   /** Se a loja devolve a diferença quando a peça nova é mais barata (se não, o cliente completa com outras peças). */
   allowRefund?: boolean;
   onSelect: (choice: ReplacementChoice) => void;
@@ -65,7 +70,7 @@ function effectOf(price: number, returnedUnitValue: number | undefined, allowRef
 }
 
 export default function ReplacementPicker({
-  visible, productId, excludeVariantId, returnedLabel, returnedPrefix = 'Voltando', returnedUnitValue, allowRefund = true, onSelect, onClose,
+  visible, productId, excludeVariantId, returnedLabel, returnedPrefix = 'Voltando', returnedUnitValue, creditUnitValue, allowRefund = true, onSelect, onClose,
 }: Props) {
   const brand = useBrandingColors();
   const [sameProduct, setSameProduct] = useState<Product | null>(null);
@@ -161,7 +166,7 @@ export default function ReplacementPicker({
       {available(p).map((v) => {
         const detail = [v.color, v.size].filter(Boolean).join(' · ') || 'Única';
         const price = Number(v.price);
-        const eff = effectOf(price, returnedUnitValue, allowRefund);
+        const eff = effectOf(price, returnedUnitValue == null ? undefined : (creditUnitValue ?? returnedUnitValue), allowRefund);
         return (
           <TouchableOpacity
             key={v.id}

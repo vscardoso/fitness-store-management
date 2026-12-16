@@ -1,20 +1,25 @@
 /**
  * Rolagem horizontal que AVISA quando há mais itens escondidos: setas nas pontas (clicáveis) que só aparecem
  * quando há conteúdo para aquele lado. Use no lugar de `<ScrollView horizontal>` (chips de filtro, abas, listas de opções).
- * Aceita as mesmas props do ScrollView.
+ * Aceita as mesmas props do ScrollView, mais `resetKey`: quando o valor muda, a fila volta ao começo (usado quando os itens
+ * mudam de ordem, ex.: tamanhos escolhidos passam para o início e quem escolheu precisa ver onde o item foi parar).
  */
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, ScrollViewProps, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
 
 const EDGE = 6; // folga em px para considerar que chegou na ponta
 
-export default function HScroll({ children, onScroll, onLayout, onContentSizeChange, ...rest }: ScrollViewProps) {
+export default function HScroll({ children, onScroll, onLayout, onContentSizeChange, resetKey, ...rest }: ScrollViewProps & { resetKey?: string | number }) {
   const ref = useRef<ScrollView>(null);
   const [x, setX] = useState(0);
   const [viewW, setViewW] = useState(0);
   const [contentW, setContentW] = useState(0);
+
+  useEffect(() => {
+    if (resetKey !== undefined) ref.current?.scrollTo({ x: 0, animated: true });
+  }, [resetKey]);
 
   const handleScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {

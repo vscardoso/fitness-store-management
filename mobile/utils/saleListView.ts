@@ -11,6 +11,12 @@ export function shortSaleNumber(saleNumber?: string | null): string {
   return `#${s.split('-').pop()}`;
 }
 
+/** Venda criada por uma troca (a observação é "Troca da venda VENDA-...-302"): "Troca da #302"; outra venda: vazio */
+export function exchangeOriginText(notes?: string | null): string {
+  const m = /^Troca da venda (.+)$/.exec(String(notes ?? '').trim());
+  return m ? `Troca da ${shortSaleNumber(m[1].trim())}` : '';
+}
+
 /** "1 peça", "3 peças" (0 ou sem itens: vazio) */
 export function piecesText(sale: { items?: Array<{ quantity?: number | null }> | null }): string {
   const n = (sale.items ?? []).reduce((a, it) => a + (Number(it.quantity) || 0), 0);

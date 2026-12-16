@@ -41,6 +41,7 @@ import ItemDiscountEditor from '@/components/sale/ItemDiscountEditor';
 import { percentLabel, percentOf, unitNet } from '@/utils/itemDiscount';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { plural } from '@/utils/plural';
+import { previewExchange } from '@/utils/exchangeView';
 
 /** Preço de cada peça nova já com o desconto que quem vende digitou. */
 const netUnit = (c: ReplacementChoice): number => unitNet(c.price, c.unitDiscount ?? 0);
@@ -203,7 +204,14 @@ export default function ReturnModal({
     return d + extras.reduce((a, e) => a + (e.unitDiscount ?? 0), 0);
   })();
   const hasExchange = replacements.size > 0 || extras.length > 0;
-  const netToPay = hasExchange ? totalNew - totalRefund : 0;
+  // O que voltou abate PRIMEIRO as parcelas que a cliente ainda deve desta venda no crediário (o servidor faz a mesma conta);
+  // só o que sobrar é crédito nas peças novas
+  const preview = previewExchange(totalRefund, hasExchange ? totalNew : 0, eligibility?.receivable_outstanding);
+  const receivableAbate = hasExchange ? preview.abate : 0;
+  const creditForNew = hasExchange ? preview.credit : 0;
+  const netToPay = hasExchange ? preview.netToPay : 0;
+  // Fração do valor devolvido que sobra como crédito (1 = venda sem crediário em aberto): usada nas dicas da escolha da peça nova
+  const creditShare = totalRefund > 0.005 ? 1 - previewExchange(totalRefund, 0, eligibility?.receivable_outstanding).abate / totalRefund : 1;
   // Crediário só vale com diferença a pagar e cliente na venda; fora disso volta para dinheiro (o servidor recusa crediário sem diferença)
   const effectiveSettlement = settlement === 'on_account' && !(hasCustomer && netToPay > 0.005) ? 'cash' : settlement;
   const missingReplacement = !allowRefund && !hasExchange;
@@ -243,10 +251,12 @@ export default function ReturnModal({
       item => selectedItems.get(item.sale_item_id) === item.quantity_available_for_return
     );
 
-    const diffText = netToPay <= 0.005 ? 'Sem diferença a pagar.'
+    const abateText = receivableAbate > 0.005
+      ? `O valor devolvido abate ${formatCurrency(receivableAbate)} das parcelas que a cliente ainda deve desta venda.\n` : '';
+    const diffText = netToPay <= 0.005 ? `${abateText}Sem diferença a pagar.`
       : effectiveSettlement === 'on_account'
-        ? `A diferença de ${formatCurrency(netToPay)} vai para o crediário da cliente (1 parcela, vence em 30 dias), somada ao que ela já deve.`
-        : `O cliente paga agora ${formatCurrency(netToPay)} de diferença (${settlementLabel(effectiveSettlement)}).`;
+        ? `${abateText}${receivableAbate > 0.005 ? 'As peças novas' : 'A diferença'} de ${formatCurrency(netToPay)} vai para o crediário da cliente (1 parcela, vence em 30 dias), somada ao que ela já deve.`
+        : `${abateText}O cliente paga agora ${formatCurrency(netToPay)}${receivableAbate > 0.005 ? '' : ' de diferença'} (${settlementLabel(effectiveSettlement)}).`;
     haptics.warning();
     setDialog({
       visible: true,
@@ -334,7 +344,7 @@ A devolução já está registrada.`,
         type: 'success',
         title: hasExchange ? 'Troca Concluída' : 'Devolução Concluída',
         message: hasExchange
-          ? `Troca concluída.${netToPay > 0.005 ? ` ${effectiveSettlement === 'on_account' ? 'Diferença no crediário' : 'Diferença recebida'}: ${formatCurrency(netToPay)} (${settlementLabel(effectiveSettlement)}).` : ''}\n\nO estoque foi atualizado. Os detalhes da troca e o comprovante estão na tela da venda.`
+          ? `Troca concluída.${receivableAbate > 0.005 ? ` Abatido das parcelas da venda: ${formatCurrency(receivableAbate)}.` : ''}${netToPay > 0.005 ? ` ${receivableAbate > 0.005 ? (effectiveSettlement === 'on_account' ? 'Peças novas no crediário' : 'Peças novas recebidas') : (effectiveSettlement === 'on_account' ? 'Diferença no crediário' : 'Diferença recebida')}: ${formatCurrency(netToPay)}${effectiveSettlement === 'on_account' ? '' : ` (${settlementLabel(effectiveSettlement)})`}.` : ''}\n\nO estoque foi atualizado. Os detalhes da troca e o comprovante estão na tela da venda.`
           : `A devolução de ${formatCurrency(totalRefund)} foi processada com sucesso.\n\nO estoque foi atualizado automaticamente.`,
         confirmText: 'OK',
         cancelText: canNotify ? 'Avisar o cliente' : '',
@@ -579,6 +589,18 @@ A devolução já está registrada.`,
                   <Text style={styles.summaryLabel}>Valor das peças devolvidas</Text>
                   <Text style={styles.summaryValue}>{formatCurrency(totalRefund)}</Text>
                 </View>
+                {receivableAbate > 0.005 && (
+                  <View style={styles.summaryRow} testID="troca-abate-parcelas">
+                    <Text style={[styles.summaryLabel, { flex: 1 }]}>Abate das parcelas desta venda</Text>
+                    <Text style={styles.summaryValue}>{formatCurrency(receivableAbate)}</Text>
+                  </View>
+                )}
+                {receivableAbate > 0.005 && creditForNew > 0.005 && (
+                  <View style={styles.summaryRow}>
+                    <Text style={[styles.summaryLabel, { flex: 1 }]}>Crédito que sobrou para as peças novas</Text>
+                    <Text style={styles.summaryValue}>{formatCurrency(creditForNew)}</Text>
+                  </View>
+                )}
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>{newDiscount > 0.005 ? 'Valor das peças novas (com desconto)' : 'Valor das peças novas'}</Text>
                   <Text style={styles.summaryValue}>{formatCurrency(totalNew)}</Text>
@@ -652,6 +674,12 @@ A devolução já está registrada.`,
             returnedUnitValue={pickerExtra ? Math.max(0, -netToPay) : (() => {
               const it = eligibility?.items.find((i) => i.sale_item_id === pickerItemId);
               return it && it.quantity_available_for_return > 0 ? it.max_refund_amount / it.quantity_available_for_return : undefined;
+            })()}
+            creditUnitValue={pickerExtra ? undefined : (() => {
+              // Venda no crediário em aberto: parte do que voltou abate as parcelas, então só o resto é crédito para a peça nova
+              const it = eligibility?.items.find((i) => i.sale_item_id === pickerItemId);
+              if (!it || it.quantity_available_for_return <= 0) return undefined;
+              return (it.max_refund_amount / it.quantity_available_for_return) * creditShare;
             })()}
             allowRefund={allowRefund}
             onClose={() => { setPickerItemId(null); setPickerExtra(false); }}

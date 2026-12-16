@@ -18,6 +18,7 @@ import { getSales } from '@/services/saleService';
 import { formatCurrency, formatDateTime, parseApiDate } from '@/utils/format';
 import { VALUE_COLORS } from '@/constants/Colors';
 import { saleCodes, saleCodesText } from '@/utils/saleCodes';
+import { exchangeOriginText } from '@/utils/saleListView';
 import type { Sale } from '@/types';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 
@@ -111,6 +112,9 @@ export default function DesktopSalesTable() {
         <View style={{ gap: 1 }}>
           <Text style={styles.number}>#{s.sale_number.split('-').pop()}</Text>
           <Text style={styles.sub} numberOfLines={1}>{s.sale_number}</Text>
+          {!!exchangeOriginText(s.notes) && (
+            <Text style={[styles.sub, { color: Colors.light.info }]} numberOfLines={1} testID="selo-troca">{exchangeOriginText(s.notes)}</Text>
+          )}
         </View>
       ),
     },

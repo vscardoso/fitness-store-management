@@ -1,6 +1,6 @@
 // Cartão e resumo da lista de vendas (node scripts/test-sale-list-view.mts)
 import assert from 'node:assert/strict';
-import { piecesText, shortSaleNumber, summaryLine } from '../utils/saleListView.ts';
+import { exchangeOriginText, piecesText, shortSaleNumber, summaryLine } from '../utils/saleListView.ts';
 import { FLAG_CHIPS, FLAG_GROUPS, NO_FLAGS, activeChips, toggleChip } from '../utils/salesFilters.ts';
 
 let passed = 0;
@@ -12,6 +12,14 @@ t('número curto da venda', () => {
   assert.equal(shortSaleNumber('123'), '#123');
   assert.equal(shortSaleNumber(''), '');
   assert.equal(shortSaleNumber(null), '');
+});
+t('venda criada por troca mostra de qual venda veio', () => {
+  assert.equal(exchangeOriginText('Troca da venda VENDA-20261210120412657-302'), 'Troca da #302');
+  assert.equal(exchangeOriginText('  Troca da venda VENDA-20261210120412657-302  '), 'Troca da #302');
+  assert.equal(exchangeOriginText('Cliente pediu embrulho'), '');
+  assert.equal(exchangeOriginText(''), '');
+  assert.equal(exchangeOriginText(null), '');
+  assert.equal(exchangeOriginText(undefined), '');
 });
 t('peças da venda', () => {
   assert.equal(piecesText({ items: [{ quantity: 1 }] }), '1 peça');

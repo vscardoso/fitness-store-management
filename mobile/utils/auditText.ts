@@ -276,6 +276,10 @@ export function describeAudit(item: AuditItem): AuditSentence {
       text = `${who} mudou o vencimento de uma parcela do crediário${de && para ? ` de ${de} para ${para}` : ''}`;
       break;
     }
+    case 'RECEIVABLE_INSTALLMENTS_CHANGED':
+      // Ajuste feito por roteiro conferido (valor e vencimento das parcelas de uma venda no crediário, sem mudar o total da venda)
+      text = `${who} ajustou o valor e o vencimento das parcelas de uma venda no crediário`;
+      break;
     case 'RECEIVABLE_PAYMENT_UNDONE':
       text = `${who} desfez um recebimento de crediário`;
       break;

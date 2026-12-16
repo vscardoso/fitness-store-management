@@ -64,6 +64,8 @@ export interface ReturnEligibility {
   reason: string | null;
   max_return_days: number;
   allow_money_refund?: boolean;
+  /** Quanto ainda falta receber desta venda no crediário: o valor devolvido abate isso primeiro (teto do abatimento) */
+  receivable_outstanding?: number;
   items: ReturnableItem[];
 }
 
@@ -112,6 +114,8 @@ export interface SaleReturn {
   exchange_sale_number?: string | null;
   net_amount?: number | null;
   settlement_method?: string | null;
+  /** Parte do valor devolvido que abateu as parcelas em aberto da venda no crediário (0 em troca antiga ou venda sem crediário) */
+  receivable_abated?: number | null;
   items: ReturnItemResponse[];
   created_at: string;
   processed_by_id: number;

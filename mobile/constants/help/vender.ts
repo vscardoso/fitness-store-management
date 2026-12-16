@@ -151,7 +151,7 @@ export const VENDER: HelpEntry[] = [
     parts: [
       { label: 'Pagamento', text: 'como a venda foi paga, com as parcelas do crédito.' },
       { label: 'Rentabilidade', text: 'quanto custaram as peças, quanto sobrou de lucro e a margem de lucro (a parte do valor vendido que é lucro). Cada peça mostra quanto custou (por peça) e o seu lucro em reais e em porcentagem. Só gerente e admin veem.' },
-      { label: 'Devoluções', text: 'cada troca ou devolução já feita nesta venda, com valor e motivo.' },
+      { label: 'Devoluções', text: 'cada troca ou devolução já feita nesta venda, com valor e motivo. No crediário, o que voltou abate as parcelas em aberto desta venda, e as peças novas viram uma venda própria.' },
     ],
     goodToKnow: [
       'A peça devolvida volta ao estoque; marque “Veio com defeito” para ela não voltar e poder ir ao fornecedor.',

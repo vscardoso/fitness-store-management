@@ -472,6 +472,14 @@ class ReceivableService:
             done += take
         return done
 
+    async def outstanding_for_sale(self, tenant_id: int, sale_id: int) -> Decimal:
+        """Quanto ainda falta receber das parcelas da venda no crediário (abertas ou parciais). 0 se a venda não tem crediário.
+        Só leitura: é o teto do que uma devolução ou troca consegue abater (`abate_for_return`)."""
+        rows = (await self.db.execute(select(Receivable).where(
+            Receivable.tenant_id == tenant_id, Receivable.sale_id == sale_id, Receivable.is_active == True,  # noqa: E712
+            Receivable.status.in_((RECEIVABLE_OPEN, RECEIVABLE_PARTIAL))))).scalars().all()
+        return sum((outstanding(r) for r in rows), D0)
+
     # ── dinheiro recebido (Financeiro e caixa) ──────────────────────────────
     async def received_by_method(self, tenant_id: int, start_day: date,
                                  end_day: Optional[date] = None) -> Dict[str, Decimal]:

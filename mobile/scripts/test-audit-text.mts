@@ -111,6 +111,12 @@ t('mudança de vencimento do crediário mostra o dia de antes e o de depois', ()
   assert.ok(details.some((x) => x.label === 'Antes · Vencimento' && x.value === '10/12/2026'));
   assert.ok(details.some((x) => x.label === 'Depois · Vencimento' && x.value === '20/12/2026'));
 });
+t('ajuste das parcelas de uma venda no crediário tem frase própria (não cai em "fez uma ação no sistema")', () => {
+  const item = { action: 'RECEIVABLE_INSTALLMENTS_CHANGED', user_name: 'Victor', entity_id: 154,
+    detail: J({ antes: { parcelas: ['89,90 em 20/12/2026', '89,90 em 20/01/2027'] }, depois: { parcelas: ['99,90 em 20/12/2026', '79,90 em 10/01/2027'] }, Total: 'R$ 179,80' }) };
+  assert.equal(describeAudit(item).text, 'Victor ajustou o valor e o vencimento das parcelas de uma venda no crediário');
+  assert.ok(!describeAudit(item).text.includes('ação no sistema'));
+});
 t('detalhes incluem todos os campos registrados e protegem segredos', () => {
   const details = auditDetails({ action: 'PRODUCT_UPDATED', detail: J({
     antes: { amount: 10, outro_campo: 'original' }, depois: { amount: 20, outro_campo: 'novo' },

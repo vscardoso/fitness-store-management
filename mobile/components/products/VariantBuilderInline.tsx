@@ -52,6 +52,7 @@ import {
 } from '@/types/productVariant';
 import HScroll from '@/components/ui/HScroll';
 import { gradePresets, sortSizes } from '@/utils/receivePurchase';
+import { chipsSelectedFirst, showSameQtyRow } from '@/utils/sizeChips';
 import { formatPercent } from '@/utils/format';
 import { useDesktopSheet } from '@/hooks/useLayout';
 
@@ -152,6 +153,19 @@ export default function VariantBuilderInline({
 }: VariantBuilderInlineProps) {
   const receive = mode === 'receber';
   const sizeList: SizeOption[] = sizeOptions ?? DEFAULT_SIZES;
+  /**
+   * Receber compra: na fila de tamanhos o que foi escolhido vem primeiro (na ordem dos cartões de quantidade), depois um risco
+   * e os que faltam. `cut` é a posição do risco (-1 = sem risco). Só muda a exibição; no cadastro a ordem continua a original.
+   */
+  const orderedChips = (selected: string[]): { items: SizeOption[]; cut: number } => {
+    if (!receive) return { items: sizeList, cut: -1 };
+    const { chosen, rest } = chipsSelectedFirst(sizeList.map((s) => s.value), selected, sortSizes);
+    const byValue = new Map(sizeList.map((s) => [s.value, s] as const));
+    const items = [...chosen, ...rest].map((v) => byValue.get(v)).filter((s): s is SizeOption => !!s);
+    return { items, cut: chosen.length > 0 && rest.length > 0 ? chosen.length : -1 };
+  };
+  // Receber compra: a fila completa de tamanhos de cada cor só abre em "Mudar tamanhos" (o normal é igual ao de todas as cores)
+  const [openColorSizes, setOpenColorSizes] = useState<Record<string, boolean>>({});
   const desktopSheet = useDesktopSheet();
   // Modal de edição em lote (por cor)
   const [batchEdit, setBatchEdit] = useState<BatchEditState | null>(null);
@@ -385,6 +399,7 @@ export default function VariantBuilderInline({
     : Math.max(selectedSizes.length, 1);
 
   const displayableVariants = selectedSizes.length > 0 || selectedColors.length > 0;
+  const topChips = orderedChips(selectedSizes);
 
   /** Cor selecionada no modal de edição em lote */
   const batchEditColorDef = batchEdit
@@ -465,16 +480,21 @@ export default function VariantBuilderInline({
               </View>
             </View>
 
+            {receive && selectedColors.length > 0 && (
+              <Text style={styles.chipsHint}>Valem para todas as cores. Para mudar uma só, toque em “Mudar tamanhos”.</Text>
+            )}
             <HScroll
-              
+
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.chipsRow}
+              resetKey={receive ? selectedSizes.join('|') : undefined}
             >
-              {sizeList.map((s: SizeOption) => {
+              {topChips.items.map((s: SizeOption, i: number) => {
                 const isSelected = selectedSizes.includes(s.value);
                 return (
+                  <React.Fragment key={s.value}>
+                  {i === topChips.cut && <View style={styles.chipsDivider} accessible={false} importantForAccessibility="no-hide-descendants" />}
                   <TouchableOpacity
-                    key={s.value}
                     onPress={() => toggleSize(s.value)}
                     activeOpacity={0.7}
                     accessibilityRole="checkbox"
@@ -499,6 +519,7 @@ export default function VariantBuilderInline({
                       </View>
                     )}
                   </TouchableOpacity>
+                  </React.Fragment>
                 );
               })}
             </HScroll>
@@ -689,6 +710,12 @@ export default function VariantBuilderInline({
                 // Verifica se alguma variante desta cor tem preço customizado
                 const hasAnyCustom = !receive && sizes.some(s => hasCustomPrice(color, s));
 
+                // Receber compra: a fila completa de tamanhos desta cor só abre em "Mudar tamanhos" (o normal é igual ao de todas as
+                // cores, e os cartões abaixo já mostram o que foi escolhido). Cor sem tamanho nenhum mostra a fila direto, para escolher.
+                const canEditSizes = receive && color !== '—' && sizesForColor.length > 0;
+                const sizesRowOpen = !canEditSizes || !!openColorSizes[color];
+                const colorChips = orderedChips(sizesForColor);
+
                 return (
                   <View key={color} style={[styles.colorGroup, colorIdx > 0 && { marginTop: 10 }]}>
                     {/* Cabeçalho do grupo */}
@@ -708,6 +735,17 @@ export default function VariantBuilderInline({
                         </View>
                       )}
                       <View style={styles.colorGroupLine} />
+                      {canEditSizes && (
+                        <AppButton
+                          variant="text"
+                          size="sm"
+                          label={sizesRowOpen ? 'Pronto' : 'Mudar tamanhos'}
+                          onPress={() => {
+                            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                            setOpenColorSizes((prev) => ({ ...prev, [color]: !prev[color] }));
+                          }}
+                        />
+                      )}
                       {/* Botão de edição em lote */}
                       {!receive && (
                         <AppButton
@@ -721,17 +759,19 @@ export default function VariantBuilderInline({
                     </View>
 
                     {/* Seleção de tamanhos desta cor */}
-                    {color !== '—' && (
+                    {color !== '—' && sizesRowOpen && (
                       <HScroll
-                        
+
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={styles.colorGroupSizesRow}
+                        resetKey={receive ? sizesForColor.join('|') : undefined}
                       >
-                        {sizeList.map((s: SizeOption) => {
+                        {colorChips.items.map((s: SizeOption, i: number) => {
                           const isSel = sizesForColor.includes(s.value);
                           return (
+                            <React.Fragment key={s.value}>
+                            {i === colorChips.cut && <View style={styles.chipsDivider} accessible={false} importantForAccessibility="no-hide-descendants" />}
                             <TouchableOpacity
-                              key={s.value}
                               onPress={() => toggleColorSize(color, s.value)}
                               activeOpacity={0.7}
                               accessibilityRole="checkbox"
@@ -751,12 +791,15 @@ export default function VariantBuilderInline({
                                 {s.label}
                               </Text>
                             </TouchableOpacity>
+                            </React.Fragment>
                           );
                         })}
                       </HScroll>
                     )}
 
-                    {/* Quantidade de todos os tamanhos desta cor de uma vez (cada tamanho ainda pode ser ajustado) */}
+                    {/* Quantidade de todos os tamanhos desta cor de uma vez (cada tamanho ainda pode ser ajustado).
+                        Com um tamanho só não aparece: o cartão dele já é o contador. */}
+                    {showSameQtyRow(sizes) && (
                     <View style={styles.qtyAllRow}>
                       <Text style={styles.qtyAllLabel}>Mesma quantidade em todos os tamanhos</Text>
                       <View style={styles.qtyStepper}>
@@ -780,6 +823,7 @@ export default function VariantBuilderInline({
                         </TouchableOpacity>
                       </View>
                     </View>
+                    )}
 
                     {/* Grade fechada (caixa do fornecedor): soma uma quantidade por tamanho de uma vez */}
                     {presets.length > 0 && (
@@ -1200,6 +1244,19 @@ const createStyles = (brand: string) => StyleSheet.create({
     gap: 8,
     paddingVertical: 4,
     paddingHorizontal: 2,
+  },
+  chipsHint: {
+    fontSize: 12,
+    color: Colors.light.textTertiary,
+    marginBottom: 6,
+  },
+  // risco entre os tamanhos escolhidos (começo da fila) e os que faltam; estica até a altura dos chips, sem altura fixa
+  chipsDivider: {
+    width: 1.5,
+    alignSelf: 'stretch',
+    marginHorizontal: 2,
+    borderRadius: 1,
+    backgroundColor: Colors.light.border,
   },
   sizeChip: {
     minHeight: 44,

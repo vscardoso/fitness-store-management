@@ -250,7 +250,7 @@ export const DINHEIRO: HelpEntry[] = [
       'Quando ela pagar, toque em “Receber esta parcela” (ou em “Receber” na cliente), marque as parcelas pagas (“Marcar todas” marca a compra inteira) e digite o valor de cada uma, se ela pagou só uma parte. Escolha como pagou e toque em “Confirmar recebimento”.',
       'Use os filtros “Em aberto”, “Vencidas”, “Pagas” e “Todas”.',
       'Crediário de antes do app (caderno, planilha): toque em “Lançar crediário antigo”, escolha a cliente, o valor, as vezes e o vencimento e toque em “Lançar”.',
-      'Recebeu errado? Toque em “Ver recebimentos” na parcela e depois em “Desfazer”. Combinou outra data com a cliente? Toque em “Mudar vencimento”, escolha o novo dia e toque em “Salvar vencimento”.',
+      'Recebeu errado? Toque em “Ver recebimentos” na parcela e depois em “Desfazer”. Combinou outra data com a cliente? Toque em “Mudar vencimento”, escolha o novo dia e toque em “Salvar vencimento”; a parcela fica em verde e vai para o lugar da nova data.',
       'Crediário antigo lançado errado e sem nada recebido: toque em “Cancelar lançamento” na parcela (gerente ou admin).',
     ],
     parts: [
