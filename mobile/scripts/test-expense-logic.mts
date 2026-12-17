@@ -16,9 +16,19 @@ t('de onde saiu o dinheiro: conta, sem conta, lote e Financeiro desligado', () =
   assert.equal(accountLine({ account_id: 3 }, undefined, true)!.text, 'Saiu de uma conta');
   const sem = accountLine({}, undefined, true)!;
   assert.equal(sem.text, 'Sem conta'); assert.equal(sem.tone, 'warn'); assert.match(sem.detail!, /não tirou dinheiro de nenhuma conta/);
-  assert.equal(accountLine({ stock_entry_id: 9 }, undefined, true)!.text, 'Custo de um lote');
-  assert.equal(accountLine({ stock_entry_id: 9, account_id: 1 }, 'Gaveta', true)!.text, 'Custo de um lote');   // lote vence a conta
   assert.equal(accountLine({}, undefined, false), null);                                                       // sem Financeiro não existe "conta"
+});
+t('despesa de lote diz o lote E de onde saiu o dinheiro (ou que não saiu de conta nenhuma)', () => {
+  const comConta = accountLine({ stock_entry_id: 9, stock_entry_code: 'BRÁS-12/12', account_id: 3 }, 'Santander', true)!;
+  assert.equal(comConta.text, 'Lote BRÁS-12/12 · Saiu de Santander'); assert.equal(comConta.tone, 'ok');
+  assert.match(comConta.detail!, /só pesa no lucro quando elas são vendidas/);
+  const semConta = accountLine({ stock_entry_id: 9, stock_entry_code: 'BRÁS-12/12' }, undefined, true)!;
+  assert.equal(semConta.text, 'Lote BRÁS-12/12 · Sem conta'); assert.equal(semConta.tone, 'warn');
+  assert.match(semConta.detail!, /Não tirou dinheiro de nenhuma conta/);
+  assert.equal(accountLine({ stock_entry_id: 9, account_id: 1 }, 'Gaveta', true)!.text, 'Custo de um lote · Saiu de Gaveta');   // sem o código (resposta antiga)
+  assert.equal(accountLine({ stock_entry_id: 9, account_id: 1 }, undefined, true)!.text, 'Custo de um lote · Saiu de uma conta');
+  const semFinanceiro = accountLine({ stock_entry_id: 9, stock_entry_code: 'X-1' }, undefined, false)!;
+  assert.equal(semFinanceiro.text, 'Lote X-1'); assert.equal(semFinanceiro.tone, 'neutral');     // Financeiro desligado: só o lote
 });
 t('pedido de aprovação em andamento, singular e plural', () => {
   assert.equal(approvalText({ id: 1, kind: 'delete', approved_count: 1, required_count: 2 }), 'Pedido para apagar esperando aprovação (aprovaram 1 de 2)');

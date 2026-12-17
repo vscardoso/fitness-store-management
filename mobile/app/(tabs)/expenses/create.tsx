@@ -15,6 +15,7 @@ import PageHeader from '@/components/layout/PageHeader';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import DateTimeInput from '@/components/ui/DateTimeInput';
 import { ChoiceChip, FormFooter, FormSection, MoreOptions } from '@/components/expenses/FormParts';
+import LotEffectCard from '@/components/expenses/LotEffectCard';
 import { CategoryField, OwnerDrawNotice } from '@/components/expenses/ExpenseParts';
 import { createExpense, getExpenseCategories } from '@/services/expenseService';
 import { getStockEntries } from '@/services/stockEntryService';
@@ -26,7 +27,7 @@ import type { ExpenseCategory, ExpenseCreate } from '@/types/expense';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import { createPayable, getFinanceOverview } from '@/services/financeService';
 import FormGrid from '@/components/layout/FormGrid';
-import { parseApiError } from '@/utils/apiError';
+import { parseApiError, showApiSuccess } from '@/utils/apiError';
 import { dateToIso } from '@/utils/dateBr';
 
 export default function CreateExpenseScreen() {
@@ -82,9 +83,15 @@ export default function CreateExpenseScreen() {
 
   const createMutation = useMutation({
     mutationFn: createExpense,
-    onSuccess: () => {
+    onSuccess: (created) => {
       queryClient.invalidateQueries();   // tudo: lista, a própria despesa, saldos do Financeiro e resultado
-      router.replace('/(tabs)/expenses');
+      if (created?.stock_entry_id) {
+        // gasto de lote não aparece em "Da loja": abre já em "De lotes" para a pessoa ver que gravou
+        showApiSuccess(`${formatCurrency(Number(created.amount))} somados ao custo das peças do lote ${created.stock_entry_code ?? ''}`.trim(), 'Gasto de lote lançado');
+        router.replace({ pathname: '/(tabs)/expenses', params: { scope: 'lot' } });
+      } else {
+        router.replace('/(tabs)/expenses');
+      }
     },
     onError: (err: any) => {
       setErrorMessage(parseApiError(err) || 'Não foi possível salvar a despesa.');
@@ -209,7 +216,8 @@ export default function CreateExpenseScreen() {
               <FormSection title="Pago com" subtitle="De onde saiu o dinheiro">
                 <View style={styles.chips}>
                   {[...payAccounts.map((a) => ({ id: a.id as number | null, name: a.name, later: false })),
-                    { id: null as number | null, name: 'Vou pagar depois', later: true }].map((a) => {
+                    // gasto de lote não fica "a pagar": entra no custo das peças quando é lançado (o servidor recusa)
+                    ...(scope === 'lot' ? [] : [{ id: null as number | null, name: 'Vou pagar depois', later: true }])].map((a) => {
                     const on = a.later ? payLater : !payLater && accountId === a.id;
                     return (
                       <ChoiceChip
@@ -227,9 +235,18 @@ export default function CreateExpenseScreen() {
                     <Text style={styles.help}>Fica em Despesas a pagar; quando você pagar, entra no resultado do mês e sai da conta escolhida.</Text>
                   </>
                 ) : accountId === null ? (
-                  <Text style={styles.help}>Escolha a conta, ou “Vou pagar depois”. Sem escolher, o saldo das contas não muda.</Text>
+                  <Text style={[styles.help, styles.helpWarn]} testID="expense-no-account">
+                    {scope === 'lot'
+                      ? 'Escolha de qual conta saiu o dinheiro. Sem escolher, o saldo das contas não muda.'
+                      : 'Escolha a conta, ou “Vou pagar depois”. Sem escolher, o saldo das contas não muda.'}
+                  </Text>
                 ) : null}
               </FormSection>
+            )}
+
+            {/* gasto de lote: o que ele faz no custo das peças (e no saldo da conta), antes de salvar */}
+            {scope === 'lot' && !!selectedEntryId && parsedNow > 0 && (
+              <LotEffectCard entryId={selectedEntryId} amount={parsedNow} mode="add" accountName={accountName ?? null} financeStarted={!!finance?.started} />
             )}
 
             <MoreOptions
@@ -271,7 +288,7 @@ export default function CreateExpenseScreen() {
               <Text style={styles.fieldLabel}>De onde vem este gasto?</Text>
               <View style={styles.chips}>
                 <ChoiceChip label="Da loja" icon="storefront-outline" selected={scope === 'general'} onPress={() => setScope('general')} />
-                <ChoiceChip label="De um lote" icon="layers-outline" selected={scope === 'lot'} onPress={() => setScope('lot')} />
+                <ChoiceChip label="De um lote" icon="layers-outline" selected={scope === 'lot'} onPress={() => { setScope('lot'); if (payLater) setPayLater(false); }} />
               </View>
               {scope === 'lot' && (
                 <Text style={styles.help}>
@@ -329,6 +346,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   fieldLabel: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, color: Colors.light.textSecondary, marginTop: theme.spacing.xs },
   help: { fontSize: 13, lineHeight: 19, color: Colors.light.textSecondary },
+  helpWarn: { color: Colors.light.warningDark, fontWeight: theme.fontWeight.semibold },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.sm },
   switchLabel: { fontSize: 15, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
   pickRow: { flexDirection: 'row' },

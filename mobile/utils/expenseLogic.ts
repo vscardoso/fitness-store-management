@@ -22,16 +22,25 @@ export function looksLikeOwnerDraw(description: string): boolean {
   return OWNER_DRAW_WORDS.some((w) => t.includes(w));
 }
 
+const LOT_DETAIL = 'Soma ao custo das peças do lote e só pesa no lucro quando elas são vendidas. Não é gasto da loja.';
+
 /**
  * De onde saiu o dinheiro desta despesa, em palavras do lojista.
- * `financeStarted` falso: o Financeiro não está ligado, então não existe "conta" para falar (devolve null).
+ * Despesa de lote diz o lote ("Lote BRÁS-12/12") e também de onde saiu o dinheiro: antes só dizia "Custo de um lote" e a conta
+ * (ou a falta dela) ficava escondida.
+ * `financeStarted` falso: o Financeiro não está ligado, então não existe "conta" para falar (devolve null; no lote, só o lote).
  */
 export function accountLine(
-  e: { stock_entry_id?: number | null; account_id?: number | null },
+  e: { stock_entry_id?: number | null; stock_entry_code?: string | null; account_id?: number | null },
   accountName: string | undefined,
   financeStarted: boolean,
 ): AccountLine | null {
-  if (e.stock_entry_id) return { text: 'Custo de um lote', detail: 'Já está no custo das peças; não entra de novo no resultado do mês.', tone: 'neutral' };
+  if (e.stock_entry_id) {
+    const lot = e.stock_entry_code ? `Lote ${e.stock_entry_code}` : 'Custo de um lote';
+    if (!financeStarted) return { text: lot, detail: LOT_DETAIL, tone: 'neutral' };
+    if (e.account_id) return { text: `${lot} · ${accountName ? `Saiu de ${accountName}` : 'Saiu de uma conta'}`, detail: LOT_DETAIL, tone: 'ok' };
+    return { text: `${lot} · Sem conta`, detail: `${LOT_DETAIL} Não tirou dinheiro de nenhuma conta.`, tone: 'warn' };
+  }
   if (!financeStarted) return null;
   if (e.account_id) return { text: accountName ? `Saiu de ${accountName}` : 'Saiu de uma conta', detail: null, tone: 'ok' };
   return { text: 'Sem conta', detail: 'Entra no resultado do mês, mas não tirou dinheiro de nenhuma conta.', tone: 'warn' };

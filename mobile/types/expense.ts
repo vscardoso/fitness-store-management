@@ -18,6 +18,8 @@ export interface Expense {
   category?: ExpenseCategory | null;
   /** Despesa de um lote (entrada); sem lote é despesa geral da loja. */
   stock_entry_id?: number | null;
+  /** Código da entrada a que a despesa de lote pertence (ex.: BRÁS-12/12); vazio nas despesas da loja. */
+  stock_entry_code?: string | null;
   account_id?: number | null;
   /** Veio do pagamento de uma despesa a pagar: a conta só muda desfazendo o pagamento. */
   payable_id?: number | null;
@@ -41,6 +43,22 @@ export interface ExpensePeriodSummary {
   lot_total: number;
   lot_count: number;
   by_category: { category_id: number | null; name: string; color?: string | null; icon?: string | null; total: number; count: number }[];
+}
+
+/** O que um gasto de lote faz no custo das peças (GET /expenses/lot-effect). Tudo calculado no servidor. */
+export interface LotEffect {
+  stock_entry_id: number;
+  entry_code: string;
+  amount: number;
+  units_total: number;
+  units_in_stock: number;
+  units_out: number;
+  /** parte do gasto que vai para o custo das peças que ainda estão em estoque */
+  in_stock_amount: number;
+  /** parte que cai nas peças que já saíram (guardam o custo da venda: não entra no lucro); in_stock_amount + out_amount = amount */
+  out_amount: number;
+  /** quanto cada peça sobe, em % do custo da mercadoria (null se a mercadoria do lote custa zero) */
+  pct_of_goods: number | null;
 }
 
 export interface ExpenseCreate {

@@ -7,6 +7,7 @@ import type {
   ExpenseCreate,
   ExpensePeriodSummary,
   ExpenseUpdate,
+  LotEffect,
   MonthlyResult,
 } from '@/types/expense';
 
@@ -41,6 +42,21 @@ export async function getExpenses(params?: ListExpensesParams): Promise<Expense[
 export async function getExpensesSummary(params?: { start_date?: string; end_date?: string }): Promise<ExpensePeriodSummary> {
   const { data } = await api.get('/expenses/summary', { params });
   return data;
+}
+
+/** O que um gasto de `amount` faz no custo das peças do lote (para lançar e para apagar). Não grava nada. */
+export async function getLotEffect(stockEntryId: number, amount: number): Promise<LotEffect> {
+  const { data } = await api.get('/expenses/lot-effect', {
+    params: { stock_entry_id: stockEntryId, amount },
+    headers: { 'X-Skip-Loading': 'true' },   // roda enquanto a pessoa digita: sem a tela de carregando
+  });
+  return {
+    ...data,
+    amount: Number(data.amount),
+    in_stock_amount: Number(data.in_stock_amount),
+    out_amount: Number(data.out_amount),
+    pct_of_goods: data.pct_of_goods == null ? null : Number(data.pct_of_goods),
+  };
 }
 
 export async function getStockLosses(params?: Omit<ListExpensesParams, 'category_id'>): Promise<Expense[]> {

@@ -99,8 +99,25 @@ class ExpenseResponse(ExpenseBase):
     category: Optional[ExpenseCategoryResponse] = None
     created_by_name: Optional[str] = None
     pending_approval: Optional[ExpensePendingApproval] = None
+    # código do lote (entrada) a que a despesa pertence, para a lista dizer "Lote BRÁS-12/12" em vez de só "de um lote"
+    stock_entry_code: Optional[str] = None
 
     model_config = {"from_attributes": True}
+
+
+class LotEffectResponse(BaseModel):
+    """O que um gasto de lote faz no custo das peças daquele lote (GET /expenses/lot-effect). Tudo calculado no servidor.
+    `in_stock_amount` vai para o custo das peças que ainda estão em estoque; `out_amount` é a parte das peças que já saíram
+    (guardam o custo que tinham): não entra no lucro. `in_stock_amount + out_amount == amount`."""
+    stock_entry_id: int
+    entry_code: str
+    amount: Decimal
+    units_total: int
+    units_in_stock: int
+    units_out: int
+    in_stock_amount: Decimal
+    out_amount: Decimal
+    pct_of_goods: Optional[Decimal] = None
 
 
 class ExpenseCategoryTotal(BaseModel):

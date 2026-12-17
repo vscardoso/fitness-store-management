@@ -12,15 +12,18 @@ import BottomSheet from '@/components/ui/BottomSheet';
 import { TextInput } from 'react-native-paper';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 
 import { Colors, VALUE_COLORS } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import { getStockEntryAnalytics, getStockEntryCosts } from '@/services/stockEntryService';
-import { createExpense, deleteExpense } from '@/services/expenseService';
+import { createExpense, deleteExpense, getExpense } from '@/services/expenseService';
+import { getFinanceOverview } from '@/services/financeService';
+import LotEffectCard from '@/components/expenses/LotEffectCard';
 import { updateStockEntry } from '@/services/stockEntryService';
 import type { StockEntryCreate } from '@/types';
 import { formatCurrency, formatPercent } from '@/utils/format';
-import { parseApiError } from '@/utils/apiError';
+import { parseApiError, showApiError, showApiSuccess } from '@/utils/apiError';
 import { maskCurrencyBR, unmaskCurrency } from '@/utils/priceFormatter';
 
 import { Money } from '@/components/ui/PriceDisplay';
@@ -39,16 +42,25 @@ function todayISO(): string {
 export default function LotMoneyCard({ entryId, canEdit }: Props) {
   const brand = useBrandingColors();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [formOpen, setFormOpen] = useState(false);
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [formError, setFormError] = useState('');
+  // De qual conta saiu o dinheiro do gasto (sem escolher, o saldo das contas não muda: foi assim que um frete ficou fora do Financeiro)
+  const [accountId, setAccountId] = useState<number | null>(null);
+  // Gasto que a lixeira vai apagar: antes de apagar, mostra o que isso faz no custo das peças
+  const [expenseToRemove, setExpenseToRemove] = useState<null | { id: number; description: string; amount: number }>(null);
   const [discountOpen, setDiscountOpen] = useState(false);
   // Desconto que a lixeira vai excluir (geral ou de um fornecedor) e fornecedor escolhido no formulário
   const [removeTarget, setRemoveTarget] = useState<null | { supplierId?: number; label: string; amount: number }>(null);
   const [discountSupplierId, setDiscountSupplierId] = useState<number | null>(null);
   const [discountText, setDiscountText] = useState('');
 
+  const { data: finance } = useQuery({ queryKey: ['finance'], queryFn: getFinanceOverview });
+  const financeStarted = !!finance?.started;
+  const payAccounts = (finance?.accounts ?? []).filter((a) => a.kind !== 'card');
+  const pickedAccount = payAccounts.find((a) => a.id === accountId)?.name ?? null;
   const analytics = useQuery({ queryKey: ['lot-analytics', entryId], queryFn: () => getStockEntryAnalytics(entryId) });
   const costs = useQuery({ queryKey: ['lot-costs', entryId], queryFn: () => getStockEntryCosts(entryId) });
 
@@ -63,11 +75,14 @@ export default function LotMoneyCard({ entryId, canEdit }: Props) {
         description: description.trim(),
         expense_date: todayISO(),
         stock_entry_id: entryId,
+        account_id: accountId,
       }),
-    onSuccess: () => {
+    onSuccess: (created) => {
+      showApiSuccess(`${formatCurrency(Number(created.amount))} somados ao custo das peças deste lote`, 'Gasto de lote lançado');
       setFormOpen(false);
       setDescription('');
       setAmount('');
+      setAccountId(null);
       setFormError('');
       refreshAll();
     },
@@ -85,9 +100,24 @@ export default function LotMoneyCard({ entryId, canEdit }: Props) {
     onError: (e: any) => setFormError(parseApiError(e) || 'Não foi possível salvar. Tente de novo.'),
   });
 
+  // De qual conta saiu o gasto que a lixeira vai apagar (a lista da entrada não traz a conta): diz o que acontece com o saldo
+  const removing = useQuery({
+    queryKey: ['expense', expenseToRemove?.id],
+    queryFn: () => getExpense(expenseToRemove!.id),
+    enabled: !!expenseToRemove,
+  });
+  const removeAccount = finance?.accounts.find((a) => a.id === removing.data?.account_id);
+  const removeNeedsApproval = removeAccount?.kind === 'bank';
+
   const removeMutation = useMutation({
     mutationFn: (id: number) => deleteExpense(id),
-    onSuccess: refreshAll,
+    onSuccess: (_data, id) => {
+      // o gasto apagado sai do cache antes: recarregá-lo junto com o resto daria 404
+      queryClient.removeQueries({ queryKey: ['expense', id] });
+      setExpenseToRemove(null);
+      refreshAll();
+    },
+    onError: (e: any) => { setExpenseToRemove(null); showApiError(e, 'Não foi possível apagar o gasto'); },
   });
 
   if (analytics.isLoading || costs.isLoading) {
@@ -136,7 +166,7 @@ export default function LotMoneyCard({ entryId, canEdit }: Props) {
           <Text style={styles.rowValue}>{formatCurrency(e.amount)}</Text>
           {canEdit && (
             <TouchableOpacity
-              onPress={() => removeMutation.mutate(e.id)}
+              onPress={() => setExpenseToRemove({ id: e.id, description: e.description, amount: Number(e.amount) })}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               accessibilityLabel={`Apagar despesa ${e.description}`}
             >
@@ -394,8 +424,8 @@ export default function LotMoneyCard({ entryId, canEdit }: Props) {
         ]}
       >
         <Text style={styles.note}>
-          Use para gastos desta compra. O valor soma no custo das peças deste lote e só pesa no resultado do mês quando as peças forem
-          vendidas. Para aluguel, luz e outros gastos da loja, use a tela Despesas.
+          Use para gastos desta compra. O valor soma no custo das peças deste lote e só pesa no lucro quando as peças forem vendidas.
+          O dinheiro sai da conta que você escolher, hoje. Para aluguel, luz e outros gastos da loja, use a tela Despesas.
         </Text>
         <TextInput
           label="O que foi? (ex.: frete)"
@@ -414,7 +444,68 @@ export default function LotMoneyCard({ entryId, canEdit }: Props) {
           left={<TextInput.Affix text="R$" />}
           style={styles.input}
         />
+        {financeStarted && payAccounts.length > 0 && (
+          <View style={{ marginTop: 12 }} testID="lot-expense-paid-from">
+            <Text style={[styles.rowLabel, styles.bold]}>Pago com</Text>
+            <View style={styles.chipRow}>
+              {payAccounts.map((a) => {
+                const selected = accountId === a.id;
+                return (
+                  <TouchableOpacity
+                    key={a.id}
+                    onPress={() => setAccountId(selected ? null : a.id)}
+                    activeOpacity={0.75}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    style={[styles.supplierChip, selected && { borderColor: brand.primary, backgroundColor: brand.primary + '14' }]}
+                  >
+                    <Ionicons name="wallet-outline" size={14} color={selected ? brand.primary : Colors.light.textSecondary} />
+                    <Text style={[styles.supplierChipText, selected && { color: brand.primary, fontWeight: '700' }]} numberOfLines={1}>{a.name}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        )}
+        {unmaskCurrency(amount) > 0 && (
+          <View style={{ marginTop: 12 }}>
+            <LotEffectCard entryId={entryId} amount={unmaskCurrency(amount)} mode="add" accountName={pickedAccount} financeStarted={financeStarted} />
+          </View>
+        )}
         {!!formError && <Text style={styles.error}>{formError}</Text>}
+      </BottomSheet>
+
+      <BottomSheet
+        visible={!!expenseToRemove}
+        onDismiss={() => setExpenseToRemove(null)}
+        title="Apagar este gasto?"
+        subtitle={expenseToRemove ? `${expenseToRemove.description}, ${formatCurrency(expenseToRemove.amount)}` : undefined}
+        icon="trash-outline"
+        dismissOnBackdrop={!removeMutation.isPending}
+        actions={[
+          { label: 'Cancelar', onPress: () => setExpenseToRemove(null), variant: 'secondary', disabled: removeMutation.isPending },
+          removeNeedsApproval
+            // despesa paga por banco não se apaga daqui: o pedido (com motivo) é feito na tela da despesa
+            ? {
+              label: 'Abrir a despesa', variant: 'primary', disabled: !expenseToRemove,
+              onPress: () => {
+                const id = expenseToRemove?.id;
+                setExpenseToRemove(null);
+                if (id) router.push({ pathname: '/(tabs)/expenses/edit', params: { id: String(id) } } as any);
+              },
+            }
+            : {
+              label: 'Apagar', variant: 'danger', loading: removeMutation.isPending, disabled: removeMutation.isPending || removing.isLoading,
+              onPress: () => expenseToRemove && removeMutation.mutate(expenseToRemove.id),
+            },
+        ]}
+      >
+        {!!expenseToRemove && (
+          <LotEffectCard
+            entryId={entryId} amount={expenseToRemove.amount} mode="remove" financeStarted={financeStarted}
+            accountName={removeAccount?.name} needsApproval={removeNeedsApproval}
+          />
+        )}
       </BottomSheet>
     </View>
   );

@@ -263,7 +263,7 @@ const ENTRADAS: HelpEntry[] = [
       'Para pôr mais peças nesta compra, use “Produto já cadastrado” ou “Produto novo”.',
       'Use “Conferir recebimento” para bipar as peças que chegaram.',
       'Para mudar um produto, toque em “Editar” (ou “Corrigir”, se já vendeu); “Variação” lança outra cor ou tamanho dele.',
-      'Lance a despesa esquecida (frete, embalagem...) em “Lançar despesa deste lote” e o desconto em “Informar desconto do fornecedor”.',
+      'Lance a despesa esquecida (frete, embalagem...) em “Lançar despesa deste lote”, escolhendo em “Pago com” a conta de onde saiu o dinheiro; o desconto vai em “Informar desconto do fornecedor”.',
       'Em “De onde saiu o dinheiro”, veja de qual conta a compra saiu e toque em “Mudar” para corrigir. Excluir a compra devolve o dinheiro à conta.',
     ],
     goodToKnow: [

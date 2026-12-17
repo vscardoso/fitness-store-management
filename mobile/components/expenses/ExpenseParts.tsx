@@ -100,7 +100,7 @@ export function ExpenseRow({ item, accountName, financeStarted, onPress }: {
       <CategoryDot category={item.category} />
       <View style={styles.rowBody}>
         <Text style={styles.rowTitle} numberOfLines={1}>{item.description}</Text>
-        <Text style={styles.rowMeta} numberOfLines={1}>
+        <Text style={styles.rowMeta} numberOfLines={2}>
           {item.category?.name ?? 'Sem categoria'}
           {!!acc && <Text style={acc.tone === 'warn' ? styles.rowMetaWarn : undefined}>{` · ${acc.text}`}</Text>}
         </Text>

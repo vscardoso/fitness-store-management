@@ -121,6 +121,54 @@ async def entry_own_costs(db: AsyncSession, entry_id: int) -> Decimal:
     return Decimal(str(total))
 
 
+async def freight_effect(
+    db: AsyncSession, entry_id: int, amount: Decimal, *, tenant_id: Optional[int] = None
+) -> Optional[dict]:
+    """O que um gasto de `amount` faz no custo das peças do lote: quanto vai para as peças que AINDA estão em estoque e quanto
+    cai nas que já saíram (vendidas ou baixadas: elas guardam o custo que tinham, então essa parte não entra em lugar nenhum).
+
+    É a mesma divisão do `recompute_entries` (proporcional ao custo de cada peça; igual por peça se a mercadoria custa zero),
+    sem gravar nada. Serve para a tela mostrar o efeito antes de lançar e antes de apagar. Devolve None se o lote não existe.
+    `in_stock + out == amount` sempre (o que sobra de arredondamento fica em `out`)."""
+    stmt = select(StockEntry).where(StockEntry.id == entry_id, StockEntry.is_active == True)  # noqa: E712
+    if tenant_id is not None:
+        stmt = stmt.where(StockEntry.tenant_id == tenant_id)
+    entry = (await db.execute(stmt)).scalar_one_or_none()
+    if entry is None:
+        return None
+    items = (await db.execute(
+        select(EntryItem).where(EntryItem.entry_id == entry.id, EntryItem.is_active == True)  # noqa: E712
+    )).scalars().all()
+    amount = Decimal(str(amount))
+    base = sum((Decimal(i.quantity_received) * i.unit_cost for i in items), ZERO)
+    units_total = sum(int(i.quantity_received) for i in items)
+    units_in_stock = sum(min(int(i.quantity_remaining), int(i.quantity_received)) for i in items)
+
+    in_stock = ZERO
+    for i in items:
+        if base > 0:
+            per_unit = _q4(i.unit_cost * amount / base)
+        elif units_total > 0:
+            per_unit = _q4(amount / Decimal(units_total))
+        else:
+            per_unit = ZERO
+        in_stock += Decimal(min(int(i.quantity_remaining), int(i.quantity_received))) * per_unit
+    cents = Decimal("0.01")
+    in_stock = min(in_stock.quantize(cents, rounding=ROUND_HALF_UP), amount)
+    return {
+        "stock_entry_id": entry.id,
+        "entry_code": entry.entry_code,
+        "amount": amount,
+        "units_total": units_total,
+        "units_in_stock": units_in_stock,
+        "units_out": units_total - units_in_stock,
+        "in_stock_amount": in_stock,
+        "out_amount": amount - in_stock,
+        # quanto cada peça sobe, em % do custo da mercadoria (None se a mercadoria do lote custa zero)
+        "pct_of_goods": (amount / base * 100).quantize(cents, rounding=ROUND_HALF_UP) if base > 0 else None,
+    }
+
+
 async def recompute_entries(
     db: AsyncSession, entry_ids: Iterable[int], *, tenant_id: Optional[int] = None, dry_run: bool = False
 ) -> dict[int, dict]:

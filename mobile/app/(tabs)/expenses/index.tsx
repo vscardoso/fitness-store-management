@@ -7,12 +7,12 @@
  *    (pedido de aprovação em andamento, "parece retirada", sem conta, gasto fixo).
  *  - "Lançar despesa" fica fixo no rodapé. No notebook: resumo à esquerda, lista à direita.
  */
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { View, StyleSheet, FlatList, RefreshControl, ScrollView, TextInput, TouchableOpacity } from 'react-native';
 import { Text } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import PageHeader from '@/components/layout/PageHeader';
 import EmptyState from '@/components/ui/EmptyState';
 import AppButton from '@/components/ui/AppButton';
@@ -59,9 +59,14 @@ export default function ExpenseListScreen() {
   const isDesktop = useIsDesktop();
   const router = useRouter();
   const brandingColors = useBrandingColors();
+  // Depois de lançar ou apagar um gasto de lote a tela volta já em "De lotes" (?scope=lot): ele não aparece em "Da loja"
+  const params = useLocalSearchParams<{ scope?: string }>();
   const [period, setPeriod] = useState<PeriodFilterValue>('this_month');
-  const [scope, setScope] = useState<Scope>('store');
+  const [scope, setScope] = useState<Scope>(params.scope === 'lot' ? 'lot' : 'store');
   const [categoryId, setCategoryId] = useState<number | null>(null);
+  useEffect(() => {
+    if (params.scope === 'lot') { setScope('lot'); setCategoryId(null); }
+  }, [params.scope]);
   const [query, setQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const dateRange = useDateRange(period);
@@ -121,10 +126,17 @@ export default function ExpenseListScreen() {
         {!!summary && (
           <Text style={styles.summaryMeta}>
             {topCount === 0 && scope === 'store' ? 'Nenhuma despesa da loja' : plural(topCount, 'despesa', 'despesas')}
-            {scope === 'store' && !cat && summary.lot_count > 0
-              ? ` · ${plural(summary.lot_count, 'gasto de lote está', 'gastos de lote estão')} no custo das peças` : ''}
-            {scope === 'lot' ? (topCount === 1 ? ' · já está no custo das peças' : ' · já estão no custo das peças') : ''}
+            {scope === 'lot' ? ' · somam ao custo das peças e só pesam no lucro quando elas são vendidas' : ''}
           </Text>
+        )}
+        {!!summary && scope === 'store' && !cat && summary.lot_count > 0 && (
+          <View style={styles.lotNote} testID="expense-lot-note">
+            <Text style={styles.summaryMeta}>
+              {`Fora deste total: ${plural(summary.lot_count, 'gasto de lote', 'gastos de lote')} (${formatCurrency(Number(summary.lot_total))}). Gasto de compra, como frete e passagem, soma ao custo das peças.`}
+            </Text>
+            <AppButton variant="text" size="sm" icon="layers-outline" label="Ver gastos de lote"
+              onPress={() => { setScope('lot'); setCategoryId(null); }} />
+          </View>
         )}
         <AppButton variant="text" size="sm" icon="stats-chart-outline" label="Ver resultado do mês" onPress={() => router.push('/(tabs)/expenses/resultado')} />
       </View>
@@ -216,10 +228,6 @@ export default function ExpenseListScreen() {
                 ? 'Aluguel, luz e outros gastos da loja aparecem aqui. Gastos de compra (passagem, frete) ficam em De lotes.'
                 : 'Lance aluguel, luz e outros gastos no botão Lançar despesa, embaixo.'}
             </Text>
-            {scope === 'store' && (summary?.lot_count ?? 0) > 0 && (
-              <AppButton variant="outlined" size="md" icon="layers-outline" label={`Ver gastos de lote (${summary!.lot_count})`}
-                onPress={() => { setScope('lot'); setCategoryId(null); }} />
-            )}
           </View>
         )
       }
@@ -257,6 +265,7 @@ const styles = StyleSheet.create({
   summaryLabel: { flex: 1, fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold, color: Colors.light.textSecondary },
   summaryValue: { fontSize: theme.fontSize.xxxl, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text, letterSpacing: -0.5 },
   summaryMeta: { fontSize: theme.fontSize.sm, lineHeight: 18, color: Colors.light.textSecondary },
+  lotNote: { marginTop: theme.spacing.xs, gap: 2, alignItems: 'flex-start' },
   todo: {
     flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.light.card, borderRadius: theme.borderRadius.lg,
     paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: Colors.light.border,

@@ -2,6 +2,7 @@
 Endpoints para gestão de despesas operacionais e resultado mensal (P&L).
 """
 from datetime import date
+from decimal import Decimal
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -18,6 +19,7 @@ from app.schemas.expense import (
     ExpensePeriodSummary,
     ExpenseResponse,
     ExpenseUpdate,
+    LotEffectResponse,
     MonthlyResultResponse,
 )
 from app.services.finance_service import FinanceConflict, FinanceError, FinanceNotFound
@@ -204,7 +206,24 @@ async def list_expenses(
         limit=limit,
     )
     await svc.attach_pending_approvals(rows, tenant_id)
+    await svc.attach_entry_codes(rows)
     return rows
+
+
+@router.get("/lot-effect", response_model=LotEffectResponse)
+async def lot_effect(
+    stock_entry_id: int = Query(..., description="Lote (entrada)"),
+    amount: Decimal = Query(..., gt=0, description="Valor do gasto (para lançar ou para apagar)"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    tenant_id: Optional[int] = Depends(get_current_tenant_id),
+):
+    """O que um gasto de lote faz no custo das peças: quanto vai para as peças em estoque e quanto cai nas que já saíram.
+    Não grava nada; a tela usa antes de lançar e antes de apagar."""
+    eff = await ExpenseService(db).lot_effect(stock_entry_id, amount, tenant_id)
+    if eff is None:
+        raise HTTPException(status_code=404, detail="Lote (entrada) não encontrado")
+    return eff
 
 
 @router.get("/stock-losses", response_model=List[ExpenseResponse])
@@ -242,7 +261,9 @@ async def create_expense(
 ):
     svc = ExpenseService(db)
     try:
-        return await svc.create_expense(data, tenant_id, created_by_name=(getattr(current_user, "full_name", None) or getattr(current_user, "email", None)))
+        created = await svc.create_expense(data, tenant_id, created_by_name=(getattr(current_user, "full_name", None) or getattr(current_user, "email", None)))
+        await svc.attach_entry_codes([created])
+        return created
     except FinanceConflict as e:
         await db.rollback()
         raise HTTPException(status_code=409, detail=str(e))
@@ -263,6 +284,7 @@ async def get_expense(
     if not exp:
         raise HTTPException(status_code=404, detail="Despesa não encontrada")
     await svc.attach_pending_approvals([exp], tenant_id)
+    await svc.attach_entry_codes([exp])
     return exp
 
 
@@ -293,6 +315,7 @@ async def update_expense(
         raise HTTPException(status_code=400, detail=str(e))
     if not exp:
         raise HTTPException(status_code=404, detail="Despesa não encontrada")
+    await svc.attach_entry_codes([exp])
     return exp
 
 

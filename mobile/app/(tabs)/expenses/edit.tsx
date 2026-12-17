@@ -19,8 +19,11 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import DateTimeInput from '@/components/ui/DateTimeInput';
 import { FormFooter, FormSection, MoreOptions } from '@/components/expenses/FormParts';
 import { ApprovalNotice, CategoryDot, CategoryField, OwnerDrawNotice } from '@/components/expenses/ExpenseParts';
+import LotEffectCard from '@/components/expenses/LotEffectCard';
 import { Money } from '@/components/ui/PriceDisplay';
 import { accountLine } from '@/utils/expenseLogic';
+import { accountEffectLine, lotEffectMessage } from '@/utils/lotEffect';
+import { useLotEffect } from '@/hooks/useLotEffect';
 import { formatDateOnly } from '@/utils/dateOnly';
 import FormGrid from '@/components/layout/FormGrid';
 import {
@@ -87,7 +90,19 @@ export default function EditExpenseScreen() {
   // só para dizer, por extenso, de qual conta saiu o dinheiro (leitura)
   const { data: finance } = useQuery({ queryKey: ['finance'], queryFn: getFinanceOverview });
   const paidWith = finance?.accounts.find((a) => a.id === expense?.account_id)?.name;
+  const paidByBank = !!expense?.account_id && finance?.accounts.find((a) => a.id === expense.account_id)?.kind === 'bank';
   const acc = expense ? accountLine(expense, paidWith, !!finance?.started) : null;
+  // gasto de lote: o que apagar faz no custo das peças (vem do servidor) vai para a janela de confirmação
+  const lotAmount = Number(expense?.amount ?? 0);
+  const lotEffect = useLotEffect(expense?.stock_entry_id, lotAmount, !!expense?.stock_entry_id);
+  const deleteMessage = lotEffect.data && expense?.stock_entry_id
+    ? `${lotEffectMessage(lotEffect.data, 'remove', formatCurrency, accountEffectLine('remove', paidWith ?? null, lotAmount, formatCurrency, !!finance?.started, paidByBank))} Tem certeza que deseja excluir? Esta ação não pode ser desfeita.`
+    : 'Tem certeza que deseja excluir esta despesa? Esta ação não pode ser desfeita.';
+  // gasto de lote não aparece em "Da loja": depois de salvar ou apagar, a lista abre já em "De lotes"
+  const goBackToList = () => {
+    if (expense?.stock_entry_id) router.replace({ pathname: '/(tabs)/expenses', params: { scope: 'lot' } });
+    else router.replace('/(tabs)/expenses');
+  };
 
   useEffect(() => {
     if (expense) {
@@ -107,7 +122,7 @@ export default function EditExpenseScreen() {
     mutationFn: (data: ExpenseUpdate) => updateExpense(expenseId, data),
     onSuccess: () => {
       queryClient.invalidateQueries();   // tudo: lista, a própria despesa, saldos do Financeiro e resultado
-      router.replace('/(tabs)/expenses');
+      goBackToList();
     },
     onError: (err: any) => {
       setErrorMessage(parseApiError(err) || 'Não foi possível salvar.');
@@ -118,8 +133,10 @@ export default function EditExpenseScreen() {
   const deleteMutation = useMutation({
     mutationFn: () => deleteExpense(expenseId),
     onSuccess: () => {
-      queryClient.invalidateQueries();   // tudo: lista, a própria despesa, saldos do Financeiro e resultado
-      router.replace('/(tabs)/expenses');
+      // a despesa apagada sai do cache antes: se fosse recarregada junto com o resto, a tela ainda aberta pediria uma despesa que já não existe (404)
+      queryClient.removeQueries({ queryKey: ['expense', expenseId] });
+      queryClient.invalidateQueries();   // tudo o mais: lista, saldos do Financeiro e resultado
+      goBackToList();
     },
     onError: (err: any) => {
       setDeleteConfirm(false);
@@ -171,7 +188,6 @@ export default function EditExpenseScreen() {
   const moreFilled = [notes.trim() ? 'observação' : null, isRecurring ? 'gasto fixo' : null].filter(Boolean).join(', ');
   // Pedido de aprovação em andamento: a despesa fica só para leitura até os administradores decidirem (o servidor também recusa)
   const locked = !!expense?.pending_approval;
-  const paidByBank = !!expense?.account_id && finance?.accounts.find((a) => a.id === expense.account_id)?.kind === 'bank';
   const created = [expense?.created_by_name ? `Lançada por ${expense.created_by_name}` : null].filter(Boolean).join(' ');
 
   return (
@@ -222,6 +238,10 @@ export default function EditExpenseScreen() {
               )}
               {!!created && <Text style={styles.help}>{created}</Text>}
             </View>
+          )}
+          {!!expense?.stock_entry_id && (
+            <LotEffectCard entryId={expense.stock_entry_id} amount={Number(expense.amount)} mode="add" accountName={paidWith ?? null}
+              financeStarted={!!finance?.started} title="O que esta despesa faz no custo das peças" />
           )}
           {!!expense?.pending_approval && <ApprovalNotice pending={expense.pending_approval} onOpen={() => router.push('/finance/approvals' as any)} />}
           {!expense?.stock_entry_id && (
@@ -355,7 +375,7 @@ export default function EditExpenseScreen() {
         type="danger"
         icon="trash-outline"
         title="Excluir Despesa"
-        message="Tem certeza que deseja excluir esta despesa? Esta ação não pode ser desfeita."
+        message={deleteMessage}
         confirmText="Excluir"
         cancelText="Cancelar"
         loading={deleteMutation.isPending}

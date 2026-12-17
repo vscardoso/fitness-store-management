@@ -252,6 +252,25 @@ class ExpenseService:
                 "Aguarde a decisão dos administradores ou cancele o pedido."
             )
 
+    async def attach_entry_codes(self, expenses: List[Expense]) -> None:
+        """Põe em cada despesa de lote `stock_entry_code` (o código da entrada, ex.: BRÁS-12/12); nas outras, None.
+        Uma consulta só para a lista inteira. A despesa já é da loja (o lote foi validado ao lançar)."""
+        for e in expenses:
+            e.stock_entry_code = None
+        ids = {e.stock_entry_id for e in expenses if getattr(e, "stock_entry_id", None)}
+        if not ids:
+            return
+        codes = dict((await self.db.execute(
+            select(StockEntry.id, StockEntry.entry_code).where(StockEntry.id.in_(ids))
+        )).all())
+        for e in expenses:
+            if e.stock_entry_id:
+                e.stock_entry_code = codes.get(e.stock_entry_id)
+
+    async def lot_effect(self, stock_entry_id: int, amount: Decimal, tenant_id: Optional[int]) -> Optional[dict]:
+        """O que um gasto de `amount` faz no custo das peças do lote (None se o lote não é da loja). Não grava nada."""
+        return await lot_cost_service.freight_effect(self.db, stock_entry_id, amount, tenant_id=tenant_id)
+
     async def attach_pending_approvals(self, expenses: List[Expense], tenant_id: Optional[int]) -> None:
         """Põe em cada despesa `pending_approval` (pedido de apagar ou mudar esperando os administradores) ou None.
         Uma consulta só para a lista inteira."""
