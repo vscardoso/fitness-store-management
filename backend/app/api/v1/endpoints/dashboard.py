@@ -3,7 +3,7 @@ Dashboard API endpoints.
 
 Fornece estatísticas e métricas para o dashboard do app mobile.
 """
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func, case, Integer, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Dict, Any, Optional
@@ -31,23 +31,65 @@ router = APIRouter()
 
 class PeriodFilter(str, Enum):
     """Filtros de período predefinidos para o dashboard."""
+    TODAY = "today"
+    YESTERDAY = "yesterday"
+    LAST_7_DAYS = "last_7_days"      # hoje mais os 6 dias anteriores
+    LAST_15_DAYS = "last_15_days"    # hoje mais os 14 dias anteriores
     THIS_MONTH = "this_month"
     LAST_30_DAYS = "last_30_days"
     LAST_2_MONTHS = "last_2_months"
     LAST_3_MONTHS = "last_3_months"
     LAST_6_MONTHS = "last_6_months"
     THIS_YEAR = "this_year"
+    CUSTOM = "custom"                # duas datas escolhidas (start_date e end_date)
 
 
-def get_period_dates(period: PeriodFilter) -> tuple[date, date]:
+MAX_CUSTOM_PERIOD_DAYS = 366
+
+
+def custom_period_label(start: date, end: date) -> str:
+    """"15/12/2026", "01/12 a 15/12/2026" ou "20/12/2025 a 10/01/2026": o que a tela mostra de um período escolhido."""
+    if start == end:
+        return start.strftime("%d/%m/%Y")
+    if start.year == end.year:
+        return f"{start.strftime('%d/%m')} a {end.strftime('%d/%m/%Y')}"
+    return f"{start.strftime('%d/%m/%Y')} a {end.strftime('%d/%m/%Y')}"
+
+
+def get_period_dates(
+    period: PeriodFilter, start_date: Optional[date] = None, end_date: Optional[date] = None,
+) -> tuple[date, date]:
     """Retorna (start_date, end_date) baseado no filtro de período.
-    
+
     IMPORTANTE: Usa timezone brasileiro (America/Sao_Paulo) para determinar
     "hoje", garantindo que o dia vire à meia-noite local, não UTC.
+
+    `start_date` e `end_date` só valem em `custom`: a data final no futuro vira hoje, a inicial tem que vir antes
+    e cabe no máximo 1 ano por vez (as mesmas regras do calendário do app).
     """
     today = today_brazil()
 
-    if period == PeriodFilter.THIS_MONTH:
+    if period == PeriodFilter.TODAY:
+        start = end = today
+    elif period == PeriodFilter.YESTERDAY:
+        start = end = today - timedelta(days=1)
+    elif period == PeriodFilter.LAST_7_DAYS:
+        start = today - timedelta(days=6)
+        end = today
+    elif period == PeriodFilter.LAST_15_DAYS:
+        start = today - timedelta(days=14)
+        end = today
+    elif period == PeriodFilter.CUSTOM:
+        if start_date is None or end_date is None:
+            raise HTTPException(status_code=422, detail="Informe a data inicial e a data final.")
+        if start_date > today:
+            raise HTTPException(status_code=422, detail="A data inicial ainda não chegou.")
+        start, end = start_date, min(end_date, today)
+        if start > end:
+            raise HTTPException(status_code=422, detail="A data inicial vem depois da data final.")
+        if (end - start).days > MAX_CUSTOM_PERIOD_DAYS:
+            raise HTTPException(status_code=422, detail="Escolha no máximo 1 ano por vez.")
+    elif period == PeriodFilter.THIS_MONTH:
         start = date(today.year, today.month, 1)
         end = today
     elif period == PeriodFilter.LAST_30_DAYS:
@@ -696,6 +738,8 @@ async def get_monthly_sales_stats(
         default=PeriodFilter.THIS_MONTH,
         description="Filtro de período predefinido"
     ),
+    start_date: Optional[date] = Query(default=None, description="Só com period=custom: primeira data (AAAA-MM-DD)"),
+    end_date: Optional[date] = Query(default=None, description="Só com period=custom: última data (AAAA-MM-DD)"),
     tenant_id: int = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
@@ -704,6 +748,8 @@ async def get_monthly_sales_stats(
     Retorna estatísticas de vendas do período selecionado.
 
     **Filtros disponíveis:**
+    - today, yesterday, last_7_days, last_15_days: dias corridos, contando hoje
+    - custom: de start_date até end_date (no máximo 1 ano)
     - this_month: Mês atual (padrão)
     - last_30_days: Últimos 30 dias
     - last_2_months: Últimos 2 meses
@@ -720,11 +766,11 @@ async def get_monthly_sales_stats(
     - cmv: custo das mercadorias vendidas
     - comparison: comparação com período anterior
     """
-    _ck = f"sales_monthly:{tenant_id}:{period}"
+    start_date, end_date = get_period_dates(period, start_date, end_date)   # antes do cache: data inválida dá 422 sempre
+    _ck = f"sales_monthly:{tenant_id}:{period}:{start_date}:{end_date}"
     if (_cv := _cache_get(_ck)) is not None:
         return _cv
 
-    start_date, end_date = get_period_dates(period)
     prev_start, prev_end = get_previous_period_dates(start_date, end_date)
 
     # Conta única (app/services/money_ledger.py): antes este cartão somava até venda cancelada
@@ -743,12 +789,17 @@ async def get_monthly_sales_stats(
 
     # Labels para período
     period_labels = {
+        PeriodFilter.TODAY: "Hoje",
+        PeriodFilter.YESTERDAY: "Ontem",
+        PeriodFilter.LAST_7_DAYS: "Últimos 7 dias",
+        PeriodFilter.LAST_15_DAYS: "Últimos 15 dias",
         PeriodFilter.THIS_MONTH: "Este Mês",
         PeriodFilter.LAST_30_DAYS: "Últimos 30 dias",
         PeriodFilter.LAST_2_MONTHS: "Últimos 2 meses",
         PeriodFilter.LAST_3_MONTHS: "Últimos 3 meses",
         PeriodFilter.LAST_6_MONTHS: "Últimos 6 meses",
         PeriodFilter.THIS_YEAR: "Este Ano",
+        PeriodFilter.CUSTOM: custom_period_label(start_date, end_date),
     }
 
     _result = {
@@ -873,6 +924,8 @@ async def get_top_products(
         description="Filtro de periodo"
     ),
     limit: int = Query(default=5, ge=1, le=20),
+    start_date: Optional[date] = Query(default=None, description="Só com period=custom: primeira data (AAAA-MM-DD)"),
+    end_date: Optional[date] = Query(default=None, description="Só com period=custom: última data (AAAA-MM-DD)"),
     tenant_id: int = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
@@ -885,11 +938,11 @@ async def get_top_products(
     **Retorno:**
     - products: lista com id, nome, quantidade, receita, lucro, margem
     """
-    _ck = f"top_products:{tenant_id}:{period}:{limit}"
+    start_date, end_date = get_period_dates(period, start_date, end_date)
+    _ck = f"top_products:{tenant_id}:{period}:{limit}:{start_date}:{end_date}"
     if (_cv := _cache_get(_ck)) is not None:
         return _cv
 
-    start_date, end_date = get_period_dates(period)
     period_start_utc, period_end_utc = get_period_range_utc(start_date, end_date)
 
     # Conta única (money_ledger): valor pago (desconto da venda rateado), devolução abate no período em que
@@ -1209,6 +1262,8 @@ async def get_period_purchases(
         default=PeriodFilter.THIS_MONTH,
         description="Filtro de periodo predefinido"
     ),
+    start_date: Optional[date] = Query(default=None, description="Só com period=custom: primeira data (AAAA-MM-DD)"),
+    end_date: Optional[date] = Query(default=None, description="Só com period=custom: última data (AAAA-MM-DD)"),
     tenant_id: int = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
@@ -1223,11 +1278,11 @@ async def get_period_purchases(
     - by_type: distribuicao por tipo de entrada (online, local)
     - comparison: comparacao com periodo anterior
     """
-    _ck = f"purchases:{tenant_id}:{period}"
+    start_date, end_date = get_period_dates(period, start_date, end_date)
+    _ck = f"purchases:{tenant_id}:{period}:{start_date}:{end_date}"
     if (_cv := _cache_get(_ck)) is not None:
         return _cv
 
-    start_date, end_date = get_period_dates(period)
     prev_start, prev_end = get_previous_period_dates(start_date, end_date)
 
     # Compras do periodo atual
@@ -1316,12 +1371,17 @@ async def get_period_purchases(
 
     # Labels para periodo
     period_labels = {
+        PeriodFilter.TODAY: "Hoje",
+        PeriodFilter.YESTERDAY: "Ontem",
+        PeriodFilter.LAST_7_DAYS: "Ultimos 7 dias",
+        PeriodFilter.LAST_15_DAYS: "Ultimos 15 dias",
         PeriodFilter.THIS_MONTH: "Este Mes",
         PeriodFilter.LAST_30_DAYS: "Ultimos 30 dias",
         PeriodFilter.LAST_2_MONTHS: "Ultimos 2 meses",
         PeriodFilter.LAST_3_MONTHS: "Ultimos 3 meses",
         PeriodFilter.LAST_6_MONTHS: "Ultimos 6 meses",
         PeriodFilter.THIS_YEAR: "Este Ano",
+        PeriodFilter.CUSTOM: custom_period_label(start_date, end_date),
     }
 
     _result = {

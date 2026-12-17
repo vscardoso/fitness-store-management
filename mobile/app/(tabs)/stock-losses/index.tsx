@@ -14,7 +14,8 @@ import PageHeader from '@/components/layout/PageHeader';
 import EmptyState from '@/components/ui/EmptyState';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { FormFooter } from '@/components/expenses/FormParts';
-import PeriodFilter, { PeriodFilterValue } from '@/components/PeriodFilter';
+import PeriodFilter from '@/components/PeriodFilter';
+import { usePeriodFilter } from '@/hooks/usePeriodFilter';
 import { getStockLosses } from '@/services/expenseService';
 import { formatCurrency } from '@/utils/format';
 import { Colors, theme, VALUE_COLORS } from '@/constants/Colors';
@@ -22,26 +23,6 @@ import type { Expense } from '@/types/expense';
 import { Money } from '@/components/ui/PriceDisplay';
 import { useDesktopContentStyle, useIsDesktop } from '@/hooks/useLayout';
 import { lossProductName, parseStockLoss } from '@/utils/stockLossNotes';
-
-const fmt = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-function useDateRange(period: PeriodFilterValue) {
-  return useMemo(() => {
-    const now = new Date();
-    let start: Date;
-    switch (period) {
-      case 'this_month': start = new Date(now.getFullYear(), now.getMonth(), 1); break;
-      case 'last_30_days': start = new Date(now.getTime() - 30 * 86400000); break;
-      case 'last_2_months': start = new Date(now.getFullYear(), now.getMonth() - 2, now.getDate()); break;
-      case 'last_3_months': start = new Date(now.getFullYear(), now.getMonth() - 3, now.getDate()); break;
-      case 'last_6_months': start = new Date(now.getFullYear(), now.getMonth() - 6, now.getDate()); break;
-      case 'this_year': start = new Date(now.getFullYear(), 0, 1); break;
-      default: start = new Date(now.getFullYear(), now.getMonth(), 1);
-    }
-    return { start_date: fmt(start), end_date: fmt(now) };
-  }, [period]);
-}
 
 /** "2 peças x R$ 45,00" quando as anotações trazem a quantidade e o custo de cada peça. */
 function lossDetail(item: Expense): string | null {
@@ -57,9 +38,9 @@ export default function StockLossListScreen() {
   const desktopColumn = useDesktopContentStyle();
   const isDesktop = useIsDesktop();
   const router = useRouter();
-  const [period, setPeriod] = useState<PeriodFilterValue>('this_month');
+  const pf = usePeriodFilter();
   const [refreshing, setRefreshing] = useState(false);
-  const dateRange = useDateRange(period);
+  const dateRange = pf.dates;
 
   const { data: losses, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['stock-losses', dateRange],
@@ -107,7 +88,7 @@ export default function StockLossListScreen() {
     <View style={styles.summaryCard}>
       <View style={styles.summaryHeader}>
         <Text style={styles.eyebrow}>PERDAS NO PERÍODO</Text>
-        <PeriodFilter value={period} onChange={setPeriod} compact />
+        <PeriodFilter {...pf.filterProps} compact />
       </View>
       <Money style={styles.summaryValue} value={Number(total)} />
       <Text style={styles.summaryMeta}>

@@ -63,7 +63,7 @@ export const RELATORIOS: HelpEntry[] = [
     ],
     roles: ['manager'],
     related: ['mais-vendidos', 'resultado-mes'],
-    sources: ['app/reports/sales.tsx', 'components/PeriodFilter.tsx'],
+    sources: ['app/reports/sales.tsx', 'components/PeriodFilter.tsx', 'utils/periodRange.ts'],
   },
   {
     id: 'vendas-periodo',

@@ -427,14 +427,14 @@ const CATEGORIAS_E_ESTOQUE: HelpEntry[] = [
     open: '/stock-losses',
     purpose: 'Lista as perdas de peças (danificadas ou perdidas) lançadas como gasto da loja.',
     steps: [
-      'Escolha o período no filtro.',
+      'Escolha o período no filtro: “Hoje”, “Últimos 7 dias”, “Este Mês” ou “Escolher datas”, para ver de uma data até outra no calendário.',
       'Toque num lançamento para ver os detalhes.',
       'Para lançar uma perda, toque em “Registrar prejuízo”, no pé da tela.',
     ],
     goodToKnow: ['Prejuízo fica separado das despesas gerais, mas entra no resultado do mês.'],
     roles: ['manager'],
     related: ['prejuizo-novo'],
-    sources: ['app/(tabs)/stock-losses/index.tsx'],
+    sources: ['app/(tabs)/stock-losses/index.tsx', 'components/PeriodFilter.tsx', 'utils/periodRange.ts'],
   },
   {
     id: 'prejuizo-novo',

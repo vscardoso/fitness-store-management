@@ -40,7 +40,9 @@ import { formatCurrency, formatInt, formatPercent, formatSignedPercent } from '@
 import { Colors, theme, VALUE_COLORS } from '@/constants/Colors';
 import { valueColor } from '@/utils/format';
 import FAB from '@/components/FAB';
-import PeriodFilter, { type PeriodFilterValue, PERIOD_OPTIONS } from '@/components/PeriodFilter';
+import PeriodFilter from '@/components/PeriodFilter';
+import { usePeriodFilter } from '@/hooks/usePeriodFilter';
+import { periodPhrase } from '@/utils/periodRange';
 import PageHeader from '@/components/layout/PageHeader';
 import { FitFlowLogo } from '@/components/branding/FitFlowLogo';
 import { isManagerRole } from '@/utils/roles';
@@ -67,7 +69,7 @@ export default function DashboardScreen() {
   const scrollRef = useRef<ScrollView>(null);
   useScrollToTop(scrollRef);
   const [refreshing, setRefreshing] = useState(false);
-  const [selectedPeriod, setSelectedPeriod] = useState<PeriodFilterValue>('this_month');
+  const pf = usePeriodFilter();     // Hoje, 7 dias, Este mês, duas datas...: o servidor calcula os números do período
   const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
   // Categorias tiradas do valor do estoque (ex.: "sem Tênis"); fica salvo neste aparelho
   const [excludedCats, setExcludedCats] = useState<number[]>([]);
@@ -161,14 +163,14 @@ export default function DashboardScreen() {
   });
 
   const { data: periodStats, refetch: refetchPeriod } = useQuery({
-    queryKey: ['period-sales', selectedPeriod],
-    queryFn: () => getPeriodSalesStats(selectedPeriod),
+    queryKey: ['period-sales', pf.key],
+    queryFn: () => getPeriodSalesStats(pf.period, pf.custom),
     enabled: !!user && canSeeDashboard && analysisOpen,
   });
 
   const { data: purchasesStats, refetch: refetchPurchases } = useQuery({
-    queryKey: ['period-purchases', selectedPeriod],
-    queryFn: () => getPeriodPurchases(selectedPeriod),
+    queryKey: ['period-purchases', pf.key],
+    queryFn: () => getPeriodPurchases(pf.period, pf.custom),
     enabled: !!user && canSeeDashboard && analysisOpen,
   });
 
@@ -195,8 +197,8 @@ export default function DashboardScreen() {
 
   // Query top produtos do período
   const { data: topProducts, refetch: refetchTopProducts } = useQuery({
-    queryKey: ['top-products', selectedPeriod],
-    queryFn: () => getTopProducts(selectedPeriod, 5),
+    queryKey: ['top-products', pf.key],
+    queryFn: () => getTopProducts(pf.period, 5, pf.custom),
     enabled: !!user && canSeeDashboard && analysisOpen,
   });
 
@@ -279,7 +281,7 @@ export default function DashboardScreen() {
   const periodCount = periodStats?.count || 0;
   const periodProfit = periodStats?.profit || 0;
   const periodMargin = periodStats?.margin_percent || 0;
-  const periodLabel = periodStats?.period?.label || 'Este Mês';
+  const periodLabel = periodStats?.period?.label || pf.label;
 
   // Comparação com período anterior
   const comparison = periodStats?.comparison;
@@ -505,7 +507,7 @@ export default function DashboardScreen() {
         {/* ========== PERÍODO DA ANÁLISE (vale para os blocos abaixo, não para o mês acima) ========== */}
         <View style={styles.periodHeader}>
           <Text style={styles.sectionTitle}>Análise do período</Text>
-          <PeriodFilter value={selectedPeriod} onChange={setSelectedPeriod} compact />
+          <PeriodFilter {...pf.filterProps} compact />
         </View>
 
         {/* ========== TOP 5 PRODUTOS ========== */}
@@ -929,7 +931,7 @@ export default function DashboardScreen() {
                 <Text style={styles.stockItemValue}>{formatCurrency(stockCost)}</Text>
                 {purchasesTotal > 0 && stockCost !== purchasesTotal && (
                   <Text style={[styles.stockItemPeriodHint, { color: brandingColors.primary }]}>
-                    de {formatCurrency(purchasesTotal)} comprados {periodLabel.toLowerCase() === 'este mês' ? 'este mês' : `em ${periodLabel.toLowerCase()}`} (parte já vendida)
+                    de {formatCurrency(purchasesTotal)} comprados {periodPhrase(periodLabel)} (parte já vendida)
                   </Text>
                 )}
               </View>
@@ -1009,7 +1011,7 @@ export default function DashboardScreen() {
                   </View>
                   <View style={styles.tooltipDivider} />
                   <Text style={styles.tooltipText}>
-                    Quanto você pagou pelos produtos que ainda estão no estoque.{purchasesTotal > 0 && stockCost !== purchasesTotal ? `\n\nO valor comprado ${periodLabel.toLowerCase() === 'este mês' ? 'este mês' : `em ${periodLabel.toLowerCase()}`} (${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(purchasesTotal)}) pode ser maior, pois inclui produtos que já foram vendidos.` : ''}
+                    Quanto você pagou pelos produtos que ainda estão no estoque.{purchasesTotal > 0 && stockCost !== purchasesTotal ? `\n\nO valor comprado ${periodPhrase(periodLabel)} (${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(purchasesTotal)}) pode ser maior, pois inclui produtos que já foram vendidos.` : ''}
                   </Text>
                 </>
               )}

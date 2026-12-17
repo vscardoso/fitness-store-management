@@ -27,30 +27,14 @@ import { matchesQuery, withDayHeaders } from '@/utils/expenseLogic';
 import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import type { Expense } from '@/types/expense';
-import PeriodFilter, { PeriodFilterValue } from '@/components/PeriodFilter';
+import PeriodFilter from '@/components/PeriodFilter';
+import { usePeriodFilter } from '@/hooks/usePeriodFilter';
 import { Money } from '@/components/ui/PriceDisplay';
 import { parseApiError } from '@/utils/apiError';
 import { useDesktopContentStyle, useIsDesktop } from '@/hooks/useLayout';
 
 const fmt = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-function useDateRange(period: PeriodFilterValue) {
-  return useMemo(() => {
-    const now = new Date();
-    let start: Date;
-    switch (period) {
-      case 'this_month':    start = new Date(now.getFullYear(), now.getMonth(), 1); break;
-      case 'last_30_days':  start = new Date(now.getTime() - 30 * 86400000); break;
-      case 'last_2_months': start = new Date(now.getFullYear(), now.getMonth() - 2, now.getDate()); break;
-      case 'last_3_months': start = new Date(now.getFullYear(), now.getMonth() - 3, now.getDate()); break;
-      case 'last_6_months': start = new Date(now.getFullYear(), now.getMonth() - 6, now.getDate()); break;
-      case 'this_year':     start = new Date(now.getFullYear(), 0, 1); break;
-      default:              start = new Date(now.getFullYear(), now.getMonth(), 1);
-    }
-    return { start_date: fmt(start), end_date: fmt(now) };
-  }, [period]);
-}
 
 type Scope = 'store' | 'lot';
 
@@ -61,7 +45,7 @@ export default function ExpenseListScreen() {
   const brandingColors = useBrandingColors();
   // Depois de lançar ou apagar um gasto de lote a tela volta já em "De lotes" (?scope=lot): ele não aparece em "Da loja"
   const params = useLocalSearchParams<{ scope?: string }>();
-  const [period, setPeriod] = useState<PeriodFilterValue>('this_month');
+  const pf = usePeriodFilter();
   const [scope, setScope] = useState<Scope>(params.scope === 'lot' ? 'lot' : 'store');
   const [categoryId, setCategoryId] = useState<number | null>(null);
   useEffect(() => {
@@ -69,7 +53,7 @@ export default function ExpenseListScreen() {
   }, [params.scope]);
   const [query, setQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const dateRange = useDateRange(period);
+  const dateRange = pf.dates;
   const today = fmt(new Date());
 
   // Financeiro: nome da conta de cada despesa e despesas a pagar (só com o Financeiro implantado)
@@ -120,7 +104,7 @@ export default function ExpenseListScreen() {
       <View style={styles.summaryCard} testID="expense-summary">
         <View style={styles.summaryHeader}>
           <Text style={styles.summaryLabel} numberOfLines={2}>{topLabel}</Text>
-          <PeriodFilter value={period} onChange={setPeriod} compact />
+          <PeriodFilter {...pf.filterProps} compact />
         </View>
         {summary ? <Money style={styles.summaryValue} value={Number(topValue)} testID="expense-total" /> : <ScreenLoader inline message="Calculando..." />}
         {!!summary && (

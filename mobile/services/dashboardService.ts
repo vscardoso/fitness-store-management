@@ -7,6 +7,7 @@
 
 import api from './api';
 import type { PeriodFilterValue } from '@/components/PeriodFilter';
+import type { CustomRange } from '@/utils/periodRange';
 
 export interface DashboardStats {
   stock: {
@@ -132,15 +133,23 @@ export interface PeriodSalesStats {
 // Alias para compatibilidade
 export type MonthlySalesStats = PeriodSalesStats;
 
+/** Parâmetros do período: o nome do atalho e, em "Escolher datas" (custom), as duas datas do calendário. */
+function periodParams(period: PeriodFilterValue, custom?: CustomRange | null) {
+  return period === 'custom' && custom
+    ? { period, start_date: custom.start, end_date: custom.end }
+    : { period };
+}
+
 /**
  * Busca estatísticas de vendas por período
  * @param period - Filtro de período (padrão: this_month)
  */
 export const getPeriodSalesStats = async (
-  period: PeriodFilterValue = 'this_month'
+  period: PeriodFilterValue = 'this_month',
+  custom?: CustomRange | null,
 ): Promise<PeriodSalesStats> => {
   const { data } = await api.get<PeriodSalesStats>('/dashboard/sales/monthly', {
-    params: { period },
+    params: periodParams(period, custom),
   });
   return data;
 };
@@ -188,10 +197,11 @@ export interface PeriodPurchasesStats {
  * @param period - Filtro de periodo (padrao: this_month)
  */
 export const getPeriodPurchases = async (
-  period: PeriodFilterValue = 'this_month'
+  period: PeriodFilterValue = 'this_month',
+  custom?: CustomRange | null,
 ): Promise<PeriodPurchasesStats> => {
   const { data } = await api.get<PeriodPurchasesStats>('/dashboard/purchases', {
-    params: { period },
+    params: periodParams(period, custom),
   });
   return data;
 };
@@ -261,10 +271,11 @@ export interface TopProductsData {
 
 export const getTopProducts = async (
   period: PeriodFilterValue = 'this_month',
-  limit: number = 5
+  limit: number = 5,
+  custom?: CustomRange | null,
 ): Promise<TopProductsData> => {
   const { data } = await api.get<TopProductsData>('/dashboard/top-products', {
-    params: { period, limit },
+    params: { ...periodParams(period, custom), limit },
   });
   return data;
 };

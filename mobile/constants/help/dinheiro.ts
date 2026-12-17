@@ -276,7 +276,7 @@ export const DINHEIRO: HelpEntry[] = [
     open: '/expenses',
     purpose: 'Lista os gastos lançados no período e quanto a loja gastou.',
     steps: [
-      'Toque no período para escolher, por exemplo, “Este Mês” ou “Últimos 30 dias”.',
+      'Toque no período e escolha, por exemplo, “Hoje”, “Últimos 7 dias”, “Este Mês” ou “Últimos 30 dias”. Para outras datas, use “Escolher datas” e escolha a data inicial e a final no calendário.',
       'Toque em “Lançar despesa”, no pé da tela, para lançar um gasto.',
       'Toque numa despesa para ver os detalhes, corrigir ou excluir.',
       'Digite em “Buscar despesa ou categoria” ou toque numa categoria para ver só aquela. Com gastos de lote, use “Da loja” e “De lotes”.',
@@ -296,7 +296,7 @@ export const DINHEIRO: HelpEntry[] = [
     ],
     roles: ['admin'],
     related: ['despesa-nova', 'resultado-mes'],
-    sources: ['app/(tabs)/expenses/index.tsx', 'components/PeriodFilter.tsx', 'components/expenses/ExpenseParts.tsx', 'utils/expenseLogic.ts'],
+    sources: ['app/(tabs)/expenses/index.tsx', 'components/PeriodFilter.tsx', 'utils/periodRange.ts', 'components/expenses/ExpenseParts.tsx', 'utils/expenseLogic.ts'],
   },
   {
     id: 'despesa-nova',

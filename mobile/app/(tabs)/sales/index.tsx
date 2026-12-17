@@ -10,7 +10,8 @@ import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import EmptyState from '@/components/ui/EmptyState';
 import FAB from '@/components/FAB';
-import PeriodFilter, { PERIOD_OPTIONS, PeriodFilterValue } from '@/components/PeriodFilter';
+import PeriodFilter from '@/components/PeriodFilter';
+import { usePeriodFilter } from '@/hooks/usePeriodFilter';
 import BottomSheet from '@/components/ui/BottomSheet';
 import AppButton from '@/components/ui/AppButton';
 import type { Sale } from '@/types';
@@ -44,24 +45,10 @@ function MobileSalesListScreen() {
   const [search, setSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [selectedPeriod, setSelectedPeriod] = useState<PeriodFilterValue>('this_month');
-
-  const dateRange = useMemo(() => {
-    const now = new Date();
-    let start: Date;
-    switch (selectedPeriod) {
-      case 'this_month':     start = new Date(now.getFullYear(), now.getMonth(), 1); break;
-      case 'last_30_days':   start = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000); break;
-      case 'last_2_months':  start = new Date(now.getFullYear(), now.getMonth() - 2, now.getDate()); break;
-      case 'last_3_months':  start = new Date(now.getFullYear(), now.getMonth() - 3, now.getDate()); break;
-      case 'last_6_months':  start = new Date(now.getFullYear(), now.getMonth() - 6, now.getDate()); break;
-      case 'this_year':      start = new Date(now.getFullYear(), 0, 1); break;
-      default:               start = new Date(now.getFullYear(), now.getMonth(), 1);
-    }
-    const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    return { start_date: fmt(start), end_date: fmt(now) };
-  }, [selectedPeriod]);
-  const periodLabel = PERIOD_OPTIONS.find((o) => o.value === selectedPeriod)?.label ?? 'Este Mês';
+  // período escolhido (Hoje, 7 dias, Este mês, duas datas...) e o de/até que ele vale: mesma conta em todas as telas
+  const pf = usePeriodFilter();
+  const dateRange = pf.dates;
+  const periodLabel = pf.label;
 
   // a busca só vai ao servidor 400 ms depois da última letra, e a lista antiga fica na tela até a nova chegar (sem tela de carregando por letra)
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -200,7 +187,7 @@ function MobileSalesListScreen() {
       <View style={styles.summaryCard}>
         <View style={styles.summaryHeader}>
           <Text style={styles.summaryLabel}>Vendido no período</Text>
-          <PeriodFilter value={selectedPeriod} onChange={setSelectedPeriod} compact />
+          <PeriodFilter {...pf.filterProps} compact />
         </View>
         {summary ? (
           <>

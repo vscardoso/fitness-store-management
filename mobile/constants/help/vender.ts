@@ -12,7 +12,8 @@ export const VENDER: HelpEntry[] = [
     steps: [
       'Toque em “Nova venda” para abrir o ponto de venda; o resultado do dia aparece dentro do cartão.',
       'Use os quatro atalhos logo abaixo: quem gerencia vê Produtos, Entradas, Financeiro e Consultar; quem vende vê Consultar, Produtos, Clientes e Condicionais.',
-      '“Como está o mês” mostra sempre o mês de hoje. Mais vendidos, giro, compras e capital investido ficam recolhidos em “Estoque e análise”: toque para abrir e, lá dentro, troque o intervalo em “Análise do período”.',
+      '“Como está o mês” mostra sempre o mês de hoje. Mais vendidos, giro, compras e capital investido ficam recolhidos em “Estoque e análise”: toque para abrir.',
+      'Lá dentro, troque o intervalo em “Análise do período”: “Hoje”, “Últimos 7 dias”, “Este Mês” ou “Escolher datas”, para ver de uma data até outra.',
       'Toque no ⓘ de cada número para ler o que ele significa.',
       'Puxe a tela para baixo para atualizar.',
     ],
@@ -29,7 +30,7 @@ export const VENDER: HelpEntry[] = [
     web: ['O botão “Cadastrar” no canto abre o mesmo menu do “+” do celular.'],
     mobile: ['O “+” no canto abre atalhos para nova venda, cliente, produto, entrada.'],
     related: ['pdv', 'vendas'],
-    sources: ['app/(tabs)/index.tsx', 'components/FAB.tsx', 'utils/saleRefund.ts', 'components/home/SellCard.tsx', 'components/home/ShortcutGrid.tsx', 'components/home/MonthCard.tsx', 'components/home/AnalysisFold.tsx'],
+    sources: ['app/(tabs)/index.tsx', 'components/FAB.tsx', 'utils/saleRefund.ts', 'components/home/SellCard.tsx', 'components/home/ShortcutGrid.tsx', 'components/home/MonthCard.tsx', 'components/home/AnalysisFold.tsx', 'components/PeriodFilter.tsx', 'utils/periodRange.ts'],
   },
   {
     id: 'pdv',
@@ -118,7 +119,7 @@ export const VENDER: HelpEntry[] = [
     open: '/sales',
     purpose: 'Lista as vendas do período para consultar e abrir uma delas.',
     steps: [
-      'Escolha o período no topo (o padrão é este mês).',
+      'Toque no período, no topo, e escolha “Hoje”, “Últimos 7 dias”, “Este Mês” ou “Escolher datas”, para ver de uma data até outra no calendário (o padrão é este mês).',
       'Busque pelo nome da cliente, pelo número da venda ou pelo código da peça.',
       'Toque em “Filtrar” para ver só crediário vencido, em aberto ou pago, uma forma de pagamento, devolvidas ou sem cliente.',
       'Toque na venda para ver os detalhes, fazer troca ou devolução.',
@@ -133,7 +134,7 @@ export const VENDER: HelpEntry[] = [
       'A busca acha também por cliente, vendedor e forma de pagamento, e os filtros separam concluídas, devolvidas e canceladas.',
     ],
     related: ['venda-detalhe', 'pdv'],
-    sources: ['app/(tabs)/sales/index.tsx', 'components/sale/DesktopSalesTable.tsx', 'utils/saleRefund.ts'],
+    sources: ['app/(tabs)/sales/index.tsx', 'components/sale/DesktopSalesTable.tsx', 'utils/saleRefund.ts', 'components/PeriodFilter.tsx', 'utils/periodRange.ts'],
   },
   {
     id: 'venda-detalhe',

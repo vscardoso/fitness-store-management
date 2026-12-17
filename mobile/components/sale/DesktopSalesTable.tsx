@@ -12,7 +12,8 @@ import { useRouter } from 'expo-router';
 import PageHeader from '@/components/layout/PageHeader';
 import DataTable, { DataColumn } from '@/components/ui/DataTable';
 import EmptyState from '@/components/ui/EmptyState';
-import PeriodFilter, { PeriodFilterValue } from '@/components/PeriodFilter';
+import PeriodFilter from '@/components/PeriodFilter';
+import { usePeriodFilter } from '@/hooks/usePeriodFilter';
 import { useBrandingColors } from '@/store/brandingStore';
 import { getSales } from '@/services/saleService';
 import { formatCurrency, formatDateTime, parseApiDate } from '@/utils/format';
@@ -40,28 +41,13 @@ type StatusFilter = 'all' | 'completed' | 'pending' | 'cancelled' | 'refunded';
 
 const norm = (s?: string | null) => (s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
-function periodRange(period: PeriodFilterValue) {
-  const now = new Date();
-  let start: Date;
-  switch (period) {
-    case 'last_30_days': start = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000); break;
-    case 'last_2_months': start = new Date(now.getFullYear(), now.getMonth() - 2, now.getDate()); break;
-    case 'last_3_months': start = new Date(now.getFullYear(), now.getMonth() - 3, now.getDate()); break;
-    case 'last_6_months': start = new Date(now.getFullYear(), now.getMonth() - 6, now.getDate()); break;
-    case 'this_year': start = new Date(now.getFullYear(), 0, 1); break;
-    default: start = new Date(now.getFullYear(), now.getMonth(), 1);
-  }
-  const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  return { start_date: fmt(start), end_date: fmt(now) };
-}
-
 export default function DesktopSalesTable() {
   const router = useRouter();
   const colors = useBrandingColors();
-  const [period, setPeriod] = useState<PeriodFilterValue>('this_month');
+  const pf = usePeriodFilter();           // o mesmo seletor e a mesma conta de datas do celular
   const [status, setStatus] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
-  const range = useMemo(() => periodRange(period), [period]);
+  const range = pf.dates;
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['sales', 'desktop', range],
@@ -252,7 +238,7 @@ export default function DesktopSalesTable() {
               </TouchableOpacity>
             ) : null}
           </View>
-          <PeriodFilter value={period} onChange={setPeriod} />
+          <PeriodFilter {...pf.filterProps} />
           <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={() => router.push('/(tabs)/sale')}>
             <Ionicons name="add" size={18} color={Colors.light.white} />
             <Text style={styles.primaryBtnText}>Nova venda</Text>
@@ -273,7 +259,7 @@ export default function DesktopSalesTable() {
           rowKey={(s) => s.id}
           onRowPress={(s) => router.push(`/sales/${s.id}`)}
           defaultSort={{ key: 'date', dir: 'desc' }}
-          resetKey={`${search}|${status}|${period}`}
+          resetKey={`${search}|${status}|${pf.key}`}
           emptyTitle="Nenhuma venda encontrada"
           emptyHint="Mude o período ou limpe os filtros."
         />
