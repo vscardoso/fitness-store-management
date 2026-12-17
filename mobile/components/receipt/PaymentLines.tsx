@@ -10,7 +10,7 @@ import { formatCurrency } from '@/utils/format';
 import { paymentLine } from '@/utils/paymentLabel';
 
 interface Props {
-  payments: Array<{ method?: unknown; payment_method?: unknown; amount: number | string; installments?: number | null }>;
+  payments: Array<{ method?: unknown; payment_method?: unknown; amount: number | string; installments?: number | null; payment_reference?: string | null }>;
   /** Forma usada quando a venda não trouxe a lista de pagamentos (vendas antigas) */
   fallbackMethod?: unknown;
   fallbackAmount?: number;

@@ -35,6 +35,7 @@ class PaymentMethod(str, Enum):
     INSTALLMENTS = "installments"
     LOYALTY_POINTS = "loyalty_points"
     ON_ACCOUNT = "on_account"   # crediário: a cliente paga depois (parcelas em receivables)
+    VOUCHER = "voucher"         # Vale-compras (prêmio dado pela loja): não entra dinheiro e o valor vira custo no Resultado do Mês
 
 
 class Sale(BaseModel):

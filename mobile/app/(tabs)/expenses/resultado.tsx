@@ -21,6 +21,7 @@ import { useBrandingColors } from '@/store/brandingStore';
 import { getMonthlyResult, getResultByRange } from '@/services/expenseService';
 import { isoToBr, rangeFor } from '@/utils/periodRange';
 import { formatCurrency, formatPercent } from '@/utils/format';
+import { plural } from '@/utils/plural';
 import { compareWithMonth, grossProfit, resultLines, sameMonth, type MonthCompare, type ResultLine } from '@/utils/resultMonth';
 import { Colors, theme } from '@/constants/Colors';
 import type { MonthlyResult, ExpenseByCategoryItem } from '@/types/expense';
@@ -85,7 +86,7 @@ export default function MonthlyResultScreen() {
 
   const isCurrent = isMonth && year === now.getFullYear() && month === now.getMonth() + 1;
   const canGoNext = !isCurrent;
-  const isEmpty = !!data && data.sales_count === 0 && Number(data.total_expenses) === 0 && Number(data.gifts_total ?? 0) === 0;
+  const isEmpty = !!data && data.sales_count === 0 && Number(data.total_expenses) === 0 && Number(data.gifts_total ?? 0) === 0 && Number(data.vouchers_total ?? 0) === 0;
   const goFinance = () => router.push('/finance');
   const goAddExpense = () => router.push('/(tabs)/expenses/create');
 
@@ -216,16 +217,17 @@ function Answer({ data, onFinance, isMonth }: { data: MonthlyResult; onFinance: 
   );
 }
 
-/** A conta que chega no lucro: vendeu, - custo das peças, - gastos, - brindes (só admin). Soma das linhas = o número do topo. */
+/** A conta que chega no lucro: vendeu, - custo das peças, - gastos, - brindes e - vales (só admin). Soma das linhas = o número do topo. */
 function Account({ data, isMonth }: { data: MonthlyResult; isMonth: boolean }) {
   const here = isMonth ? 'neste mês' : 'neste período';
   const n = (v: number) => v.toLocaleString('pt-BR');
   const salesLine = `${n(data.sales_count)} ${data.sales_count === 1 ? 'venda' : 'vendas'} · ${n(data.units_sold)} ${data.units_sold === 1 ? 'peça' : 'peças'}`;
   const TEXT: Record<ResultLine['key'], { label: string; hint: string; sub?: string }> = {
-    revenue: { label: 'Quanto você vendeu', sub: salesLine, hint: `Tudo que as clientes pagaram ${here}, já sem as devoluções. Inclui o que ainda vai receber (crediário e cartão).` },
+    revenue: { label: 'Quanto você vendeu', sub: salesLine, hint: `Tudo que as clientes pagaram ${here}, já sem as devoluções. Inclui o que ainda vai receber (crediário e cartão) e a parte paga com Vale-compras.` },
     cmv: { label: 'Custo das peças vendidas', hint: 'O que você pagou pelas peças que saíram, com a parte das despesas de cada compra (frete, embalagem, taxa...).' },
     expenses: { label: 'Gastos da loja', hint: `Aluguel, luz, salários, peças perdidas e outros gastos ${isMonth ? 'do mês' : 'do período'}. As despesas de uma compra já estão no custo das peças.` },
     gifts: { label: 'Brindes dados', hint: 'O que você pagou pelas peças que deu sem cobrar.' },
+    vouchers: { label: 'Vales-compras usados', sub: data.vouchers_count ? plural(data.vouchers_count, 'venda', 'vendas') : undefined, hint: 'O que você deixou de cobrar nas vendas pagas com Vale-compras. A venda entra pelo preço cheio e não sai dinheiro de nenhuma conta.' },
   };
   const gross = grossProfit(data);
   const revenue = Number(data.revenue);
@@ -268,9 +270,9 @@ function PeriodExplain({ data, range, compare, monthName }: { data: MonthlyResul
     );
   }
   const LABEL: Record<MonthCompare['rows'][number]['key'], string> = {
-    revenue: 'Quanto você vendeu', gross: 'Lucro das vendas', expenses: 'Gastos da loja', gifts: 'Brindes dados', net: 'Lucro final',
+    revenue: 'Quanto você vendeu', gross: 'Lucro das vendas', expenses: 'Gastos da loja', gifts: 'Brindes dados', vouchers: 'Vales-compras usados', net: 'Lucro final',
   };
-  const rows = compare.rows.filter((r) => r.key !== 'gifts' || r.period !== 0 || r.month !== 0);
+  const rows = compare.rows.filter((r) => (r.key !== 'gifts' && r.key !== 'vouchers') || r.period !== 0 || r.month !== 0);
   const net = compare.rows.find((r) => r.key === 'net')!;
   return (
     <AppCard tone="info" title={`Comparado com ${monthName} inteiro`}>

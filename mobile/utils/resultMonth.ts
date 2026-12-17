@@ -1,6 +1,6 @@
 /**
  * Resultado do mês: as linhas da conta que chegam no lucro do mês.
- * Não calcula dinheiro: só ordena e dá o sinal aos valores que o servidor entregou (vendeu, custo das peças, gastos, brindes).
+ * Não calcula dinheiro: só ordena e dá o sinal aos valores que o servidor entregou (vendeu, custo das peças, gastos, brindes, vales).
  * `linesSum` existe para o teste provar que o número do topo é a soma das linhas.
  */
 export interface MonthlyLike {
@@ -8,10 +8,11 @@ export interface MonthlyLike {
   cmv: number | string;
   total_expenses: number | string;
   gifts_total?: number | string | null;
+  vouchers_total?: number | string | null;
   net_profit: number | string;
 }
 
-export interface ResultLine { key: 'revenue' | 'cmv' | 'expenses' | 'gifts'; sign: '+' | '-'; value: number }
+export interface ResultLine { key: 'revenue' | 'cmv' | 'expenses' | 'gifts' | 'vouchers'; sign: '+' | '-'; value: number }
 
 export function resultLines(d: MonthlyLike): ResultLine[] {
   const lines: ResultLine[] = [
@@ -21,6 +22,8 @@ export function resultLines(d: MonthlyLike): ResultLine[] {
   ];
   const gifts = Number(d.gifts_total ?? 0);
   if (gifts !== 0) lines.push({ key: 'gifts', sign: '-', value: gifts });
+  const vouchers = Number(d.vouchers_total ?? 0);
+  if (vouchers !== 0) lines.push({ key: 'vouchers', sign: '-', value: vouchers });
   return lines;
 }
 
@@ -44,7 +47,7 @@ export function sameMonth(startIso: string, endIso: string): { year: number; mon
   return { year: Number(a[1]), month: Number(a[2]) };
 }
 
-export interface MonthCompareRow { key: 'revenue' | 'gross' | 'expenses' | 'gifts' | 'net'; period: number; month: number }
+export interface MonthCompareRow { key: 'revenue' | 'gross' | 'expenses' | 'gifts' | 'vouchers' | 'net'; period: number; month: number }
 export interface MonthCompare {
   rows: MonthCompareRow[];
   /** Gastos e brindes do mês que foram lançados fora das datas do período (não entram na conta dele). */
@@ -69,6 +72,8 @@ export function compareWithMonth(period: MonthlyLike, month: MonthlyLike): Month
       row('gross', gp(period), gp(month)),
       row('expenses', cents(period.total_expenses), cents(month.total_expenses)),
       row('gifts', gifts(period), gifts(month)),
+      // o vale é do dia da venda (como o faturamento), não do dia do lançamento: não entra em `outside`
+      row('vouchers', cents(period.vouchers_total), cents(month.vouchers_total)),
       row('net', cents(period.net_profit), cents(month.net_profit)),
     ],
     outside: outside / 100,

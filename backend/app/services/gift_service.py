@@ -296,11 +296,15 @@ def is_admin_user(user: Any) -> bool:
 
 
 def hide_gifts_in_result(res: Any, user: Any) -> Any:
-    """Resultado do Mês (objeto MonthlyResultResponse): o custo dos brindes passa para "Gastos da loja"; o lucro não muda."""
+    """Resultado do Mês (objeto MonthlyResultResponse): o custo dos brindes e dos Vale-compras passa para "Gastos da loja"; o lucro não muda."""
     if not is_admin_user(user) and getattr(res, "gifts_total", 0):
         res.total_expenses = res.total_expenses + res.gifts_total
         res.gifts_total = Decimal("0")
         res.gifts_count = 0
+    if not is_admin_user(user) and getattr(res, "vouchers_total", 0):
+        res.total_expenses = res.total_expenses + res.vouchers_total
+        res.vouchers_total = Decimal("0")
+        res.vouchers_count = 0
     return res
 
 

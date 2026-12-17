@@ -16,6 +16,18 @@ t('sem brinde a linha não existe (zero não aparece)', () => {
   assert.equal(resultLines({ revenue: 10, cmv: 4, total_expenses: 1, gifts_total: 0, net_profit: 5 }).length, 3);
   assert.equal(resultLines({ revenue: 10, cmv: 4, total_expenses: 1, net_profit: 5 }).length, 3);
 });
+t('Vale-compras (admin): linha própria, e a conta ainda fecha (caso da Aline: 159,90 - 76,66 - 100 = -16,76)', () => {
+  const d = { revenue: 159.9, cmv: 76.66, total_expenses: 0, gifts_total: 0, vouchers_total: 100, net_profit: -16.76 };
+  const l = resultLines(d);
+  assert.deepEqual(l.map((x) => x.key), ['revenue', 'cmv', 'expenses', 'vouchers']);
+  fecha(d);
+  fecha({ ...d, gifts_total: 20, net_profit: -36.76 });   // brinde e vale juntos
+});
+t('sem vale a linha não existe (zero ou ausente não aparece)', () => {
+  assert.equal(resultLines({ revenue: 10, cmv: 4, total_expenses: 1, vouchers_total: 0, net_profit: 5 }).length, 3);
+  assert.equal(resultLines({ revenue: 10, cmv: 4, total_expenses: 1, vouchers_total: null, net_profit: 5 }).length, 3);
+  assert.equal(resultLines({ revenue: 10, cmv: 4, total_expenses: 1, vouchers_total: '0.00', net_profit: 5 }).length, 3);
+});
 t('mês sem venda e prejuízo (gastou mais do que vendeu)', () => {
   fecha({ revenue: 0, cmv: 0, total_expenses: 0, net_profit: 0 });
   fecha({ revenue: 100, cmv: 60, total_expenses: 300, gifts_total: 0, net_profit: -260 });
@@ -53,6 +65,20 @@ t('período com todos os gastos do mês dentro: nada fica de fora e o lucro do p
   const c = compareWithMonth({ revenue: 100, cmv: 40, total_expenses: 10, gifts_total: 0, net_profit: 50 }, { revenue: 300, cmv: 120, total_expenses: 10, gifts_total: 0, net_profit: 170 });
   assert.equal(c.outside, 0);
   assert.equal(c.periodHigher, false);
+});
+t('comparação com o mês: o vale é do dia da venda, aparece nas duas colunas e não entra no "fora das datas"', () => {
+  const c = compareWithMonth(
+    { revenue: 100, cmv: 40, total_expenses: 10, gifts_total: 0, vouchers_total: 30, net_profit: 20 },
+    { revenue: 300, cmv: 120, total_expenses: 10, gifts_total: 0, vouchers_total: 100, net_profit: 70 },
+  );
+  const v = c.rows.find((r) => r.key === 'vouchers')!;
+  assert.equal(v.period, 30);
+  assert.equal(v.month, 100);
+  assert.equal(c.outside, 0);
+  const g = (k: string) => c.rows.find((r) => r.key === k)!;
+  // lucro final = lucro das vendas - gastos - vales, nas duas colunas
+  assert.equal(Math.round(g('gross').period * 100) - Math.round(g('expenses').period * 100) - Math.round(v.period * 100), Math.round(g('net').period * 100));
+  assert.equal(Math.round(g('gross').month * 100) - Math.round(g('expenses').month * 100) - Math.round(v.month * 100), Math.round(g('net').month * 100));
 });
 t('sameMonth: só compara com o mês quando o período inteiro está nele', () => {
   assert.deepEqual(sameMonth('2026-11-12', '2026-11-18'), { year: 2026, month: 11 });

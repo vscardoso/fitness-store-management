@@ -56,6 +56,7 @@ const METHOD_LABEL: Record<string, string> = {
   installments: 'Parcelado',
   on_account: 'Crediário',
   loyalty_points: 'Pontos de fidelidade',
+  voucher: 'Vale-compras',
 };
 
 export default function CashScreen() {

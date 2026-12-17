@@ -211,6 +211,13 @@ class SaleResponse(BaseModel):
     total_cost: Optional[float] = None
     total_profit: Optional[float] = None
     profit_margin_percent: Optional[float] = None
+    # Vale-compras (prêmio da loja) que ainda vale nesta venda: o que foi pago em vale menos a parte que voltou nas devoluções.
+    # `profit_after_voucher` = lucro da venda menos esse vale, a mesma conta que o Resultado do mês faz (o nome tem "profit": o
+    # cost_mask esconde de quem não vê custo).
+    voucher_amount: Optional[float] = None
+    profit_after_voucher: Optional[float] = None
+    # mesma margem de `profit_margin_percent` (sobre o que a venda rendeu), mas com o lucro já depois do vale
+    profit_margin_after_voucher_percent: Optional[float] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -257,6 +264,22 @@ class SaleResponse(BaseModel):
             revenue = (float(self.total_amount) if self.total_amount else 0.0) - float(self.refunded_amount or 0)
             self.total_profit = round(revenue - self.total_cost, 2)
             self.profit_margin_percent = round((self.total_profit / revenue) * 100, 2) if revenue > 0 else 0.0
+
+            voucher_paid = sum(
+                float(p.amount) for p in (self.payments or [])
+                if getattr(p.payment_method, "value", p.payment_method) == "voucher" and p.status == "confirmed"
+            )
+            sale_total = float(self.total_amount) if self.total_amount else 0.0
+            if voucher_paid > 0 and sale_total > 0:
+                # a devolução abate o vale na proporção do que voltou (mesma regra do money_ledger)
+                kept = 1.0 - min(1.0, float(self.refunded_amount or 0) / sale_total)
+                voucher_kept = round(voucher_paid * kept, 2)
+                if voucher_kept > 0:
+                    self.voucher_amount = voucher_kept
+                    self.profit_after_voucher = round(self.total_profit - voucher_kept, 2)
+                    self.profit_margin_after_voucher_percent = (
+                        round((self.profit_after_voucher / revenue) * 100, 2) if revenue > 0 else 0.0
+                    )
 
 
 class SaleWithDetails(SaleResponse):

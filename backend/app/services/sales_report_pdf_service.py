@@ -31,6 +31,7 @@ PAYMENTS = {
     "installments": "Parcelado",
     "on_account": "Crediário",
     "loyalty_points": "Pontos",
+    "voucher": "Vale-compras",
 }
 
 

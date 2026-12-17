@@ -44,6 +44,9 @@ import { PaymentMethod } from '@/types';
 import type { Customer } from '@/types';
 import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 import { useBrandingColors } from '@/store/brandingStore';
+import { useAuth } from '@/hooks/useAuth';
+import { isAdminRole } from '@/utils/roles';
+import VoucherCard from '@/components/checkout/VoucherCard';
 
 import { Money } from '@/components/ui/PriceDisplay';
 import HScroll from '@/components/ui/HScroll';
@@ -137,9 +140,16 @@ export default function CheckoutScreen() {
   // Se tem pagamento único: busca desconto do método usado
   // Pontos de fidelidade usados como pagamento (cashback): quanto da compra (R$) a cliente paga com pontos
   const [pointsUse, setPointsUse] = useState(0);
+  // Vale-compras (só administrador): parte da compra que a loja não cobra. A venda sai pelo preço cheio, então com vale
+  // não há desconto por forma de pagamento (o servidor também não aplica: o vale conta como uma segunda forma).
+  const { user } = useAuth();
+  const canUseVoucher = isAdminRole(user?.role) && !isConditional;
+  const [voucherUse, setVoucherUse] = useState(0);
+  const [voucherNote, setVoucherNote] = useState('');
+  const creditUse = Math.round((pointsUse + voucherUse) * 100) / 100;
   const finalTotalBeforePoints = useMemo(() => {
-    if (isMixedMode) {
-      return cart.total; // Sem desconto em modo misto
+    if (isMixedMode || voucherUse > 0) {
+      return cart.total; // Sem desconto em modo misto nem com vale
     }
 
     // Se tem pagamento único, usar desconto do método do pagamento
@@ -159,17 +169,17 @@ export default function CheckoutScreen() {
     }
 
     return cart.total;
-  }, [cart.total, cart.payments, isMixedMode, availableDiscount, paymentDiscounts]);
-  // o que falta pagar com dinheiro, cartão ou PIX depois de descontar os pontos
-  const finalTotal = Math.max(0, Math.round((finalTotalBeforePoints - pointsUse) * 100) / 100);
-  const pointsCoverAll = pointsUse > 0 && finalTotal <= 0.005;
+  }, [cart.total, cart.payments, isMixedMode, voucherUse, availableDiscount, paymentDiscounts]);
+  // o que falta pagar com dinheiro, cartão ou PIX depois de descontar os pontos e o vale
+  const finalTotal = Math.max(0, Math.round((finalTotalBeforePoints - creditUse) * 100) / 100);
+  const creditCoversAll = creditUse > 0 && finalTotal <= 0.005;
   // quanto falta receber, em centavos exatos (negativo = troco). Toda comparação de "pagou o bastante" usa ESTE número:
   // `finalTotal - cart.totalPaid` direto dá 39.599999999999994 para 239,60 - 200 e recusava os 39,60 certos.
   const remainingToPay = balanceToPay(finalTotal, cart.totalPaid);
 
   // Desconto aplicado (para exibição)
   const appliedDiscount = useMemo(() => {
-    if (isMixedMode) return null;
+    if (isMixedMode || voucherUse > 0) return null;
     
     // Se tem pagamento único, buscar desconto do método
     if (cart.payments.length === 1) {
@@ -185,7 +195,7 @@ export default function CheckoutScreen() {
     }
     
     return null;
-  }, [cart.payments, isMixedMode, availableDiscount, paymentDiscounts]);
+  }, [cart.payments, isMixedMode, voucherUse, availableDiscount, paymentDiscounts]);
 
   const invalidateProductQueries = () => {
     queryClient.invalidateQueries({ queryKey: ['grouped-products'] });
@@ -197,25 +207,31 @@ export default function CheckoutScreen() {
 
   // sem cliente não há pontos para usar
   useEffect(() => { if (!cart.customer_id && pointsUse !== 0) setPointsUse(0); }, [cart.customer_id, pointsUse]);
-
-  // Pontos mudaram com UMA forma de pagamento já escolhida: o valor dela acompanha o que falta pagar
-  // (senão a forma cobre o total cheio e o servidor recusa por "pago acima do total").
-  const lastPointsUse = useRef(0);
+  // carrinho esvaziado (venda concluída ou itens removidos): o vale não vale mais; quem perdeu a permissão também não usa
   useEffect(() => {
-    if (lastPointsUse.current === pointsUse) return;
-    lastPointsUse.current = pointsUse;
+    if (voucherUse > 0 && (cart.items.length === 0 || !canUseVoucher)) { setVoucherUse(0); setVoucherNote(''); }
+  }, [cart.items.length, canUseVoucher, voucherUse]);
+  const applyVoucher = useCallback((amount: number, note: string) => { setVoucherUse(amount); setVoucherNote(note); }, []);
+  const removeVoucher = useCallback(() => { setVoucherUse(0); setVoucherNote(''); }, []);
+
+  // Pontos ou vale mudaram com UMA forma de pagamento já escolhida: o valor dela acompanha o que falta pagar
+  // (senão a forma cobre o total cheio e o servidor recusa por "pago acima do total").
+  const lastCreditUse = useRef(0);
+  useEffect(() => {
+    if (lastCreditUse.current === creditUse) return;
+    lastCreditUse.current = creditUse;
     if (isMixedMode || cart.payments.length !== 1) return;
     const only = cart.payments[0];
     cart.clearPayments();
     if (finalTotal > 0.005) {
       cart.addPayment(only.method, finalTotal, only.installments || 1);
     } else {
-      // os pontos cobrem a compra inteira: não sobra nada para as outras formas
+      // os pontos e o vale cobrem a compra inteira: não sobra nada para as outras formas
       setSelectedMethod(null);
       setPendingCreditCard(false);
       setPendingFiado(false);
     }
-  }, [pointsUse]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [creditUse]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleGoBack = () => {
     goBack();
@@ -470,10 +486,10 @@ export default function CheckoutScreen() {
    * Usado para evitar race condition do useEffect
    */
   const calculateTotalWithDiscount = (method: PaymentMethod): number => {
-    // o que a forma de pagamento cobre já desconta a parte paga com pontos (cashback)
-    const afterPoints = (value: number) => Math.max(0, roundCents(value - pointsUse));
+    // o que a forma de pagamento cobre já desconta a parte paga com pontos (cashback) e com vale-compras
+    const afterPoints = (value: number) => Math.max(0, roundCents(value - creditUse));
 
-    if (isMixedMode) {
+    if (isMixedMode || voucherUse > 0) {
       return afterPoints(cart.total);
     }
 
@@ -711,7 +727,7 @@ export default function CheckoutScreen() {
    */
   const handleFinalizeSale = async () => {
     // Validação completa usando validation utils
-    const validation = pointsCoverAll
+    const validation = creditCoversAll
       ? (cart.items.length > 0 ? { isValid: true, errors: [] as string[] } : { isValid: false, errors: ['O carrinho está vazio'] })
       : validateCheckout(cart.items, cart.payments, finalTotal);
 
@@ -820,13 +836,18 @@ export default function CheckoutScreen() {
         payments.push({ payment_method: 'loyalty_points' as any, amount: pointsUse, installments: 1 });
       }
 
+      // vale-compras (só administrador): o servidor grava o motivo na venda e a parte do vale vira linha própria no Resultado do mês
+      if (voucherUse > 0 && canUseVoucher) {
+        payments.push({ payment_method: 'voucher', amount: voucherUse, installments: 1, payment_reference: voucherNote.trim() } as any);
+      }
+
       // Determinar método de pagamento principal
       // Se há múltiplos pagamentos, usa o de maior valor
       const mainPaymentMethod = cart.payments.length > 0
         ? cart.payments.reduce((prev, current) =>
             (current.amount > prev.amount) ? current : prev
           ).method
-        : (pointsUse > 0 ? ('loyalty_points' as any) : PaymentMethod.CASH);
+        : (voucherUse > pointsUse ? ('voucher' as any) : pointsUse > 0 ? ('loyalty_points' as any) : PaymentMethod.CASH);
 
       // Preparar dados da venda
       const saleData: any = {
@@ -1190,9 +1211,22 @@ export default function CheckoutScreen() {
               <LoyaltyRedeemCard
                 customerId={cart.customer_id}
                 customerName={customer.full_name}
-                payable={finalTotalBeforePoints}
+                payable={Math.max(0, Math.round((finalTotalBeforePoints - voucherUse) * 100) / 100)}
                 value={pointsUse}
                 onChange={setPointsUse}
+              />
+            </View>
+          )}
+
+          {/* Vale-compras: só administrador, e não no envio condicional (o servidor recusa) */}
+          {canUseVoucher && (
+            <View style={styles.section}>
+              <VoucherCard
+                payable={Math.max(0, Math.round((cart.total - pointsUse) * 100) / 100)}
+                value={voucherUse}
+                note={voucherNote}
+                onApply={applyVoucher}
+                onRemove={removeVoucher}
               />
             </View>
           )}
@@ -1804,6 +1838,13 @@ export default function CheckoutScreen() {
                   <View style={styles.summaryRow}>
                     <Text style={[styles.summaryLabel, styles.discountText]}>Pago com pontos (cashback)</Text>
                     <Text style={[styles.summaryValue, styles.discountText]}>−{formatCurrency(pointsUse)}</Text>
+                  </View>
+                )}
+
+                {voucherUse > 0 && (
+                  <View style={styles.summaryRow}>
+                    <Text style={[styles.summaryLabel, styles.discountText]}>Vale-compras (não cobrado)</Text>
+                    <Text style={[styles.summaryValue, styles.discountText]}>−{formatCurrency(voucherUse)}</Text>
                   </View>
                 )}
 

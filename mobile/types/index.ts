@@ -434,6 +434,8 @@ export interface PaymentResponse extends Payment {
   id: number;
   sale_id: number;
   created_at: string;
+  /** No vale-compras é o motivo (ex.: sorteio de dezembro). */
+  payment_reference?: string | null;
 }
 
 export interface SaleCreate {
@@ -478,6 +480,12 @@ export interface SaleWithDetails extends Sale {
   total_cost?: number;
   total_profit?: number;
   profit_margin_percent?: number;
+  /** Vale-compras que ainda vale na venda (pago em vale menos o que voltou nas devoluções); ausente = sem vale. */
+  voucher_amount?: number | null;
+  /** Lucro da venda menos o vale: o mesmo número que o Resultado do mês fecha. */
+  profit_after_voucher?: number | null;
+  /** Margem de lucro depois do vale (lucro depois do vale sobre o que a venda rendeu). */
+  profit_margin_after_voucher_percent?: number | null;
 }
 
 export interface FIFOCostInfo {

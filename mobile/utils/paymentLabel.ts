@@ -5,7 +5,7 @@
  */
 export const PAYMENT_LABEL: Record<string, string> = {
   cash: 'Dinheiro', pix: 'PIX', debit_card: 'Débito', credit_card: 'Crédito', transfer: 'Transferência', bank_transfer: 'Transferência',
-  installments: 'Parcelado', on_account: 'Crediário', loyalty_points: 'Pontos',
+  installments: 'Parcelado', on_account: 'Crediário', loyalty_points: 'Pontos', voucher: 'Vale-compras',
 };
 
 export function paymentText(sale: { payment_method?: unknown; payments?: Array<{ payment_method?: unknown; method?: unknown }> | null }): string {
@@ -17,6 +17,7 @@ export function paymentText(sale: { payment_method?: unknown; payments?: Array<{
 const LONG_LABEL: Record<string, string> = {
   cash: 'Dinheiro', pix: 'PIX', debit_card: 'Cartão de débito', credit_card: 'Cartão de crédito', transfer: 'Transferência',
   bank_transfer: 'Transferência', installments: 'Parcelado', on_account: 'Crediário', loyalty_points: 'Pontos de fidelidade',
+  voucher: 'Vale-compras',
 };
 
 /**
@@ -25,7 +26,7 @@ const LONG_LABEL: Record<string, string> = {
  * `money` formata em reais (ex.: formatCurrency).
  */
 export function paymentLine(
-  p: { method?: unknown; payment_method?: unknown; amount: number | string; installments?: number | null },
+  p: { method?: unknown; payment_method?: unknown; amount: number | string; installments?: number | null; payment_reference?: string | null },
   money: (n: number) => string,
 ): { label: string; detail: string | null; amount: string } {
   const key = String(p.method ?? p.payment_method ?? '').toLowerCase();
@@ -33,6 +34,7 @@ export function paymentLine(
   const inst = Number(p.installments) || 1;
   let detail: string | null = null;
   if (key === 'credit_card') detail = inst > 1 ? `${inst}x de ${money(amount / inst)}` : 'à vista';
+  if (key === 'voucher') detail = String(p.payment_reference ?? '').trim() || null;   // o motivo do vale (ex.: sorteio de dezembro)
   return { label: LONG_LABEL[key] ?? (key || 'Não informado'), detail, amount: money(amount) };
 }
 
@@ -55,11 +57,11 @@ export type PaymentKind = 'card' | 'cash' | 'pix' | 'fiado' | 'points' | 'transf
 
 const SUMMARY_LABEL: Record<string, string> = {
   cash: 'Dinheiro', pix: 'PIX', debit_card: 'Cartão de débito', credit_card: 'Cartão de crédito', transfer: 'Transferência',
-  bank_transfer: 'Transferência', installments: 'Parcelado', on_account: 'Crediário', loyalty_points: 'Pontos',
+  bank_transfer: 'Transferência', installments: 'Parcelado', on_account: 'Crediário', loyalty_points: 'Pontos', voucher: 'Vale-compras',
 };
 const SUMMARY_KIND: Record<string, PaymentKind> = {
   cash: 'cash', pix: 'pix', debit_card: 'card', credit_card: 'card', installments: 'card', on_account: 'fiado',
-  loyalty_points: 'points', transfer: 'transfer', bank_transfer: 'transfer',
+  loyalty_points: 'points', voucher: 'points', transfer: 'transfer', bank_transfer: 'transfer',
 };
 
 /**

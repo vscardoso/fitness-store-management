@@ -27,7 +27,7 @@ import { plural, pluralWord } from '@/utils/plural';
 
 const PAYMENTS: Record<string, string> = {
   cash: 'Dinheiro', credit_card: 'Cartão de crédito', debit_card: 'Cartão de débito', pix: 'PIX', bank_transfer: 'Transferência',
-  installments: 'Parcelado', on_account: 'Crediário', loyalty_points: 'Pontos',
+  installments: 'Parcelado', on_account: 'Crediário', loyalty_points: 'Pontos', voucher: 'Vale-compras',
 };
 const KIND: Record<string, string> = { drawer: 'Gaveta', bank: 'Banco', card_machine: 'Maquininha' };
 const pctText = (v: number) => `${v.toFixed(1).replace('.', ',')}%`;
@@ -115,6 +115,8 @@ export default function MonthlyReportScreen() {
         <StackedBar totalLabel="do faturamento" segments={[
           { label: 'Custo das peças vendidas', amount: cur.cost, color: Colors.light.textTertiary },
           { label: 'Despesas do mês', amount: cur.expenses, color: Colors.light.warning },
+          ...((cur.gifts ?? 0) > 0 ? [{ label: 'Brindes dados', amount: cur.gifts ?? 0, color: Colors.light.secondary }] : []),
+          ...((cur.vouchers ?? 0) > 0 ? [{ label: 'Vale-compras usados', amount: cur.vouchers ?? 0, color: Colors.light.error }] : []),
           { label: 'Lucro do mês', amount: Math.max(0, cur.net_profit), color: brand.primary },
         ]} />
       )}

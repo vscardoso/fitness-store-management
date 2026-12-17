@@ -17,7 +17,7 @@ interface Props {
   monthName: string;
   result: {
     revenue: number; cmv: number; total_expenses: number; net_profit: number; net_margin_pct: number;
-    sales_count: number; gifts_total?: number | null; stock_losses_total?: number | null;
+    sales_count: number; gifts_total?: number | null; vouchers_total?: number | null; stock_losses_total?: number | null;
   };
   /** Abre a explicação do cálculo (ⓘ). */
   onInfo: () => void;

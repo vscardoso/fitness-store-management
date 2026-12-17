@@ -35,6 +35,7 @@ PAYMENT_LABELS = {
     "cash": "Dinheiro", "credit_card": "Cartão de crédito", "debit_card": "Cartão de débito", "pix": "PIX",
     "bank_transfer": "Transferência", "installments": "Parcelado", "on_account": "Crediário",
     "loyalty_points": "Pontos de fidelidade",
+    "voucher": "Vale-compras",
 }
 # largura do papel (mm) por formato; a altura é calculada pelo conteúdo
 WIDTHS_MM = {"58": 58.0, "80": 80.0, "a6": 105.0}

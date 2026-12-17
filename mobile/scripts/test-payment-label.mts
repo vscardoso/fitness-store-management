@@ -17,7 +17,16 @@ t('sem lista de pagamentos usa a forma principal', () => {
   assert.equal(paymentText({ payment_method: 'credit_card' }), 'Crédito');
 });
 t('toda forma do sistema tem nome', () => {
-  for (const m of ['cash', 'pix', 'debit_card', 'credit_card', 'bank_transfer', 'installments', 'on_account', 'loyalty_points']) assert.ok(PAYMENT_LABEL[m], m);
+  for (const m of ['cash', 'pix', 'debit_card', 'credit_card', 'bank_transfer', 'installments', 'on_account', 'loyalty_points', 'voucher']) assert.ok(PAYMENT_LABEL[m], m);
+});
+t('Vale-compras: nome, motivo como detalhe e resumo da lista', () => {
+  const brl = (v: number) => `R$ ${v.toFixed(2).replace('.', ',')}`;
+  assert.deepEqual(paymentLine({ payment_method: 'VOUCHER', amount: '100.00', payment_reference: ' Sorteio de dezembro ' }, brl),
+    { label: 'Vale-compras', detail: 'Sorteio de dezembro', amount: 'R$ 100,00' });
+  assert.equal(paymentLine({ method: 'voucher', amount: 5 }, brl).detail, null);                       // sem motivo gravado (venda antiga): sem detalhe
+  assert.equal(paymentLine({ method: 'pix', amount: 5, payment_reference: 'abc' }, brl).detail, null);   // motivo só aparece no vale
+  assert.deepEqual(paymentSummary({ payments: [{ payment_method: 'voucher' }, { payment_method: 'pix' }] }), { text: 'Vale-compras + PIX', kind: 'mixed' });
+  assert.deepEqual(paymentSummary({ payments: [{ payment_method: 'voucher' }] }), { text: 'Vale-compras', kind: 'points' });
 });
 t('linha de pagamento: nome, parcelas e valor separados (a venda de 2 meios passava da tela)', () => {
   const brl = (v: number) => `R$ ${v.toFixed(2).replace('.', ',')}`;

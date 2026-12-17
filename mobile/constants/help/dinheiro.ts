@@ -365,6 +365,7 @@ export const DINHEIRO: HelpEntry[] = [
       { label: 'Custo das peças vendidas', text: 'o que você pagou pelas peças que saíram.' },
       { label: 'Lucro das vendas', text: 'vendeu menos o custo das peças, antes dos gastos da loja. É o número para comparar períodos diferentes.' },
       { label: 'Gastos da loja', text: 'aluguel, luz, salários, peças perdidas e outros gastos.' },
+      { label: 'Vales-compras usados', text: 'só aparece quando houve venda paga com vale (prêmio de sorteio, cortesia). É o valor que você deixou de cobrar: a venda entra pelo preço cheio e o vale abate o lucro, sem tirar dinheiro de nenhuma conta.' },
     ],
     goodToKnow: [
       'Venda cancelada não conta; devolução desconta no dia em que aconteceu.',

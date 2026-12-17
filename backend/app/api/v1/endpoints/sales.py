@@ -127,6 +127,7 @@ async def create_sale(
                 seller_id=current_user.id,
                 tenant_id=tenant_id,
                 gift_user=current_user if sale_data.gifts else None,
+                can_use_voucher=current_user.role == UserRole.ADMIN,
             )
         except IdempotencyConflictError as e:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))

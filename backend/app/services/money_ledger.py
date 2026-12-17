@@ -27,7 +27,7 @@ from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.timezone import get_period_range_utc
-from app.models.sale import Payment, Sale, SaleItem, SaleStatus
+from app.models.sale import Payment, PaymentMethod, Sale, SaleItem, SaleStatus
 from app.models.sale_return import ReturnItem, SaleReturn
 
 BR = ZoneInfo("America/Sao_Paulo")
@@ -82,6 +82,8 @@ class MoneyTotals:
     gift_cost: Decimal = D0            # custo posto dos brindes dados no período (NÃO é custo de venda); cancelado fica de fora
     gift_count: int = 0                # brindes dados no período (cancelados ficam de fora)
     gift_pieces: int = 0               # peças dadas de brinde no período
+    voucher_cost: Decimal = D0         # Vale-compras usados nas vendas do período, menos a parte que voltou nas devoluções (NÃO é custo de venda)
+    voucher_count: int = 0             # vendas do período pagas em parte com Vale-compras (cancelada fica de fora)
     days: dict = field(default_factory=lambda: defaultdict(DayTotals))
     by_seller: dict = field(default_factory=lambda: defaultdict(lambda: {"gross": D0, "refunds": D0, "sales": 0}))
     by_payment: dict = field(default_factory=lambda: defaultdict(lambda: {"total": D0, "count": 0}))
@@ -209,9 +211,9 @@ async def period_totals(
     if seller_id:
         ret_filter.append(Sale.seller_id == seller_id)
     rets = (await db.execute(
-        select(SaleReturn.id, return_day_col(), SaleReturn.total_refund, Sale.seller_id)
+        select(SaleReturn.id, return_day_col(), SaleReturn.total_refund, Sale.seller_id, Sale.id, Sale.total_amount)
         .join(Sale, Sale.id == SaleReturn.sale_id).where(and_(*ret_filter)))).all()
-    for _rid, created, refund, seller in rets:
+    for _rid, created, refund, seller, _sale_id, _sale_total in rets:
         amount = _d(refund)
         t.refunds += amount
         t.returns_count += 1
@@ -241,6 +243,31 @@ async def period_totals(
             t.gift_cost += _d(cost)
             t.gift_count += 1
             t.gift_pieces += int(pieces or 0)
+        # 3. Vale-compras (prêmio da loja) pago nas vendas do período: não entra dinheiro, então o valor é custo do período.
+        #    A devolução abate a parte proporcional ao que voltou (venda devolvida por inteiro = vale abatido por inteiro), no dia em
+        #    que ela aconteceu, como a receita. Venda cancelada já está fora (só entram as vendas válidas).
+        vouchers = (await db.execute(
+            select(Payment.sale_id, func.coalesce(func.sum(Payment.amount), 0))
+            .join(Sale, Sale.id == Payment.sale_id)
+            .where(and_(*sale_filter), Payment.payment_method == PaymentMethod.VOUCHER,
+                   Payment.is_active == True, Payment.status == "confirmed")  # noqa: E712
+            .group_by(Payment.sale_id))).all()
+        for _sid, amount in vouchers:
+            if _d(amount) > 0:
+                t.voucher_cost += _d(amount)
+                t.voucher_count += 1
+        if rets:
+            back_ids = {r[4] for r in rets}
+            paid_by_sale = dict((await db.execute(
+                select(Payment.sale_id, func.coalesce(func.sum(Payment.amount), 0))
+                .where(Payment.sale_id.in_(back_ids), Payment.payment_method == PaymentMethod.VOUCHER,
+                       Payment.is_active == True, Payment.status == "confirmed")  # noqa: E712
+                .group_by(Payment.sale_id))).all())
+            for _rid, _created, refund, _seller, sale_id, sale_total in rets:
+                voucher = _d(paid_by_sale.get(sale_id))
+                if voucher > 0 and _d(sale_total) > 0:
+                    t.voucher_cost -= voucher * min(Decimal("1"), _d(refund) / _d(sale_total))
+        t.voucher_cost = t.voucher_cost.quantize(Decimal("0.01"))
     return t
 
 

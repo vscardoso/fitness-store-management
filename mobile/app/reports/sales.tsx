@@ -95,6 +95,7 @@ export default function SalesReportScreen() {
     'installments': 'Parcelado',
     'on_account': 'Crediário',
     'loyalty_points': 'Pontos',
+    'voucher': 'Vale-compras',
   };
 
   const getVariantLabel = (product: TopProduct): string | null => {

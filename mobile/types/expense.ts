@@ -104,6 +104,9 @@ export interface MonthlyResult {
   /** Custo das peças dadas de brinde (linha própria, fora do custo das vendidas e dos gastos). */
   gifts_total?: number;
   gifts_count?: number;
+  /** Vale-compras usados nas vendas (prêmio da loja): valor que deixou de ser cobrado, linha própria que abate o lucro. */
+  vouchers_total?: number;
+  vouchers_count?: number;
   expenses_by_category: ExpenseByCategoryItem[];
   sales_count: number;
   units_sold: number;

@@ -59,6 +59,15 @@ t('brinde zerado ou ausente não vira linha (só admin tem; para os outros o ser
   assert.equal(monthLines({ revenue: 10, cmv: 4, total_expenses: 1, gifts_total: null }).length, 3);
   assert.equal(monthLines({ revenue: 10, cmv: 4, total_expenses: 1 }).length, 3);
 });
+t('vale-compras vira linha própria no fim e a conta fecha (só admin recebe; zero não aparece)', () => {
+  const r = { revenue: 159.9, cmv: 76.66, total_expenses: 0, gifts_total: 0, vouchers_total: 100 };
+  const l = monthLines(r);
+  assert.deepEqual(l.map((x) => x.id), ['revenue', 'cmv', 'expenses', 'vouchers']);
+  const soma = l.reduce((s, x) => s + x.sign * Math.round(x.value * 100), 0);
+  assert.equal(soma, Math.round((159.9 - 76.66 - 100) * 100));   // -16,76
+  assert.equal(monthLines({ revenue: 10, cmv: 4, total_expenses: 1, vouchers_total: 0 }).length, 3);
+  assert.equal(monthLines({ revenue: 10, cmv: 4, total_expenses: 1, vouchers_total: null }).length, 3);
+});
 t('valor que vem como texto do servidor é lido como número', () => {
   const l = monthLines({ revenue: '419.60' as any, cmv: '134.50' as any, total_expenses: '0.00' as any });
   assert.equal(l[0].value, 419.6);
@@ -76,6 +85,14 @@ t('frase do mês negativo (caso real, nov/2026): explica que os gastos passaram 
   assert.match(txt, /Financeiro\.$/);
   assert.ok(!/brindes/.test(monthNote({ revenue: 10, cmv: 8, total_expenses: 5, net_profit: -3 }, brl)));   // sem brinde, a frase não fala de brinde
   assert.ok(!/—|--/.test(txt));                                                                          // sem travessão
+});
+t('frase do mês negativo cita só o que o bloco mostra: gastos, brindes e vales', () => {
+  const brl = (n: number) => `R$ ${n.toFixed(2).replace('.', ',')}`;
+  const base = { revenue: 159.9, cmv: 76.66, total_expenses: 0, net_profit: -16.76 };
+  assert.match(monthNote({ ...base, vouchers_total: 100 }, brl), /^Os gastos e vales do mês \(R\$ 100,00\) passaram do que as vendas deixaram depois do custo das peças \(R\$ 83,24\)/);
+  assert.match(monthNote({ ...base, gifts_total: 10, vouchers_total: 100 }, brl), /^Os gastos, brindes e vales do mês \(R\$ 110,00\)/);
+  assert.match(monthNote({ ...base, gifts_total: 10 }, brl), /^Os gastos e brindes do mês \(R\$ 10,00\)/);
+  assert.ok(!/vales/.test(monthNote({ ...base, vouchers_total: 0 }, brl)));   // sem vale, a frase não fala de vale
 });
 t('nome do mês em português e minúsculo', () => {
   assert.equal(monthNameOf(new Date(2026, 10, 12)), 'novembro');

@@ -527,7 +527,8 @@ class ExpenseService:
         gross_profit = revenue - cmv
         gross_margin_pct = (gross_profit / revenue * 100).quantize(Decimal("0.01")) if revenue > 0 else Decimal(0)
         gifts_total = led.gift_cost
-        net_profit = gross_profit - total_expenses - gifts_total
+        vouchers_total = led.voucher_cost
+        net_profit = gross_profit - total_expenses - gifts_total - vouchers_total
         net_margin_pct = (net_profit / revenue * 100).quantize(Decimal("0.01")) if revenue > 0 else Decimal(0)
 
         return MonthlyResultResponse(
@@ -540,6 +541,8 @@ class ExpenseService:
             stock_losses_total=stock_losses_total,
             gifts_total=gifts_total,
             gifts_count=led.gift_count,
+            vouchers_total=vouchers_total,
+            vouchers_count=led.voucher_count,
             net_profit=net_profit,
             net_margin_pct=net_margin_pct,
             expenses_by_category=expenses_by_category,

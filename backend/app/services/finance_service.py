@@ -51,6 +51,7 @@ METHOD_TO_KIND = {
 METHOD_LABELS = {
     "cash": "Dinheiro", "pix": "PIX", "bank_transfer": "Transferência", "credit_card": "Cartão de crédito",
     "debit_card": "Cartão de débito", "installments": "Parcelado", "on_account": "Crediário", "loyalty_points": "Pontos",
+    "voucher": "Vale-compras",
 }
 CARD_FEE_CATEGORY = "Taxa da maquininha"
 CARD_AUTO_HOUR = 12      # o repasse do dia só é lançado depois do meio-dia (horário do Brasil); dias anteriores a qualquer hora
@@ -826,6 +827,7 @@ class FinanceService:
         should_be_left = sold - spent
         fiado_sold = _q(f["sales"].get(PaymentMethod.ON_ACCOUNT.value, D0))
         points = _q(f["sales"].get(PaymentMethod.LOYALTY_POINTS.value, D0))
+        vouchers = _q(f["sales"].get(PaymentMethod.VOUCHER.value, D0))
         fiado_received = total("receivables_received")
         noncash_refunds = _q(led.refunds) - total("refunds")
         # Troca: a venda da peça nova entra inteira nas vendas, mas o crédito da peça devolvida paga parte dela (ou toda), então só a
@@ -849,6 +851,7 @@ class FinanceService:
             ("fiado_sold", "Vendido no crediário e ainda não recebido", -fiado_sold),
             ("fiado_received", "Crediário recebido no mês (de vendas deste ou de meses antes)", fiado_received),
             ("points", "Vendido com pontos de fidelidade (não entra dinheiro)", -points),
+            ("vouchers", "Vendido com Vale-compras (não entra dinheiro)", -vouchers),
             ("noncash_refunds", "Devoluções que não saíram em dinheiro (crédito, crediário, estorno de outro mês)", noncash_refunds),
             ("exchange_credit", "Troca: o crédito da peça devolvida pagou a peça nova (não entrou dinheiro)", -exchange_credit),
             ("cash_net", "Caixa da gaveta (dinheiro colocado menos tirado)", cash_net),

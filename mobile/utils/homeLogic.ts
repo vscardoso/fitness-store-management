@@ -42,9 +42,9 @@ export function shortcutIds(manager: boolean): ShortcutId[] {
  * Linhas da conta do mês, na ordem em que o olho soma: vendeu, custo das peças, gastos da loja e (só se houve) brindes.
  * O servidor faz sobrou = vendeu - custo - gastos - brindes (perdas de estoque já estão nos gastos); por isso não há linha de perdas.
  */
-export type MonthLineId = 'revenue' | 'cmv' | 'expenses' | 'gifts';
+export type MonthLineId = 'revenue' | 'cmv' | 'expenses' | 'gifts' | 'vouchers';
 export interface MonthLine { id: MonthLineId; label: string; value: number; sign: 1 | -1 }
-export function monthLines(r: { revenue: number; cmv: number; total_expenses: number; gifts_total?: number | null }): MonthLine[] {
+export function monthLines(r: { revenue: number; cmv: number; total_expenses: number; gifts_total?: number | null; vouchers_total?: number | null }): MonthLine[] {
   const lines: MonthLine[] = [
     { id: 'revenue', label: 'Você vendeu', value: Number(r.revenue) || 0, sign: 1 },
     { id: 'cmv', label: 'Custo das peças', value: Number(r.cmv) || 0, sign: -1 },
@@ -52,6 +52,8 @@ export function monthLines(r: { revenue: number; cmv: number; total_expenses: nu
   ];
   const gifts = Number(r.gifts_total) || 0;
   if (gifts > 0) lines.push({ id: 'gifts', label: 'Brindes dados', value: gifts, sign: -1 });
+  const vouchers = Number(r.vouchers_total) || 0;
+  if (vouchers > 0) lines.push({ id: 'vouchers', label: 'Vales-compras usados', value: vouchers, sign: -1 });
   return lines;
 }
 
@@ -61,15 +63,20 @@ export function monthLines(r: { revenue: number; cmv: number; total_expenses: nu
  * (vendeu, custo das peças, gastos, brindes). `money` formata em reais (ex.: formatCurrency).
  */
 export function monthNote(
-  r: { revenue: number; cmv: number; total_expenses: number; net_profit: number; gifts_total?: number | null },
+  r: { revenue: number; cmv: number; total_expenses: number; net_profit: number; gifts_total?: number | null; vouchers_total?: number | null },
   money: (n: number) => string,
 ): string {
   const net = Number(r.net_profit) || 0;
   const base = 'Não é o dinheiro das contas: ele está em Financeiro.';
   if (net >= 0) return `Lucro: o que as vendas deixaram depois do custo das peças e dos gastos. ${base}`;
   const afterParts = (Number(r.revenue) || 0) - (Number(r.cmv) || 0);
-  const gastos = (Number(r.total_expenses) || 0) + (Number(r.gifts_total) || 0);
-  return `Os gastos${Number(r.gifts_total) > 0 ? ' e brindes' : ''} do mês (${money(gastos)}) passaram do que as vendas deixaram depois do custo das peças (${money(afterParts)}). ${base}`;
+  const gifts = Number(r.gifts_total) || 0;
+  const vouchers = Number(r.vouchers_total) || 0;
+  const gastos = (Number(r.total_expenses) || 0) + gifts + vouchers;
+  // "gastos", "gastos e brindes", "gastos e vales" ou "gastos, brindes e vales": só cita o que o bloco do mês mostra
+  const names = ['gastos', ...(gifts > 0 ? ['brindes'] : []), ...(vouchers > 0 ? ['vales'] : [])];
+  const quem = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+  return `Os ${quem} do mês (${money(gastos)}) passaram do que as vendas deixaram depois do custo das peças (${money(afterParts)}). ${base}`;
 }
 
 /** Nome do mês em minúsculas ("novembro"), para o título do bloco. */

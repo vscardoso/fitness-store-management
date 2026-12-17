@@ -103,6 +103,7 @@ const paymentLabel: Record<string, string> = {
   installments: 'Parcelado',
   on_account: 'Crediário',
   loyalty_points: 'Pontos de Fidelidade',
+  voucher: 'Vale-compras',
 };
 
 const settlementName: Record<string, string> = { cash: 'dinheiro', pix: 'PIX', debit_card: 'débito', credit_card: 'crédito', on_account: 'crediário' };
@@ -205,6 +206,7 @@ const paymentIcon: Record<string, string> = {
   on_account: 'book-outline',
   installments: 'card',
   loyalty_points: 'star-outline',
+  voucher: 'gift-outline',
 };
 
 export default function SaleDetailsScreen() {
@@ -423,6 +425,10 @@ export default function SaleDetailsScreen() {
   // desconto dado em cada peça (o `discount_amount` da venda é só o da venda toda)
   const itemsDiscount = itemsDiscountOf(sale.items as any);
   const hasTax = Number(sale.tax_amount) > 0;
+  // Vale-compras: o que foi pago em vale, e o que ainda conta depois de devolução (o servidor abate na proporção)
+  const voucherPaid = sale.payments.filter((p) => String(p.method) === 'voucher').reduce((s, p) => s + Number(p.amount), 0);
+  const hasVoucher = !!sale.voucher_amount && sale.voucher_amount > 0 && sale.profit_after_voucher != null;
+  const voucherShrunk = hasVoucher && Number(sale.voucher_amount) + 0.005 < voucherPaid;
 
   const returnDays = eligibility?.max_return_days;
   const isWithinReturnWindow = !!eligibility && eligibility.days_since_sale <= eligibility.max_return_days;
@@ -492,6 +498,16 @@ export default function SaleDetailsScreen() {
                     {p.method === 'credit_card' && (p.installments ?? 1) === 1 && (
                       <Text style={styles.paymentInstallments}>À vista</Text>
                     )}
+                    {String(p.method) === 'voucher' && (
+                      <>
+                        {!!String(p.payment_reference ?? '').trim() && (
+                          <Text style={styles.paymentInstallments} testID="vale-motivo">
+                            {`Motivo: ${String(p.payment_reference).trim()}`}
+                          </Text>
+                        )}
+                        <Text style={styles.paymentInstallments}>Não entrou dinheiro: foi um valor dado pela loja</Text>
+                      </>
+                    )}
                     {p.method === 'on_account' && !!sale.fiado_status && (
                       <Text
                         style={[styles.paymentInstallments, { fontWeight: '700', color: sale.fiado_status === 'paid' ? Colors.light.successDark : sale.fiado_status === 'overdue' ? Colors.light.error : Colors.light.textSecondary }]}
@@ -507,7 +523,8 @@ export default function SaleDetailsScreen() {
                       </Text>
                     )}
                   </View>
-                  <Text style={styles.paymentMethodAmount}>{formatCurrency(p.amount)}</Text>
+                  {/* vale não é dinheiro que entrou: valor neutro, não verde */}
+                  <Text style={[styles.paymentMethodAmount, String(p.method) === 'voucher' && { color: Colors.light.text }]}>{formatCurrency(p.amount)}</Text>
                 </View>
               </View>
             ))}
@@ -536,6 +553,7 @@ export default function SaleDetailsScreen() {
               <Ionicons name="trending-up" size={16} color={VALUE_COLORS.positive} />
               <Text style={styles.profitTitle}>Rentabilidade</Text>
             </View>
+            {hasVoucher && <Text style={styles.profitCaption}>Antes do vale</Text>}
             <View style={styles.profitCol}>
               <Text style={styles.profitLbl}>Custo</Text>
               <Text style={[styles.profitVal, { color: VALUE_COLORS.negative }]} numberOfLines={1}>{formatCurrency(Number(sale.total_cost || 0))}</Text>
@@ -549,11 +567,34 @@ export default function SaleDetailsScreen() {
             </View>
             <View style={styles.profitSep} />
             <View style={styles.profitCol}>
-              <Text style={styles.profitLbl}>Margem de lucro</Text>
+              <Text style={styles.profitLbl}>Margem</Text>
               <Text style={[styles.profitVal, { color: (sale.profit_margin_percent ?? 0) >= 0 ? VALUE_COLORS.positive : VALUE_COLORS.negative }]}>
                 {formatPercent((sale.profit_margin_percent ?? 0), 1)}
               </Text>
             </View>
+            {/* Vale-compras: a loja não cobrou esse valor, então ele abate o lucro (a mesma conta do Resultado do mês) */}
+            {hasVoucher && (
+              <View style={styles.profitVoucher} testID="sale-profit-voucher">
+                <View style={styles.profitVoucherRow}>
+                  <Text style={styles.profitVoucherLbl}>Vale-compras (não cobrado)</Text>
+                  <Text style={[styles.profitVal, { color: VALUE_COLORS.negative }]} numberOfLines={1}>{`−${formatCurrency(Number(sale.voucher_amount))}`}</Text>
+                </View>
+                {voucherShrunk && (
+                  <Text style={styles.profitVoucherSub}>Depois da devolução o vale conta só a parte da venda que ficou.</Text>
+                )}
+                <View style={styles.profitVoucherRow}>
+                  <Text style={[styles.profitVoucherLbl, { fontWeight: '700', color: Colors.light.text }]}>Lucro depois do vale</Text>
+                  <Text style={[styles.profitVal, { color: Number(sale.profit_after_voucher) > 0 ? VALUE_COLORS.positive : Number(sale.profit_after_voucher) < 0 ? VALUE_COLORS.negative : Colors.light.textSecondary }]} numberOfLines={1}>
+                    {formatCurrency(Number(sale.profit_after_voucher))}
+                  </Text>
+                </View>
+                {sale.profit_margin_after_voucher_percent != null && (
+                  <Text style={styles.profitVoucherSub} testID="sale-margin-after-voucher">
+                    {`${formatPercent(Number(sale.profit_margin_after_voucher_percent), 1)} do que a venda rendeu`}
+                  </Text>
+                )}
+              </View>
+            )}
           </View>
         )}
 
@@ -675,22 +716,6 @@ export default function SaleDetailsScreen() {
               <Text style={styles.grandTotalLabel}>TOTAL</Text>
               <Money style={styles.grandTotalValue} value={Number(sale.total_amount)} />
             </View>
-            {sale.payments.length > 0 && (
-              <Text style={styles.paymentMethodText}>
-                {sale.payments.map(p => {
-                  const label = paymentLabel[p.method] || p.method;
-                  const inst = p.installments ?? 1;
-                  const instSuffix = p.method === 'credit_card'
-                    ? inst > 1
-                      ? ` ${inst}x de ${formatCurrency(p.amount / inst)}`
-                      : ' (à vista)'
-                    : '';
-                  return sale.payments.length > 1
-                    ? `${label}${instSuffix} ${formatCurrency(p.amount)}`
-                    : `${label}${instSuffix}`;
-                }).join(' · ')}
-              </Text>
-            )}
           </View>
         </View>
 
@@ -987,6 +1012,11 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 2,
   },
   profitVal: { fontSize: theme.fontSize.md, fontWeight: '700', color: Colors.light.text },
+  profitVoucher: { flexBasis: '100%', gap: 4, borderTopWidth: 1, borderTopColor: Colors.light.border, paddingTop: theme.spacing.sm },
+  profitVoucherRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.sm },
+  profitVoucherLbl: { flex: 1, minWidth: 0, fontSize: theme.fontSize.sm, color: Colors.light.textSecondary },
+  profitVoucherSub: { fontSize: theme.fontSize.xs, color: Colors.light.textSecondary, textAlign: 'right' },
+  profitCaption: { flexBasis: '100%', fontSize: theme.fontSize.xs, color: Colors.light.textTertiary, marginTop: -4 },
 
   // ── Card genérico ─────────────────────────────────────────
   card: {
@@ -1041,11 +1071,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase', letterSpacing: 0.5,
   },
   grandTotalValue: { fontSize: 22, fontWeight: '800' },
-  paymentMethodLine: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    marginTop: theme.spacing.sm,
-  },
-  paymentMethodText: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary },
 
   // ── Envolvidos ────────────────────────────────────────────
   personRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },

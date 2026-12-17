@@ -159,6 +159,7 @@ class SaleService:
         sale_number_prefix: str = "VENDA",
         loyalty_note: Optional[str] = None,
         check_line_price_floor: bool = True,
+        can_use_voucher: bool = False,
     ) -> Sale:
         """
         Cria uma venda completa com validações e movimentação de estoque.
@@ -307,6 +308,18 @@ class SaleService:
                     raise ValueError("Venda no crediário precisa de cliente: escolha a cliente antes de finalizar.")
                 if payments_total > total_amount:
                     raise ValueError("No crediário o valor não pode passar do total da venda.")
+
+            # 3.0b Vale-compras (prêmio da loja): só o administrador usa (quem chama diz em `can_use_voucher`), o motivo é obrigatório
+            #      e o vale não passa do total (não existe troco de vale). Não entra dinheiro: o valor vira custo no Resultado do Mês.
+            voucher_idx = [i for i, p in enumerate(sale_data.payments) if getattr(p.payment_method, 'value', p.payment_method) == 'voucher']
+            voucher_paid = sum((pay_amounts[i] for i in voucher_idx), Decimal('0'))
+            if voucher_idx:
+                if not can_use_voucher:
+                    raise ValueError("Só o administrador usa o Vale-compras, e só na venda do balcão.")
+                if any(len((sale_data.payments[i].payment_reference or '').strip()) < 3 for i in voucher_idx):
+                    raise ValueError("Informe o motivo do Vale-compras (por exemplo: sorteio de dezembro).")
+                if voucher_paid > total_amount:
+                    raise ValueError(f"O Vale-compras (R$ {voucher_paid:.2f}) não pode passar do total da venda (R$ {total_amount:.2f}).")
 
             # 3.1 Troco: pago acima do total só existe em dinheiro, e o pagamento gravado é o que ficou na loja
             #     (o app manda o valor RECEBIDO; antes o troco ficava gravado como pagamento)
@@ -478,7 +491,9 @@ class SaleService:
                     if points_paid > 0:
                         used = await loyalty.redeem_amount(customer, sale.id, points_paid, tenant_id)
                         sale.loyalty_points_used = float(used)
-                    loyalty_points_earned = await loyalty.earn(customer, sale.id, total_amount - points_paid, tenant_id, note=loyalty_note)
+                    # pontos só sobre o que a cliente pagou de fato: a parte em pontos e a em Vale-compras (prêmio) não geram ponto novo
+                    loyalty_points_earned = await loyalty.earn(
+                        customer, sale.id, max(Decimal('0'), total_amount - points_paid - voucher_paid), tenant_id, note=loyalty_note)
 
                     customer.total_spent = float(Decimal(str(customer.total_spent)) + total_amount)
                     customer.total_purchases = customer.total_purchases + 1

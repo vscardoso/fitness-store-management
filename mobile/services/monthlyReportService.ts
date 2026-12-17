@@ -5,6 +5,8 @@ import { getServerPdf } from './pdfDelivery';
 export interface ResultSide {
   revenue: number; cost: number; gross_profit: number; gross_margin_pct: number; expenses: number; stock_losses: number;
   net_profit: number; net_margin_pct: number; sales_count: number; units_sold: number; average_ticket: number;
+  /** Só o administrador recebe brindes e vales separados; para os outros o valor já está dentro das despesas. */
+  gifts?: number; vouchers?: number;
   expenses_by_category: { label: string; amount: number }[];
 }
 export interface MonthlyReport {

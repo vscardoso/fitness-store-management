@@ -75,7 +75,7 @@ export const VENDER: HelpEntry[] = [
     purpose: 'Escolhe como a cliente pagou e grava a venda.',
     steps: [
       'No alto está o resumo (quantas peças e quanto dá); toque em “Ver as peças” para conferir e em “Editar” para mudar alguma. A cliente pode ser escolhida ou trocada aqui mesmo, em “Trocar”.',
-      'Se a cliente tem pontos, o cartão “Pontos de” deixa usar como desconto (cashback). Depois toque na forma de pagamento: “Débito”, “Crédito”, “Dinheiro” ou “PIX”.',
+      'Se a cliente tem pontos, o cartão “Pontos de” deixa usar como desconto (cashback). Depois toque na forma de pagamento: “Débito”, “Crédito”, “Dinheiro” ou “PIX”. Para prêmio de sorteio, o administrador usa “Usar vale-compras” e “Aplicar vale”.',
       'No crédito, toque à vista ou no número de parcelas: já fica valendo, sem outro botão.',
       'No dinheiro, digite quanto a cliente entregou para ver o troco.',
       'Se ela pagou com duas formas, toque em “Usar 2 métodos” e lance o valor de cada uma.',
@@ -84,11 +84,11 @@ export const VENDER: HelpEntry[] = [
     goodToKnow: [
       'Cartão e PIX são registro: confirme o pagamento na maquininha ou no app do banco antes de gravar.',
       'Ao gravar, as peças saem do estoque e a cliente ganha pontos de fidelidade, se a loja tiver o programa ligado. A parte paga com pontos não gera ponto novo.',
-      'Venda em dinheiro entra sozinha no caixa aberto.',
-      'Se uma peça acabou enquanto você vendia, o app avisa e não grava a venda.',
+      'Venda em dinheiro entra sozinha no caixa aberto. Se uma peça acabou enquanto você vendia, o app avisa e não grava a venda.',
+      'Vale-compras não é desconto: a venda sai pelo preço cheio e nenhuma conta recebe esse valor. O motivo é obrigatório e o vale vira uma linha própria no Resultado do Mês. Na devolução ele não volta em dinheiro.',
     ],
     related: ['pdv', 'venda-concluida', 'caixa'],
-    sources: ['app/checkout.tsx', 'components/checkout/LoyaltyRedeemCard.tsx'],
+    sources: ['app/checkout.tsx', 'components/checkout/LoyaltyRedeemCard.tsx', 'components/checkout/VoucherCard.tsx'],
   },
   {
     id: 'venda-concluida',
