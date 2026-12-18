@@ -33,6 +33,8 @@ import { Colors, theme, VALUE_COLORS } from '@/constants/Colors';
 import PeriodFilter, { SALES_REPORT_PERIOD_OPTIONS } from '@/components/PeriodFilter';
 import DateRangeFields from '@/components/ui/DateRangeFields';
 import { isoToBr } from '@/utils/periodRange';
+import { plural } from '@/utils/plural';
+import { sellerLine } from '@/utils/sellerLine';
 import { FIADO_REPORT_NOTE, fiadoSituationText } from '@/utils/fiadoLabel';
 import type { PeriodFilterValue } from '@/components/PeriodFilter';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -393,7 +395,7 @@ export default function SalesReportScreen() {
           <div class="metric-card">
             <div class="metric-label">Receita</div>
             <div class="metric-value">${formatCurrency(report.total_revenue)}</div>
-            <div class="metric-subtitle">${report.total_sales} vendas realizadas</div>
+            <div class="metric-subtitle">${plural(report.total_sales, 'venda realizada', 'vendas realizadas')}</div>
           </div>
           <div class="metric-card secondary">
             <div class="metric-label">Lucro das vendas</div>
@@ -656,7 +658,7 @@ export default function SalesReportScreen() {
       <Animated.View style={headerAnimStyle}>
         <PageHeader
           title="Relatório de Vendas"
-          subtitle={report ? `${periodLabels[period]} • ${report.total_sales} vendas` : periodLabels[period]}
+          subtitle={report ? `${periodLabels[period]} • ${plural(report.total_sales, 'venda', 'vendas')}` : periodLabels[period]}
           showBackButton
           onBack={goBack}
           rightActions={[
@@ -726,7 +728,7 @@ export default function SalesReportScreen() {
                     <Text style={styles.metricLabel}>Receita</Text>
                   </View>
                   <Money style={[styles.metricValue, { color: VALUE_COLORS.positive }]} value={Number(report.total_revenue)} />
-                  <Text style={styles.metricCount}>{report.total_sales} vendas</Text>
+                  <Text style={styles.metricCount}>{plural(report.total_sales, 'venda', 'vendas')}</Text>
                 </View>
 
                 <View style={styles.metricCardWide}>
@@ -775,7 +777,7 @@ export default function SalesReportScreen() {
                     <Text style={{ fontWeight: '800', color: report.comparison.is_growth ? VALUE_COLORS.positive : VALUE_COLORS.negative }}>
                       {formatPercent(Math.abs(report.comparison.percentage_change), 0)} {report.comparison.is_growth ? 'a mais' : 'a menos'}
                     </Text>
-                    {' '}que nos {daysLabel} anteriores ({formatCurrency(report.comparison.previous_total)}, {report.comparison.previous_sales} vendas)
+                    {' '}que nos {daysLabel} anteriores ({formatCurrency(report.comparison.previous_total)}, {plural(report.comparison.previous_sales, 'venda', 'vendas')})
                   </Text>
                 </View>
               )}
@@ -789,7 +791,7 @@ export default function SalesReportScreen() {
                 </View>
                 {[
                   ['Peças vendidas', `${report.pieces_sold ?? 0} un`],
-                  ['Peças por venda', report.total_sales > 0 ? ((report.pieces_sold ?? 0) / report.total_sales).toFixed(1) : '0'],
+                  ['Peças por venda', report.total_sales > 0 ? ((report.pieces_sold ?? 0) / report.total_sales).toFixed(1).replace('.', ',') : '0'],
                   ['Descontos dados', formatCurrency(report.discount_total ?? 0)],
                   ['Vendas com cliente cadastrado', `${report.sales_with_customer ?? 0} de ${report.total_sales}`],
                   ['Devoluções e trocas (já descontadas da receita)', `${report.returns_count ?? 0} (${formatCurrency(report.returns_total ?? 0)})`],
@@ -823,7 +825,7 @@ export default function SalesReportScreen() {
                   </View>
                   {bestDay && (
                     <Text style={styles.sectionNote}>
-                      Melhor {dayBarsByMonth ? 'mês' : 'dia'} (barra verde): {bestDay.label}, {formatCurrency(bestDay.revenue)} em {bestDay.sales} vendas.
+                      Melhor {dayBarsByMonth ? 'mês' : 'dia'} (barra verde): {bestDay.label}, {formatCurrency(bestDay.revenue)} em {plural(bestDay.sales, 'venda', 'vendas')}.
                     </Text>
                   )}
                 </View>
@@ -867,7 +869,7 @@ export default function SalesReportScreen() {
                         <Text style={styles.paymentMethod} numberOfLines={1}>
                           {paymentLabels[item.method] || item.method}
                         </Text>
-                        <Text style={styles.paymentCount}>{item.count} vendas</Text>
+                        <Text style={styles.paymentCount}>{plural(item.count, 'venda', 'vendas')}</Text>
                         {!!fiadoSituationText(item.fiado, formatCurrency) && (
                           <Text style={styles.paymentFiado} testID="relatorio-fiado-situacao">{fiadoSituationText(item.fiado, formatCurrency)}</Text>
                         )}
@@ -973,7 +975,7 @@ export default function SalesReportScreen() {
                         <Text style={styles.catName} numberOfLines={1}>{v.seller_name}</Text>
                         <Text style={styles.catValue}>{formatCurrency(v.revenue)}</Text>
                       </View>
-                      <Text style={styles.catMeta}>{v.sales} vendas · ticket médio {formatCurrency(v.average_ticket)} · {formatPercent(v.percentage, 0)} do total</Text>
+                      <Text style={styles.catMeta}>{sellerLine(v, formatCurrency)} · {formatPercent(v.percentage, 0)} do total</Text>
                     </View>
                   ))}
                 </View>
@@ -1042,7 +1044,7 @@ function CategoryRow({ c, period, range, color }: {
         <View style={styles.hbarTrack}>
           <View style={[styles.hbarFill, { width: `${Math.max(2, c.percentage)}%`, backgroundColor: color }]} />
         </View>
-        <Text style={styles.catMeta}>{c.pieces} peças · {formatPercent(c.percentage, 0)} da receita · lucro {formatCurrency(c.profit)}</Text>
+        <Text style={styles.catMeta}>{plural(c.pieces, 'peça', 'peças')} · {formatPercent(c.percentage, 0)} da receita · lucro {formatCurrency(c.profit)}</Text>
       </TouchableOpacity>
       {open && (
         <View style={styles.catModels}>

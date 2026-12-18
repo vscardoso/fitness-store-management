@@ -46,7 +46,7 @@ export interface WeekdaySales { weekday: number; revenue: number; sales: number 
 export interface CategorySales { category: string; pieces: number; revenue: number; profit: number; percentage: number }
 export interface CategoryItemSales { product_id: number; product_name: string; variant_id: number | null; variant: string; pieces: number; revenue: number; profit: number }
 export interface CategoryItemsReport { category: string; pieces: number; revenue: number; profit: number; models: number; items: CategoryItemSales[] }
-export interface SellerSales { seller_id: number; seller_name: string; sales: number; revenue: number; average_ticket: number; percentage: number }
+export interface SellerSales { seller_id: number; seller_name: string; sales: number; exchanges?: number; revenue: number; average_ticket: number; percentage: number }
 
 export interface SalesReport {
   period: string;

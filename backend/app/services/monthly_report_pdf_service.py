@@ -9,7 +9,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from app.services.sales_report_pdf_service import PAYMENTS, _esc, brl
+from app.services.sales_report_pdf_service import PAYMENTS, _esc, brl, ticket_do_vendedor, vendas_e_trocas
 
 LEVEL_COLOR = {"bad": colors.HexColor("#B91C1C"), "warn": colors.HexColor("#B45309"), "good": colors.HexColor("#15803D")}
 LEVEL_TAG = {"bad": "AGIR", "warn": "OLHAR", "good": "OK"}
@@ -87,7 +87,8 @@ def build_monthly_report_pdf(d: Dict[str, Any], store_name: str = "") -> bytes:
         story += [Spacer(1, 3 * mm), _grid(rows, [56 * mm, 18 * mm, 34 * mm, 32 * mm, 30 * mm], [1, 2, 3, 4])]
     if s["by_seller"]:
         rows = [["Vendedor", "Vendas", "Faturamento", "Ticket médio", "% do faturamento"]] + [
-            [_esc(v["seller_name"]), str(v["sales"]), brl(v["revenue"]), brl(v["average_ticket"]), f"{float(v['percentage'] or 0):.0f}%"] for v in s["by_seller"]]
+            [_esc(v["seller_name"]), vendas_e_trocas(v["sales"], v.get("exchanges")), brl(v["revenue"]),
+             ticket_do_vendedor(v["sales"], v["average_ticket"]), f"{float(v['percentage'] or 0):.0f}%"] for v in s["by_seller"]]
         story += [Spacer(1, 3 * mm), _grid(rows, [56 * mm, 18 * mm, 34 * mm, 32 * mm, 30 * mm], [1, 2, 3, 4])]
     if s["top_products"]:
         rows = [["Mais vendidos", "Peças", "Faturamento", "Lucro"]]

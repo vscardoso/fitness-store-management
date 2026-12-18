@@ -24,6 +24,7 @@ import PdfActions from '@/components/ui/PdfActions';
 import { getMonthlyReport, getMonthlyReportPdf } from '@/services/monthlyReportService';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { plural, pluralWord } from '@/utils/plural';
+import { sellerLine } from '@/utils/sellerLine';
 
 const PAYMENTS: Record<string, string> = {
   cash: 'Dinheiro', credit_card: 'Cartão de crédito', debit_card: 'Cartão de débito', pix: 'PIX', bank_transfer: 'Transferência',
@@ -187,7 +188,7 @@ export default function MonthlyReportScreen() {
         <Card title="Faturamento por vendedor">
           {d.sales.by_seller.map((v) => (
             <BarRow key={v.seller_name} label={v.seller_name} value={formatCurrency(v.revenue)} color={Colors.light.info} share={v.percentage / 100}
-              sub={`${plural(v.sales, 'venda', 'vendas')} · ticket médio ${formatCurrency(v.average_ticket)}`} />
+              sub={sellerLine(v, formatCurrency)} />
           ))}
         </Card>
       )}

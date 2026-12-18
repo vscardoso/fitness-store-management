@@ -57,13 +57,13 @@ export const RELATORIOS: HelpEntry[] = [
     ],
     goodToKnow: [
       'Nas formas de pagamento, o Crediário é o que foi vendido no período, mesmo o já pago ou devolvido. Embaixo aparece quanto foi recebido, devolvido e quanto falta. O total a receber, com o crediário de antes do app, está na tela Crediário.',
-      'Venda cancelada não conta; devolução desconta no dia em que aconteceu.',
-      'Com mais de 62 dias, o gráfico passa a ser mês a mês.',
-      'A comparação usa o mesmo número de dias logo antes do período.',
+      'Venda cancelada não conta; devolução desconta no dia em que aconteceu. Em “Vendas por categoria”, a categoria que vendeu e devolveu tudo no período não aparece, porque fechou em R$ 0,00.',
+      'Em “Vendas por vendedor”, a troca soma na receita de quem a fez, mas não conta como venda: a linha mostra quantas trocas a pessoa fez, ao lado das vendas.',
+      'Com mais de 62 dias, o gráfico passa a ser mês a mês. A comparação usa o mesmo número de dias logo antes do período.',
     ],
     roles: ['manager'],
     related: ['mais-vendidos', 'resultado-mes'],
-    sources: ['app/reports/sales.tsx', 'components/PeriodFilter.tsx', 'utils/periodRange.ts'],
+    sources: ['app/reports/sales.tsx', 'components/PeriodFilter.tsx', 'utils/periodRange.ts', 'utils/sellerLine.ts'],
   },
   {
     id: 'vendas-periodo',

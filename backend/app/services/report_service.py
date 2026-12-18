@@ -307,6 +307,9 @@ class ReportService:
             CategorySales(category=name, pieces=v[0], revenue=v[1], profit=v[1] - v[2],
                           percentage=(v[1] / cat_total * 100) if cat_total > 0 else 0)
             for name, v in sorted(cats.items(), key=lambda kv: -kv[1][1])
+            # Categoria que vendeu e devolveu tudo no período fecha em 0 peça, R$ 0,00 e lucro 0: não é informação, fica de fora
+            # (igual à lista de produtos e à de modelos). Se sobrou custo de peça devolvida sem voltar ao estoque, a linha fica: é prejuízo.
+            if v[0] != 0 or abs(v[1]) >= 0.005 or abs(v[1] - v[2]) >= 0.005
         ]
 
         # 9. Por vendedor (líquido das devoluções das vendas dele)
@@ -317,7 +320,7 @@ class ReportService:
         for sid, v in led.by_seller.items():
             rev = float(v["gross"] - v["refunds"])
             by_seller.append(SellerSales(
-                seller_id=sid, seller_name=names.get(sid) or "Sem nome", sales=v["sales"], revenue=rev,
+                seller_id=sid, seller_name=names.get(sid) or "Sem nome", sales=v["sales"], exchanges=v.get("exchanges", 0), revenue=rev,
                 average_ticket=rev / v["sales"] if v["sales"] else 0,
                 percentage=(rev / total_revenue * 100) if total_revenue > 0 else 0))
         by_seller.sort(key=lambda x: -x.revenue)

@@ -40,6 +40,18 @@ def brl(value: Any) -> str:
     return "R$ " + f"{n:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def vendas_e_trocas(sales: Any, exchanges: Any) -> str:
+    """Coluna "Vendas" de um vendedor: "110", ou "0 + 1 troca" quando houve troca. A venda de troca soma na receita dele
+    (as peças novas que o cliente levou), mas não conta como venda: sem esse aviso a linha dizia "0 vendas" com dinheiro."""
+    s, t = int(sales or 0), int(exchanges or 0)
+    return str(s) if not t else f"{s} + {t} {'troca' if t == 1 else 'trocas'}"
+
+
+def ticket_do_vendedor(sales: Any, average_ticket: Any) -> str:
+    """Ticket médio é receita por venda: sem venda no período não existe (antes saía "R$ 0,00")."""
+    return brl(average_ticket) if int(sales or 0) > 0 else "-"
+
+
 def _esc(text: Any) -> str:
     return str(text or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
@@ -148,7 +160,8 @@ def build_sales_report_pdf(report: Any) -> bytes:
     if sellers:
         rows = [["Vendedor", "Vendas", "Receita", "Ticket médio", "% do total"]]
         for v in sellers:
-            rows.append([_esc(_g(v, "seller_name")), str(_g(v, "sales")), brl(_g(v, "revenue")), brl(_g(v, "average_ticket")), f"{float(_g(v, 'percentage') or 0):.0f}%"])
+            rows.append([_esc(_g(v, "seller_name")), vendas_e_trocas(_g(v, "sales"), _g(v, "exchanges")), brl(_g(v, "revenue")),
+                         ticket_do_vendedor(_g(v, "sales"), _g(v, "average_ticket")), f"{float(_g(v, 'percentage') or 0):.0f}%"])
         story += [Spacer(1, 8 * mm), Paragraph("Vendas por vendedor", h2), grid(rows, [60 * mm, 20 * mm, 32 * mm, 32 * mm, 25 * mm], [1, 2, 3, 4])]
 
     wk = _g(report, "by_weekday") or []

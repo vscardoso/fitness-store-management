@@ -85,7 +85,8 @@ class MoneyTotals:
     voucher_cost: Decimal = D0         # Vale-compras usados nas vendas do período, menos a parte que voltou nas devoluções (NÃO é custo de venda)
     voucher_count: int = 0             # vendas do período pagas em parte com Vale-compras (cancelada fica de fora)
     days: dict = field(default_factory=lambda: defaultdict(DayTotals))
-    by_seller: dict = field(default_factory=lambda: defaultdict(lambda: {"gross": D0, "refunds": D0, "sales": 0}))
+    # "exchanges": vendas de troca do vendedor. O valor delas entra na receita dele (peças novas), mas não contam como venda.
+    by_seller: dict = field(default_factory=lambda: defaultdict(lambda: {"gross": D0, "refunds": D0, "sales": 0, "exchanges": 0}))
     by_payment: dict = field(default_factory=lambda: defaultdict(lambda: {"total": D0, "count": 0}))
     sale_ids: list = field(default_factory=list)
 
@@ -169,7 +170,9 @@ async def period_totals(
             day.sales += 1
         if seller is not None:
             t.by_seller[seller]["gross"] += amount
-            if not is_exchange:
+            if is_exchange:
+                t.by_seller[seller]["exchanges"] += 1
+            else:
                 t.by_seller[seller]["sales"] += 1
         fallback_method[sid] = (getattr(method, "value", method) or "outro", amount, is_exchange)
 

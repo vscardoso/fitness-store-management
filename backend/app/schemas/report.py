@@ -101,6 +101,7 @@ class SellerSales(BaseModel):
     seller_id: int
     seller_name: str
     sales: int
+    exchanges: int = 0  # vendas de troca (peças novas que o cliente levou): somam na receita, não contam como venda
     revenue: float
     average_ticket: float
     percentage: float

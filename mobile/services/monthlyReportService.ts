@@ -19,7 +19,7 @@ export interface MonthlyReport {
     payment_breakdown: { method: string; total: number; count: number; percentage: number }[];
     top_products: { product_name: string; variant_label?: string | null; variant_display_code?: string | null; quantity_sold: number; revenue: number; profit: number }[];
     by_category: { category: string; pieces: number; revenue: number; profit: number; percentage: number }[];
-    by_seller: { seller_name: string; sales: number; revenue: number; average_ticket: number; percentage: number }[];
+    by_seller: { seller_name: string; sales: number; exchanges?: number; revenue: number; average_ticket: number; percentage: number }[];
   };
   new_customers: number;
   finance: {
