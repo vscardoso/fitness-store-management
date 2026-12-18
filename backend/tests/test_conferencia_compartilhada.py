@@ -1,7 +1,11 @@
 """Conferência compartilhada: duas pessoas contam a mesma conferência ao mesmo tempo e uma não apaga a outra."""
+from datetime import datetime
+
 import pytest
+from sqlalchemy import select, update
 
 from app.core.security import create_access_token, get_password_hash
+from app.models.stock_count import StockCount, StockCountItem
 from app.models.user import User, UserRole
 from tests.test_lot_costs import _limpa_loja_1, _loja_api  # noqa: F401
 from tests.test_stock_check import _n, _produto_com_variacoes
@@ -201,3 +205,48 @@ async def test_peca_que_volta_ao_estoque_durante_a_conferencia_fica_para_bipar(t
     assert [(i["counted_quantity"], i["system_quantity"]) for i in d["items"]] == [(1, 2)]
     r = await test_client.post(f"/api/v1/reports/stock-counts/{cid}/apply", json={"ops": [{"variant_id": vid, "delta": 1}]}, headers=h)
     assert r.status_code == 200 and r.json()["short_pieces"] == 0
+
+
+async def test_abrir_a_tela_nao_muda_a_hora_da_ultima_contagem(test_client, async_session, test_user):
+    """18/12/2026: conferência contada em 28/11 mostrava "atualizada às 16:22" de hoje, sem ninguém contar.
+
+    Abrir a conferência realinha o "sistema" das peças com o estoque de agora (uma venda, uma entrada). Isso é leitura:
+    muda a `revision` (os outros aparelhos puxam), mas não pode mexer na hora da última contagem de verdade.
+    """
+    t_id, token, cat = await _loja_api(async_session, test_user)
+    p = await _produto_com_variacoes(async_session, t_id, cat, "Blusa Antiga", [("Azul", "M", 3), ("Azul", "P", 2)])
+    pid = p.id
+    await async_session.commit()
+    h = {"Authorization": f"Bearer {token}"}
+    rows = {r["size"]: r["variant_id"] for r in
+            (await test_client.get(f"/api/v1/reports/stock-check?category_id={cat}", headers=h)).json()["rows"]}
+    m, pp = rows["M"], rows["P"]
+    r = await test_client.post("/api/v1/reports/stock-counts", json={"category_id": cat, "items": [
+        {"variant_id": m, "counted_quantity": 1}, {"variant_id": pp, "counted_quantity": 2}]}, headers=h)
+    cid = r.json()["id"]
+
+    # a última contagem foi há 20 dias
+    antigo = datetime(2026, 11, 28, 14, 31, 27)
+    await async_session.execute(update(StockCount).where(StockCount.id == cid).values(updated_at=antigo))
+    await async_session.execute(update(StockCountItem).where(StockCountItem.count_id == cid).values(updated_at=antigo))
+    await async_session.commit()
+    rev = (await test_client.get(f"/api/v1/reports/stock-counts/{cid}", headers=h)).json()["count"]["revision"]
+
+    # o estoque mudou (venda) e alguém abre a conferência
+    r = await test_client.post("/api/v1/sales/", headers=h, json={
+        "payment_method": "cash", "items": [{"product_id": pid, "variant_id": m, "quantity": 1, "unit_price": "100.00"}],
+        "payments": [{"amount": "100.00", "payment_method": "cash"}]})
+    assert r.status_code in (200, 201), r.text
+    d = (await test_client.get(f"/api/v1/reports/stock-counts/{cid}", headers=h)).json()
+    por = {i["variant_id"]: i for i in d["items"]}
+    assert por[m]["system_quantity"] == 2                                   # o realinhamento aconteceu
+    assert d["count"]["revision"] > rev                                     # e os outros aparelhos vão puxar
+    assert d["count"]["updated_at"].startswith("2026-11-28T14:31:27"), d["count"]["updated_at"]
+    carimbos = (await async_session.execute(select(StockCountItem.updated_at).where(StockCountItem.count_id == cid))).scalars().all()
+    assert carimbos and all(c == antigo for c in carimbos), carimbos      # as peças realinhadas também ficam com a hora antiga
+
+    # contar de verdade muda a hora
+    r = await test_client.post(f"/api/v1/reports/stock-counts/{cid}/apply", json={"ops": [{"variant_id": m, "delta": 1}]}, headers=h)
+    assert r.status_code == 200, r.text
+    d = (await test_client.get(f"/api/v1/reports/stock-counts/{cid}", headers=h)).json()
+    assert not d["count"]["updated_at"].startswith("2026-11-28"), d["count"]["updated_at"]

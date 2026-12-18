@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy import delete, func, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.category import Category
 from app.models.stock_count import StockCount, StockCountItem
@@ -89,21 +90,34 @@ class StockCountService:
             raise StockCountNotFound("Conferência não encontrada.")
         return count
 
-    async def _follow_stock(self, tenant_id: int, count: StockCount, items) -> bool:
-        """Conferência aberta: põe cada peça contada em dia com o estoque de agora (ver `_follow`). True se mudou algo."""
+    async def _follow_stock(self, tenant_id: int, count: StockCount, items, *, keep_stamp: bool = False) -> bool:
+        """Conferência aberta: põe cada peça contada em dia com o estoque de agora (ver `_follow`). True se mudou algo.
+
+        `keep_stamp`: quem só ABRE a conferência (leitura) realinha o "sistema", mas isso não é contagem: a `revision` sobe
+        (os outros aparelhos puxam a mudança) e `updated_at`, que a tela mostra como "última contagem", fica como estava.
+        18/12/2026: conferência contada em 28/11 aparecia "atualizada às 16:22" de hoje só porque alguém abriu a tela.
+        """
         items = list(items)
         if count.status != "open" or not items or count.entry_id:
             return False   # conferência de entrada: o "sistema" é o que a nota trouxe, não muda com venda
         live = await StockCheckService(self.db).quantities(tenant_id=tenant_id, variant_ids=[i.variant_id for i in items])
         changed = False
         for it in items:
+            stamp = it.updated_at if keep_stamp else None
             if it.variant_id is not None and _follow(it, live.get(it.variant_id, 0)):
                 changed = True
+                if keep_stamp:
+                    it.updated_at = stamp
+                    flag_modified(it, "updated_at")   # no UPDATE, para o `onupdate` do modelo não trocar pela hora de agora
         if changed:
+            stamp = count.updated_at if keep_stamp else None
             for k, v in _summarize(items, count.total_variants or 0).items():
                 if k != "total_variants" or v:
                     setattr(count, k, v)
             count.revision = (count.revision or 1) + 1
+            if keep_stamp:
+                count.updated_at = stamp
+                flag_modified(count, "updated_at")
         return changed
 
     async def save(
@@ -402,7 +416,7 @@ class StockCountService:
             all_items = (await self.db.execute(select(StockCountItem).where(
                 StockCountItem.count_id == count_id, StockCountItem.tenant_id == tenant_id))).scalars().all()
             try:
-                await self._follow_stock(tenant_id, count, all_items)
+                await self._follow_stock(tenant_id, count, all_items, keep_stamp=True)
                 await self.db.commit()   # sem mudança, só solta a trava
                 await self.db.refresh(count)
             except Exception:

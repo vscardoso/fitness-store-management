@@ -43,7 +43,8 @@ import {
 } from '@/services/stockCountService';
 import { variantCodeText } from '@/utils/shortCode';
 import HScroll from '@/components/ui/HScroll';
-import { formatInt, formatDateTime } from '@/utils/format';
+import { formatInt } from '@/utils/format';
+import { dayAndTime } from '@/utils/dayAndTime';
 import ScanBar, { type ScanStatus } from '@/components/scan/ScanBar';
 import DuplicateScanNotice from '@/components/scan/DuplicateScanNotice';
 import { useSharedCountSync } from '@/hooks/useSharedCountSync';
@@ -67,6 +68,7 @@ interface Draft {
   note: string;
   categoryId: number | null;
   createdBy?: string | null;
+  createdAt?: string | null;
 }
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -98,6 +100,7 @@ export default function StockCheckScreen() {
   const [loaded, setLoaded] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [message, setMessage] = useState('');
+  const [info, setInfo] = useState('');   // aviso que não é erro (ex.: entrou na conferência de outra pessoa)
   const queryClient = useQueryClient();
   const [menuOpen, setMenuOpen] = useState(false);
   const [writeoffOn, setWriteoffOn] = useState(false);
@@ -367,7 +370,7 @@ export default function StockCheckScreen() {
     setPeople(Array.from(who));
     const c = detail.count;
     syncApi.current?.setRevision(c.revision);
-    setDraftNow({ id: c.id, revision: c.revision, name: c.name ?? '', note: c.note ?? '', categoryId: c.category_id, createdBy: c.created_by_name });
+    setDraftNow({ id: c.id, revision: c.revision, name: c.name ?? '', note: c.note ?? '', categoryId: c.category_id, createdBy: c.created_by_name, createdAt: c.created_at });
     setSavedAt(c.updated_at ?? c.created_at);
   }, [setDraftNow, queryClient]);
 
@@ -435,7 +438,7 @@ export default function StockCheckScreen() {
           setCounts((prev) => ({ ...prev, [vid]: String(n) }));
         }
       });
-      setMessage(`Você está na conferência${det.count.name ? ' "' + det.count.name + '"' : ''} começada por ${det.count.created_by_name || 'outra pessoa'}.`);
+      setInfo(`Você está na conferência${det.count.name ? ' "' + det.count.name + '"' : ''} começada por ${det.count.created_by_name || 'outra pessoa'}.`);
     } catch (e: any) {
       if ((e?.response?.status ?? e?.status) === 404) endedByOther();   // conferência apagada: limpa este aparelho
       else setMessage(e?.message || 'Não foi possível abrir a conferência. Tente de novo.');
@@ -502,7 +505,7 @@ export default function StockCheckScreen() {
           router.push({ pathname: '/reports/stock-counts/[id]', params: { id: String(res.id) } } as any);
         } else {
           syncApi.current?.setRevision(res.revision);
-          setDraftNow({ id: res.id, revision: res.revision, name: res.name ?? '', note: res.note ?? '', categoryId: res.category_id, createdBy: res.created_by_name });
+          setDraftNow({ id: res.id, revision: res.revision, name: res.name ?? '', note: res.note ?? '', categoryId: res.category_id, createdBy: res.created_by_name, createdAt: res.created_at });
           setSaveOpen(false);
         }
         return true;
@@ -566,7 +569,7 @@ export default function StockCheckScreen() {
     createStockCount({ categoryId: null, items })
       .then((res) => {
         syncApi.current?.setRevision(res.revision);
-        setDraftNow({ id: res.id, revision: res.revision, name: res.name ?? '', note: res.note ?? '', categoryId: res.category_id, createdBy: res.created_by_name });
+        setDraftNow({ id: res.id, revision: res.revision, name: res.name ?? '', note: res.note ?? '', categoryId: res.category_id, createdBy: res.created_by_name, createdAt: res.created_at });
         setSavedAt(res.created_at);
         queryClient.invalidateQueries({ queryKey: ['stock-counts'] });
       })
@@ -883,11 +886,11 @@ export default function StockCheckScreen() {
         {!!draft && (
           <View style={styles.draftBanner}>
             <Ionicons name="people-outline" size={16} color={Colors.light.warningDarker} />
-            <Text style={styles.draftText} numberOfLines={3}>
+            <Text style={styles.draftText}>
               Conferência compartilhada{draft.name ? ': ' + draft.name : ''}
-              {draft.createdBy ? ' · começada por ' + draft.createdBy : ''}
-              {people.length ? ' · contando: ' + people.join(', ') : ''}
-              {savedAt ? ' · atualizada às ' + formatDateTime(savedAt).slice(-5) : ''}
+              {draft.createdBy ? ' · começada ' + (dayAndTime(draft.createdAt) ? dayAndTime(draft.createdAt) + ' ' : '') + 'por ' + draft.createdBy : ''}
+              {people.length ? ' · contaram: ' + people.join(', ') : ''}
+              {savedAt ? ' · última contagem ' + dayAndTime(savedAt) : ''}
             </Text>
           </View>
         )}
@@ -906,7 +909,7 @@ export default function StockCheckScreen() {
             <Ionicons name={syncError ? 'cloud-offline-outline' : 'cloud-done-outline'} size={17} color={syncError ? '#991B1B' : VALUE_COLORS.positive} />
             <Text style={[styles.saveMainText, { color: syncError ? '#991B1B' : VALUE_COLORS.positive }]} numberOfLines={1}>
               {syncError ? 'Sem conexão: enviando depois'
-                : draft ? 'Salvo automaticamente' + (savedAt ? ' às ' + formatDateTime(savedAt).slice(-5) : '')
+                : draft ? 'Tudo salvo'
                 : 'Bipe a primeira peça'}
             </Text>
           </View>
@@ -940,6 +943,7 @@ export default function StockCheckScreen() {
           </TouchableOpacity>
         </View>
         {!!message && <Text style={styles.error}>{message}</Text>}
+        {!!info && !message && !!draft && <Text style={styles.info}>{info}</Text>}
 
         {/* Lista */}
         {isLoading ? (
@@ -1448,5 +1452,6 @@ const styles = StyleSheet.create({
   woReasons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   woChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: Colors.light.border },
   error: { color: Colors.light.error, marginBottom: 6 },
+  info: { color: Colors.light.textSecondary, fontSize: 12, lineHeight: 16, marginBottom: 6 },
   footer: { textAlign: 'center', color: Colors.light.textSecondary, fontSize: 13, marginTop: 16 },
 });
