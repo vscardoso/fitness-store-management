@@ -277,7 +277,7 @@ async def list_products(
                 stmt = stmt.where(Product.category_id == category_id)
             
             # Ordenar e paginar
-            stmt = stmt.order_by(Product.name).offset(skip).limit(limit)
+            stmt = stmt.order_by(Product.created_at.desc(), Product.id.desc()).offset(skip).limit(limit)
             
             result = await db.execute(stmt)
             products = result.scalars().all()

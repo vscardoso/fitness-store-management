@@ -65,7 +65,7 @@ class ExpenseRepository(
                 Expense.expense_date >= start_date,
                 Expense.expense_date <= end_date,
             )
-            .order_by(Expense.expense_date.desc())
+            .order_by(Expense.expense_date.desc(), Expense.id.desc())
             .offset(skip)
             .limit(limit)
         )

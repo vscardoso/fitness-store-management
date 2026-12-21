@@ -33,7 +33,7 @@ async def list_inbox(
     tenant_id: int = Depends(get_current_tenant_id),
     user: User = Depends(get_current_active_user),
 ):
-    """Alertas da loja (estoque baixo e zerado e, para admin e gerente, as vendas novas); não lidos primeiro"""
+    """Alertas da loja (estoque baixo e zerado e, para admin e gerente, as vendas novas); do mais novo para o mais antigo"""
     return await AppNotificationService().list(db, tenant_id, see_private=_ve_avisos_de_venda(user))
 
 

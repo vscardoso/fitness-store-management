@@ -4,7 +4,7 @@
  */
 
 import api from './api';
-import { byCustomerName } from '@/utils/customerMatch';
+import { byCustomerNewest } from '@/utils/customerMatch';
 import type { 
   Customer, 
   CustomerCreate, 
@@ -43,7 +43,7 @@ export const getAllCustomers = async (): Promise<Customer[]> => {
     all.push(...data);
     if (data.length < PAGE) break;
   }
-  return all.sort(byCustomerName);
+  return all.sort(byCustomerNewest);
 };
 
 /**

@@ -3,6 +3,7 @@
  * ("ana guarani" acha "Ana Júlia Guarani"), telefone e documento pelos números (com ou sem máscara) e e-mail.
  */
 type Searchable = { full_name?: string | null; email?: string | null; phone?: string | null; document_number?: string | null };
+type Ordenavel = { id?: number | null; created_at?: string | null };
 
 const plain = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -20,7 +21,10 @@ export function customerMatches(c: Searchable, query: string): boolean {
   return false;
 }
 
-/** Ordem da lista: nome de A a Z (sem acento), para a cliente nova não ficar perdida no fim. */
-export function byCustomerName(a: Searchable, b: Searchable): number {
-  return plain(a.full_name || '').localeCompare(plain(b.full_name || ''), 'pt-BR');
+/** Ordem da lista: do cadastro mais novo para o mais antigo (regra do app: toda lista vem do mais novo). O id desempata. */
+export function byCustomerNewest(a: Ordenavel, b: Ordenavel): number {
+  const da = a.created_at ? Date.parse(a.created_at) : NaN;
+  const db = b.created_at ? Date.parse(b.created_at) : NaN;
+  if (!Number.isNaN(da) && !Number.isNaN(db) && da !== db) return db - da;
+  return (b.id ?? 0) - (a.id ?? 0);
 }

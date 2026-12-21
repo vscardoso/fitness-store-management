@@ -130,7 +130,7 @@ export function ProductPickerList({ onPick, onNewVariant, markedVariantIds = [],
       ) : (
         <View style={{ gap: theme.spacing.sm }}>
           {!debounced && data.length >= 60 && (
-            <Text style={styles.hint}>Mostrando os primeiros 60 em ordem alfabética. Busque para achar os outros.</Text>
+            <Text style={styles.hint}>Mostrando os 60 mais novos. Busque para achar os outros.</Text>
           )}
           {data.map((g) => {
             const code = productCode(g);

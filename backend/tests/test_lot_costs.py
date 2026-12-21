@@ -301,6 +301,36 @@ async def test_ranking_de_lucro_por_lote(test_client, async_session, test_user):
     assert len(mine) == 1 and mine[0]["total_investment"] == 1000.0
 
 
+async def test_lucro_por_lote_vem_do_mais_novo_para_o_mais_antigo(test_client, async_session, test_user, monkeypatch):
+    """A lista não segue o lucro: o lote mais antigo tem o MAIOR lucro e mesmo assim fica por último; mesmo dia desempata pelo id."""
+    from app.services import lot_cost_service as svc
+    from app.services.stock_entry_service import StockEntryService
+    t_id, token, cat = await _loja_api(async_session, test_user)
+    p, v = await _produto(async_session, t_id, cat, "X")
+    hoje = date.today()
+    velho = await _lote(async_session, t_id, [(v, p, 10, 100)], entry_date=hoje - timedelta(days=8))
+    meio = await _lote(async_session, t_id, [(v, p, 10, 100)], entry_date=hoje - timedelta(days=4))
+    novo_a = await _lote(async_session, t_id, [(v, p, 10, 100)], entry_date=hoje - timedelta(days=1))
+    novo_b = await _lote(async_session, t_id, [(v, p, 10, 100)], entry_date=hoje - timedelta(days=1))   # mesmo dia, id maior
+    ids = [velho.id, meio.id, novo_a.id, novo_b.id]
+    await svc.recompute_entries(async_session, ids, tenant_id=t_id)
+    lucro = {velho.id: 9000.0, meio.id: 500.0, novo_a.id: 100.0, novo_b.id: 50.0}   # o mais antigo lucra mais
+    original = StockEntryService.get_entry_analytics
+
+    async def com_lucro(self, entry_id, *, tenant_id):
+        a = dict(await original(self, entry_id, tenant_id=tenant_id))
+        if entry_id in lucro:
+            a["gross_profit"] = lucro[entry_id]
+        return a
+
+    monkeypatch.setattr(StockEntryService, "get_entry_analytics", com_lucro)
+    await async_session.commit()
+    r = await test_client.get("/api/v1/stock-entries/profit-ranking?limit=100", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 200, r.text
+    ordem = [x["entry_id"] for x in r.json() if x["entry_id"] in lucro]
+    assert ordem == [novo_b.id, novo_a.id, meio.id, velho.id], ordem
+
+
 # ───────────────────────── data da entrada ─────────────────────────
 
 async def test_data_da_entrada_pode_ser_retroativa_mas_nao_futura():

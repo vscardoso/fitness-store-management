@@ -155,7 +155,7 @@ class AppNotificationService:
             select(AppNotification)
             .where(AppNotification.tenant_id == tenant_id, AppNotification.is_active == True,  # noqa: E712
                    *self._visible(see_private))
-            .order_by(AppNotification.is_read.asc(), AppNotification.created_at.desc())
+            .order_by(AppNotification.created_at.desc(), AppNotification.id.desc())   # mais novo primeiro; o não lido aparece pelo selo
             .limit(limit)
         )
         return list(res.scalars().all())

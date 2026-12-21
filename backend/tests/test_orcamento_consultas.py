@@ -102,7 +102,9 @@ async def test_detalhe_e_fornecedores_do_produto_nao_crescem(test_client, async_
     for u in urls:
         depois = await _consultas(test_client, h, contador, u)
         assert depois <= antes[u] + FOLGA, f"{u}: {antes[u]} consultas antes e {depois} depois de entrar mais {MUITOS} produtos na loja"
-        assert depois <= 14, f"{u}: {depois} consultas"
+        # teto absoluto 20 (era 14): a tela do produto passou a trazer as peças de cada entrada e o fornecedor de cada peça
+        # (commit 51256531), um custo fixo de consultas que NÃO cresce com a loja (o detector de N+1 é a linha de cima)
+        assert depois <= 20, f"{u}: {depois} consultas"
 
 
 async def test_lista_de_fornecedores_nao_carrega_os_vinculos(test_client, async_session, test_user):

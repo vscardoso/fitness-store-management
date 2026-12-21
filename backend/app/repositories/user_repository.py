@@ -204,7 +204,7 @@ class UserRepository(BaseRepository[User, Any, Any]):
         query = (
             select(User)
             .where(*conditions)
-            .order_by(User.full_name)
+            .order_by(User.created_at.desc(), User.id.desc())
             .offset(skip)
             .limit(limit)
         )
@@ -254,7 +254,7 @@ class UserRepository(BaseRepository[User, Any, Any]):
                 User.role == role,
                 User.is_active == True
             )
-            .order_by(User.full_name)
+            .order_by(User.created_at.desc(), User.id.desc())
         )
         result = await self.db.execute(query)
         return result.scalars().all()

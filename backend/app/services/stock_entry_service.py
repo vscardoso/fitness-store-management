@@ -870,7 +870,7 @@ class StockEntryService:
         }
 
     async def get_profit_ranking(self, *, skip: int, limit: int, tenant_id: int) -> List[Dict[str, Any]]:
-        """Lotes com investimento, receita, lucro e margem, do maior lucro para o menor."""
+        """Lotes com investimento, receita, lucro e margem, do mais novo para o mais antigo (data da entrada, depois id)."""
         entries = await self.entry_repo.get_multi(
             self.db, skip=skip, limit=limit, tenant_id=tenant_id
         ) if hasattr(self.entry_repo, "get_multi") else []
@@ -885,7 +885,8 @@ class StockEntryService:
                     "projected_profit_if_all_sold",
                 )
             })
-        rows.sort(key=lambda r: r["gross_profit"], reverse=True)
+        # sem reordenar: `entries` já vem do mais novo para o mais antigo (StockEntryRepository.get_multi). Ordenar por lucro
+        # trocava a ordem da lista e deixava lote de novembro na frente de lote de dezembro (visto em 21/12/2026).
         return rows
 
     async def _lot_sales_stats(self, entry: StockEntry, *, tenant_id: int) -> Dict[str, Any]:

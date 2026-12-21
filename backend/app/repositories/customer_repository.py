@@ -119,7 +119,7 @@ class CustomerRepository(BaseRepository[Customer, Any, Any]):
         sql_query = (
             select(Customer)
             .where(*conditions)
-            .order_by(Customer.full_name)
+            .order_by(Customer.created_at.desc(), Customer.id.desc())
             .offset(skip)
             .limit(limit)
         )
@@ -163,7 +163,7 @@ class CustomerRepository(BaseRepository[Customer, Any, Any]):
         conditions = [Customer.is_active == True]
         if tenant_id is not None:
             conditions.append(Customer.tenant_id == tenant_id)
-        query = select(Customer).where(*conditions).order_by(Customer.full_name)
+        query = select(Customer).where(*conditions).order_by(Customer.created_at.desc(), Customer.id.desc())
 
         result = await db.execute(query)
         return result.scalars().all()
@@ -189,7 +189,7 @@ class CustomerRepository(BaseRepository[Customer, Any, Any]):
         query = (
             select(Customer)
             .where(*conditions)
-            .order_by(Customer.full_name)
+            .order_by(Customer.created_at.desc(), Customer.id.desc())
         )
 
         result = await db.execute(query)
@@ -216,7 +216,7 @@ class CustomerRepository(BaseRepository[Customer, Any, Any]):
         query = (
             select(Customer)
             .where(*conditions)
-            .order_by(Customer.full_name)
+            .order_by(Customer.created_at.desc(), Customer.id.desc())
         )
 
         result = await db.execute(query)
@@ -325,7 +325,7 @@ class CustomerRepository(BaseRepository[Customer, Any, Any]):
             .join(Sale, Customer.id == Sale.customer_id)
             .where(*conditions)
             .distinct()
-            .order_by(Customer.full_name)
+            .order_by(Customer.created_at.desc(), Customer.id.desc())
         )
 
         result = await db.execute(query)

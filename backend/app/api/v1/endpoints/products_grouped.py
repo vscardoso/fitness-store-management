@@ -120,7 +120,7 @@ async def list_grouped_products(
     category_id: Optional[int] = Query(None),
     search: Optional[str] = Query(None),
     has_stock: bool = Query(False),
-    sort: str = Query("name", pattern="^(name|stock)$", description="name = A a Z; stock = com estoque primeiro, depois esgotados (vendeu e zerou), depois só catálogo (zerado que nunca vendeu), cada grupo de A a Z"),
+    sort: str = Query("recent", pattern="^(recent|name|stock)$", description="recent = do mais novo para o mais antigo (padrão do app); stock = com estoque primeiro, depois esgotados (vendeu e zerou), depois só catálogo (zerado que nunca vendeu), cada grupo do mais novo para o mais antigo; name = A a Z, só quando pedido de propósito"),
     tenant_id: int = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user)
@@ -140,7 +140,7 @@ async def list_grouped_products(
         # "Esgotado" = já teve venda válida (mesma regra de stock_rules.sold_product_ids, calculada uma vez para a loja).
         from app.services.stock_rules import sold_product_ids
         sold_all = await sold_product_ids(db, tenant_id) if sort == "stock" else None
-        select_cols = "p.id, p.name"
+        select_cols = "p.id, p.name, p.created_at"
         if sort == "stock":
             sold_in = ",".join(str(int(i)) for i in sold_all) or "NULL"
             select_cols += f""",
@@ -212,7 +212,14 @@ async def list_grouped_products(
                 )
             """
         
-        id_query += (" ORDER BY stock_group, p.name, p.id" if sort == "stock" else " ORDER BY p.name") + " LIMIT :limit OFFSET :skip"
+        # mais novo primeiro (data de cadastro, depois id: a página não troca de ordem); só sort=name pede A a Z
+        if sort == "stock":
+            id_query += " ORDER BY stock_group, p.created_at DESC, p.id DESC"
+        elif sort == "name":
+            id_query += " ORDER BY p.name, p.id"
+        else:
+            id_query += " ORDER BY p.created_at DESC, p.id DESC"
+        id_query += " LIMIT :limit OFFSET :skip"
         params["limit"] = limit
         params["skip"] = skip
         
@@ -328,7 +335,7 @@ async def list_grouped_products(
         for d in result_list:
             d["has_sales"] = d["id"] in sold
 
-        if sort == "stock":
+        if sort != "name":
             # a segunda consulta vem por nome; a ordem certa é a da primeira (a que decidiu o que cabe nesta página)
             posicao = {pid: i for i, pid in enumerate(product_ids)}
             result_list.sort(key=lambda d: posicao[d["id"]])

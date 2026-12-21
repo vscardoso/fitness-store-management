@@ -83,7 +83,7 @@ class BaseRepository(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
             skip: Number of records to skip
             limit: Maximum number of records to return
             filters: Additional filters to apply
-            order_by: Column to order by (default: id)
+            order_by: Column to order by (default: mais novo primeiro, created_at e id decrescentes)
             
         Returns:
             List of model instances
@@ -105,8 +105,11 @@ class BaseRepository(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
             # Apply ordering
             if order_by and hasattr(self.model, order_by):
                 stmt = stmt.order_by(getattr(self.model, order_by))
+            elif hasattr(self.model, "created_at"):
+                # padrão do app: lista do mais novo para o mais antigo (id desempata o mesmo instante e mantém a página estável)
+                stmt = stmt.order_by(self.model.created_at.desc(), self.model.id.desc())
             else:
-                stmt = stmt.order_by(self.model.id)
+                stmt = stmt.order_by(self.model.id.desc())
             
             # Apply pagination
             stmt = stmt.offset(skip).limit(limit)

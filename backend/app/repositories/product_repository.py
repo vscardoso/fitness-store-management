@@ -132,7 +132,7 @@ class ProductRepository(BaseRepository[Product, Any, Any]):
                 Product.category_id == category_id,
                 Product.is_active == True,
             )
-        ).order_by(Product.name)
+        ).order_by(Product.created_at.desc(), Product.id.desc())
         if tenant_id is not None:
             query = query.where(Product.tenant_id == tenant_id)
         
@@ -177,7 +177,7 @@ class ProductRepository(BaseRepository[Product, Any, Any]):
                 ),
                 Product.is_active == True,
             )
-        ).options(selectinload(Product.variants)).order_by(Product.name).distinct()
+        ).options(selectinload(Product.variants)).order_by(Product.created_at.desc(), Product.id.desc()).distinct()
         if tenant_id is not None:
             sql_query = sql_query.where(Product.tenant_id == tenant_id)
         
@@ -212,7 +212,7 @@ class ProductRepository(BaseRepository[Product, Any, Any]):
                 Product.brand.ilike(f"%{brand}%"),
                 Product.is_active == True,
             )
-        ).order_by(Product.name)
+        ).order_by(Product.created_at.desc(), Product.id.desc())
         if tenant_id is not None:
             query = query.where(Product.tenant_id == tenant_id)
         
@@ -247,7 +247,7 @@ class ProductRepository(BaseRepository[Product, Any, Any]):
                 Product.size == size,
                 Product.is_active == True,
             )
-        ).order_by(Product.name)
+        ).order_by(Product.created_at.desc(), Product.id.desc())
         if tenant_id is not None:
             query = query.where(Product.tenant_id == tenant_id)
         
@@ -282,7 +282,7 @@ class ProductRepository(BaseRepository[Product, Any, Any]):
                 Product.color.ilike(f"%{color}%"),
                 Product.is_active == True,
             )
-        ).order_by(Product.name)
+        ).order_by(Product.created_at.desc(), Product.id.desc())
         if tenant_id is not None:
             query = query.where(Product.tenant_id == tenant_id)
         
@@ -317,7 +317,7 @@ class ProductRepository(BaseRepository[Product, Any, Any]):
                 Product.gender == gender,
                 Product.is_active == True,
             )
-        ).order_by(Product.name)
+        ).order_by(Product.created_at.desc(), Product.id.desc())
         if tenant_id is not None:
             query = query.where(Product.tenant_id == tenant_id)
         
@@ -349,7 +349,7 @@ class ProductRepository(BaseRepository[Product, Any, Any]):
             and_(
                 Product.is_active == True,
             )
-        ).order_by(Product.name)
+        ).order_by(Product.created_at.desc(), Product.id.desc())
         if tenant_id is not None:
             query = query.where(Product.tenant_id == tenant_id)
         
@@ -482,7 +482,7 @@ class ProductRepository(BaseRepository[Product, Any, Any]):
             # Usa min_stock de cada produto
             query = query.where(Inventory.quantity <= Inventory.min_stock)
         
-        query = query.order_by(Product.name)
+        query = query.order_by(Product.created_at.desc(), Product.id.desc())
         
         result = await self.db.execute(query)
         return result.scalars().all()

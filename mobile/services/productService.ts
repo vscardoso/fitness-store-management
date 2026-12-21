@@ -40,7 +40,7 @@ export const getGroupedProducts = async (params?: PaginationParams & {
   search?: string;
   has_stock?: boolean;
   /** 'stock' = com estoque primeiro, depois esgotados, depois só catálogo (cada grupo de A a Z); padrão A a Z */
-  sort?: 'name' | 'stock';
+  sort?: 'recent' | 'name' | 'stock';
 }, config?: { headers?: Record<string, string> }): Promise<ProductGrouped[]> => {
   try {
     const { data } = await api.get<ProductGrouped[]>('/products/grouped', { params, ...(config ?? {}) });

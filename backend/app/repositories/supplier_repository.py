@@ -31,7 +31,7 @@ class SupplierRepository(BaseRepository[Supplier, SupplierCreate, SupplierUpdate
             # a lista só mostra o cadastro: sem isto o selectin do modelo puxava todos os vínculos e produtos (6.600 objetos por chamada)
             .options(noload(Supplier.supplier_products))
             .where(Supplier.is_active == True)
-            .order_by(Supplier.name)
+            .order_by(Supplier.created_at.desc(), Supplier.id.desc())
             .offset(skip)
             .limit(limit)
         )

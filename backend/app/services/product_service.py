@@ -1080,7 +1080,7 @@ class ProductService:
             selectinload(Product.category),
             selectinload(Product.inventory),
             selectinload(Product.variants)  # Carregar variantes para propriedades de compatibilidade
-        ).order_by(Product.name).offset(skip).limit(limit)
+        ).order_by(Product.created_at.desc(), Product.id.desc()).offset(skip).limit(limit)
 
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
