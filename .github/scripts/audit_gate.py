@@ -7,6 +7,9 @@ Uso:
 - npm: barra severidade alta ou crítica (dependências que vão para produção, sem as de desenvolvimento).
 - pip: o pip-audit não informa severidade; barra QUALQUER vulnerabilidade conhecida do backend (é o servidor exposto).
 - Exceção só pela lista .github/audit-allowlist.json, com motivo. Pacote da lista que não aparece mais é avisado (tirar).
+- npm: o relatório lista como "grave" também quem só DEPENDE de um pacote vulnerável (ex.: expo por causa do plist). Esse pacote
+  derivado é aceito só quando TODA a causa dele (os pacotes de "via" que são graves) já está na lista de exceções. Pacote com
+  alerta PRÓPRIO continua barrando, mesmo que dependa de um pacote em exceção. Só a causa raiz precisa de motivo na lista.
 """
 import json
 import sys
@@ -34,6 +37,34 @@ def found_npm(data: dict) -> dict[str, list[str]]:
     return out
 
 
+def derived_npm(data: dict) -> dict[str, list[str]]:
+    """Pacotes graves SEM alerta próprio: só herdam a gravidade de pacotes de que dependem (via = só nomes)."""
+    out: dict[str, list[str]] = {}
+    for name, v in (data.get("vulnerabilities") or {}).items():
+        if v.get("severity") not in ("high", "critical"):
+            continue
+        via = v.get("via", [])
+        if via and not any(isinstance(x, dict) for x in via):
+            out[name.lower()] = [str(x).lower() for x in via]
+    return out
+
+
+def excused_derived(bad: dict[str, list[str]], found: dict[str, list[str]], allow: dict[str, str], derived: dict[str, list[str]]) -> dict[str, list[str]]:
+    """Dos pacotes que barrariam, quais são só derivados de causas já em exceção. Devolve nome -> causas graves (todas em exceção)."""
+    excused: dict[str, list[str]] = {}
+    changed = True
+    while changed:
+        changed = False
+        for name in list(bad):
+            if name in excused or name not in derived:
+                continue
+            causes = [x for x in derived[name] if x in found]  # só conta quem também é grave (os outros são só dependência)
+            if causes and all(c in allow or c in excused for c in causes):
+                excused[name] = causes
+                changed = True
+    return excused
+
+
 def main() -> int:
     kind, path = sys.argv[1], sys.argv[2]
     data = json.loads(Path(path).read_text() or "{}")
@@ -41,6 +72,10 @@ def main() -> int:
     allow = {k.lower(): r for k, r in ALLOW.get(kind, {}).items()}
 
     bad = {k: v for k, v in found.items() if k not in allow}
+    if kind != "pip":
+        for k, causes in sorted(excused_derived(bad, found, allow, derived_npm(data)).items()):
+            print(f"[exceção derivada] {k}: só herda a gravidade de {', '.join(causes)}, que está na lista de exceções")
+            del bad[k]
     for k in sorted(set(found) & set(allow)):
         print(f"[exceção] {k}: {allow[k]}")
     for k in sorted(set(allow) - set(found)):

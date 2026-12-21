@@ -6,6 +6,7 @@
   "npm-mobile": {
     "postcss": "Ferramenta de build do Expo (não vai no app). Ainda aparece no Expo 54 (conferido em 2026-11-05). Rever na troca de versão do Expo.",
     "image-size": "Usado pelo Metro/Expo CLI no build (não vai no app). Rever na troca de versão do Expo.",
+    "plist": "Lê arquivos de configuração de projeto iOS (.plist) só durante o build: entra por @expo/config-plugins, xcode, simple-plist e plist, que rodam no Expo CLI e no EAS, não no app. Conferido em 2026-12-21: o código do app não importa plist e o pacote JS do app (build web) não contém plist, simple-plist, bplist nem xmldom. O alerta é de recursão sem limite ao ler arquivo malformado, e o build só lê arquivos do próprio projeto. A correção existe no plist 5.0.1 ou maior, mas o simple-plist prende o plist 3.x; o único conserto que o npm oferece é voltar para o Expo 52, que não serve. Rever na troca de versão do Expo ou quando o simple-plist liberar o plist 5.0.1 ou maior.",
     "tar": "Só o Expo CLI (@expo/cli) usa, para extrair arquivos que ele mesmo baixa (modelo de projeto, app de simulador); não roda no app nem no servidor. Todas as versões 7.x estão afetadas e a correção é o tar 8, que exige Node 22 e troca de versão maior dentro do Expo CLI (o Deploy App Web e o EAS Update usam Node 20). Conferido em 2026-12-07. Rever na troca de versão do Expo."
   },
   "npm-web": {

@@ -54,3 +54,11 @@ Estado: pronto e testado no ambiente de teste (SIT). NADA commitado nem publicad
 - Cópia de `node_modules` do scratchpad estava incompleta (faltava `@expo/metro-config/babel-transformer/index.js`): ressincronizar com robocopy a partir do `node_modules` original antes de buildar.
 - Em `pg_ctl start` pelo PowerShell com pipe, o comando não volta (o Postgres herda a saída); subir sem pipe e conferir a porta.
 - robocopy devolve 1 quando copiou arquivos; a ferramenta mostra "falhou", mas é sucesso (0 a 7).
+
+## Security Audit (19:14): alerta novo do plist
+- O Security Audit passou às 17:08 e falhou às 19:14 sem mudança de dependência (o commit só mexeu no script `test` do package.json): saiu um alerta grave novo em `plist` (recursão sem limite ao ler plist binário malformado, faixa afetada abaixo de 5.0.1). A auditoria lê a base do npm ao vivo, então pode falhar sem commit nosso.
+- Cadeia no lockfile: `@expo/config-plugins` > `xcode` > `simple-plist` > `plist`. O código do app não importa plist e o pacote JS do build web não contém plist, simple-plist, bplist nem xmldom. Único conserto do npm: voltar para o Expo 52 (descartado).
+- Exceção registrada em `.github/audit-allowlist.json` com motivo e quando rever (troca de versão do Expo ou simple-plist liberar plist 5.0.1 ou maior).
+- O portão (`.github/scripts/audit_gate.py`) listava por nome 17 pacotes derivados (expo, expo-router, expo-notifications...) que só aparecem por depender do plist. Em vez de listar os 17 (o que esconderia alerta real futuro neles), o portão agora aceita pacote derivado só quando TODA a causa grave dele já está em exceção; pacote com alerta próprio continua barrando.
+- Testes (`audit_gate.py` com a auditoria real do mobile e do web): real + exceção passa (exit 0); sem a exceção barra; alerta próprio em derivado barra; causa nova fora da lista barra raiz e derivado; derivado com 2 causas (1 fora da lista) barra; pip com vulnerabilidade barra e pip vazio passa; sem vulnerabilidade passa e avisa exceção velha.
+- Lição: derivado herda gravidade; allowlist por nome de pacote derivado é frágil. Mudança só em `.github/audit-allowlist.json` e `audit_gate.py` não dispara os deploys (filtros de caminho), então não passa pela guarda.
