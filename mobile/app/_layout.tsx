@@ -38,6 +38,7 @@ import GlobalConfirmModalHost, { installGlobalAlertOverride } from '@/components
 import BankApprovalHost from '@/components/finance/BankApprovalHost';
 import UpdateBanner from '@/components/layout/UpdateBanner';
 import SystemUpdateOverlay from '@/components/layout/SystemUpdateOverlay';
+import MaintenanceNotice from '@/components/layout/MaintenanceNotice';
 import WebPushOffer from '@/components/notifications/WebPushOffer';
 import { startHistoryTrail, trailRoute } from '@/utils/navTrail';
 import { startQueryPersist } from '@/utils/queryPersist';
@@ -276,15 +277,18 @@ function AppLayout() {
             <ErrorProvider>
               <TutorialProvider>
                 <StatusBar style="auto" />
-                {/* App web em notebook: barra lateral à esquerda (no celular não muda nada) */}
-                <DesktopShell>
-                  <Stack
-                    screenOptions={{
-                      headerShown: false,
-                      gestureEnabled: true,
-                    }}
-                  />
-                </DesktopShell>
+                {/* Manutenção programada: faixa no topo para todos os usuários, logados ou não (empurra o conteúdo, não cobre) */}
+                <MaintenanceNotice>
+                  {/* App web em notebook: barra lateral à esquerda (no celular não muda nada) */}
+                  <DesktopShell>
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        gestureEnabled: true,
+                      }}
+                    />
+                  </DesktopShell>
+                </MaintenanceNotice>
 
                 {/* Termos: quem não aceitou a versão atual vai para a tela de aceite */}
                 <LegalGate />

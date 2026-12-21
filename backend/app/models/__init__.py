@@ -35,6 +35,7 @@ from .whatsapp_cloud import (
     WhatsAppMessage, WhatsAppQuickReply,
 )
 from .legal_acceptance import LegalAcceptance
+from .system_notice import SystemNotice  # noqa: F401
 from .catalog_counter import CatalogCounter
 from .custom_size import CustomSize
 from .error_log import ErrorLog
