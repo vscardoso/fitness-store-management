@@ -2,7 +2,8 @@
 Signup schemas for multi-tenant SaaS registration
 """
 from typing import Optional
-from pydantic import BaseModel, EmailStr, Field, validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, validator
+from app.core.contact_validation import check_email_quality, normalize_cellphone_br
 from app.models.user import UserRole
 
 
@@ -14,7 +15,7 @@ class SignupRequest(BaseModel):
     full_name: str = Field(..., min_length=3, max_length=200, description="Nome completo do usuário")
     email: EmailStr = Field(..., description="Email único do usuário")
     password: str = Field(..., min_length=8, description="Senha (mín. 8 caracteres)")
-    phone: Optional[str] = Field(None, max_length=20, description="Telefone opcional")
+    phone: Optional[str] = Field(None, max_length=30, validate_default=True, description="Celular com DDD (obrigatório)")
     
     # Store data
     store_name: str = Field(..., min_length=3, max_length=255, description="Nome da loja/empresa")
@@ -43,6 +44,18 @@ class SignupRequest(BaseModel):
     website: Optional[str] = Field(None, max_length=200, description="Armadilha: o app manda vazio")
     form_ms: Optional[int] = Field(None, ge=0, description="Milissegundos na tela da loja até enviar")
     
+    @field_validator('phone', mode='before')
+    @classmethod
+    def validate_phone(cls, v):
+        """Celular obrigatório, com DDD que existe e 9 dígitos; guardado como (DD) 9XXXX-XXXX."""
+        return normalize_cellphone_br(v if isinstance(v, str) else None)
+
+    @field_validator('email', mode='before')
+    @classmethod
+    def validate_email_quality(cls, v):
+        """Antes do EmailStr (cujas mensagens são em inglês): ponto duplicado, domínio sem ponto e erro de provedor (gmial.com)."""
+        return check_email_quality(v if isinstance(v, str) else None)
+
     @validator('password')
     def validate_password(cls, v):
         """Validate password strength"""

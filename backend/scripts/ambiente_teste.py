@@ -22,7 +22,7 @@ c = httpx.Client(timeout=90)
 email = "loja.teste@exemplo.com"
 senha = "Teste!" + secrets.token_hex(4)
 ver = c.get(B + "/legal/current").json()["version"]
-r = c.post(B + "/auth/signup", json={"full_name": "Loja Teste", "email": email, "password": senha, "store_name": "Loja Teste (SIT)",
+r = c.post(B + "/auth/signup", json={"full_name": "Loja Teste", "email": email, "password": senha, "phone": "(34) 99999-0000", "store_name": "Loja Teste (SIT)",
                                      "plan": "pro", "accept_terms": True, "terms_version": ver})
 assert r.status_code in (200, 201), r.text
 H = {"Authorization": "Bearer " + c.post(B + "/auth/login", json={"email": email, "password": senha}).json()["access_token"]}

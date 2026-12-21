@@ -30,7 +30,14 @@ async def test_cadeia_lista_so_o_que_resta_e_acompanha_a_venda(test_client, asyn
     assert r.status_code == 200, r.text
     assert r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF")
     if shutil.which("pdftotext"):
-        txt = subprocess.run(["pdftotext", "-layout", "-", "-"], input=r.content, capture_output=True).stdout.decode()
+        # xpdf no Windows não lê PDF da entrada padrão: grava em arquivo e lê em UTF-8
+        import tempfile, os
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
+            f.write(r.content)
+        try:
+            txt = subprocess.run(["pdftotext", "-enc", "UTF-8", "-layout", f.name, "-"], capture_output=True).stdout.decode("utf-8")
+        finally:
+            os.unlink(f.name)
         assert "Legging Troca" in txt and "Azul · M" in txt and "Fornecedor" in txt
 
 

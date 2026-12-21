@@ -102,7 +102,7 @@ export default function SignupScreen() {
       full_name: form.fullName.trim(),
       email: form.email.trim().toLowerCase(),
       password: form.password,
-      phone: form.phone.trim() || undefined,
+      phone: form.phone.trim(),
     });
     router.push('/(auth)/create-store');
   };
@@ -233,7 +233,7 @@ export default function SignupScreen() {
 
         <TextInput
           ref={phoneRef}
-          label="Celular (opcional)"
+          label="Celular"
           value={form.phone}
           onChangeText={(t) => setField('phone', formatPhone(t))}
           onBlur={() => markTouched('phone')}
@@ -250,7 +250,7 @@ export default function SignupScreen() {
           outlineColor={Colors.light.border}
           activeOutlineColor={Colors.light.primary}
         />
-        <FieldNote error={errorOf('phone')} hint="Com DDD." />
+        <FieldNote error={errorOf('phone')} hint="Com DDD. Exemplo: (34) 99999-0000" />
 
         <AppButton
           variant="primary"
@@ -261,7 +261,7 @@ export default function SignupScreen() {
           onPress={handleContinue}
           style={styles.primaryButton}
         />
-        <Text style={styles.nextHint}>Próximo passo: nome e endereço da sua loja.</Text>
+        <Text style={styles.nextHint}>Depois: nome e endereço da loja.</Text>
       </View>
 
       <View style={styles.loginRow}>

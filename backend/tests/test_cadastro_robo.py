@@ -11,7 +11,7 @@ pytestmark = pytest.mark.asyncio
 
 def _dados(n, **extra):
     return {"full_name": f"Pessoa {n}", "email": f"pessoa.robo{n}@example.com", "password": "SenhaForte123",
-            "store_name": f"Loja Robo Teste {n}", "accept_terms": True, "terms_version": LEGAL_VERSION, **extra}
+            "phone": "(34) 99999-0000", "store_name": f"Loja Robo Teste {n}", "accept_terms": True, "terms_version": LEGAL_VERSION, **extra}
 
 
 async def _contagem(db):

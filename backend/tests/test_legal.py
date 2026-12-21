@@ -19,7 +19,7 @@ _seq = itertools.count(1)
 def _signup_body(**extra):
     n = next(_seq)
     body = {"full_name": "Dona Termos", "email": f"dona.termos.{n}@example.com", "password": "Senha1234",
-            "store_name": f"Loja Termos {n}", "accept_terms": True, "terms_version": LEGAL_VERSION}
+            "phone": "(34) 99999-0000", "store_name": f"Loja Termos {n}", "accept_terms": True, "terms_version": LEGAL_VERSION}
     body.update(extra)
     return body
 

@@ -147,7 +147,7 @@ async def test_signup_ignora_plano_pago_do_cliente(test_client, async_session):
     from app.models.user import User
 
     r = await test_client.post("/api/v1/auth/signup", json={
-        "full_name": "Dona da Loja", "email": "dona.plano@example.com", "password": "Senha1234",
+        "full_name": "Dona da Loja", "email": "dona.plano@example.com", "password": "Senha1234", "phone": "(34) 99999-0000",
         "store_name": "Loja Plano Teste", "plan": "enterprise",
         "accept_terms": True, "terms_version": LEGAL_VERSION,
     })

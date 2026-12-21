@@ -13,7 +13,7 @@ pytestmark = pytest.mark.asyncio
 
 def _signup(n):
     return {"full_name": f"Robo {n}", "email": f"robo{n}@example.com", "password": "SenhaForte123",
-            "store_name": f"Loja Robo {n}", "accept_terms": True}
+            "phone": "(34) 99999-0000", "store_name": f"Loja Robo {n}", "accept_terms": True}
 
 
 async def test_cadastro_para_no_sexto_do_mesmo_ip(test_client):

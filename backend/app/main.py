@@ -334,12 +334,17 @@ async def log_requests(request: Request, call_next):
 
 
 # Exception Handlers
-def _validation_sentence(err: dict) -> str:
-    """Uma frase clara para um erro de validação do Pydantic (ex.: 'Material: no máximo 100 letras')."""
+def _validation_sentence(err: dict, own_sentence: bool = False) -> str:
+    """
+    Uma frase clara para um erro de validação do Pydantic (ex.: 'Material: no máximo 100 letras').
+    own_sentence: devolve a frase que o próprio validador escreveu (só no cadastro, onde todas estão em português).
+    """
     from app.core.friendly_errors import field_label
     loc = [str(p) for p in (err.get("loc") or []) if p not in ("body", "query", "path")]
     campo = field_label(loc[-1]) if loc else "Campo"
     kind, ctx = err.get("type", ""), err.get("ctx") or {}
+    if own_sentence and kind == "value_error" and isinstance(ctx.get("error"), str) and ctx["error"].strip():
+        return ctx["error"].strip()
     if kind == "string_too_long":
         return f"{campo}: no máximo {ctx.get('max_length')} letras"
     if kind == "string_too_short" or kind == "missing":
@@ -349,6 +354,15 @@ def _validation_sentence(err: dict) -> str:
     if kind in ("less_than", "less_than_equal"):
         return f"{campo}: valor maior que o permitido"
     return f"{campo}: valor inválido"
+
+
+def _validation_message(request: Request, errors: list) -> str:
+    """Texto que o app mostra. No cadastro, o erro de regra (celular, e-mail, senha) usa a frase do próprio validador."""
+    no_cadastro = request.url.path.rstrip("/").endswith("/auth/signup")
+    frases = [_validation_sentence(e, own_sentence=no_cadastro) for e in errors[:3]]
+    if no_cadastro and any(e.get("type") == "value_error" for e in errors[:3]):
+        return "; ".join(frases)
+    return "Confira os campos: " + "; ".join(frases)
 
 
 @app.exception_handler(RequestValidationError)
@@ -384,7 +398,7 @@ async def validation_exception_handler(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
             "detail": errors,
-            "message": "Confira os campos: " + "; ".join(_validation_sentence(e) for e in errors[:3])
+            "message": _validation_message(request, errors)
         }
     )
 
