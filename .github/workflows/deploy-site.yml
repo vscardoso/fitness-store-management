@@ -1,0 +1,77 @@
+name: Deploy Site
+
+# Publica o site de vendas em provadorfit.com.br (pasta /var/www/provador-site no VPS), à mão: Actions > Deploy Site > Run workflow.
+# Antes da primeira vez: DNS da raiz, bloco do nginx e certbot (deploy/nginx/provador-site.conf). Não mexe no app.
+# Depois que o site estiver no ar, para publicar sozinho a cada push em site/, troque o gatilho por:
+#   push:
+#     branches: [main]
+#     paths: ['site/**', '.github/workflows/deploy-site.yml']
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: true
+
+jobs:
+  deploy-site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Conferir o site antes de publicar
+        run: |
+          test -f site/index.html
+          test -f site/css/site.css
+          test -f site/js/site.js
+          test -f site/assets/og.png
+          # nada de rascunho jurídico nem de valor inventado
+          if grep -rn --include='*.html' -e '\[RAZÃO' -e '\[CNPJ' site; then echo "::error::campo jurídico em branco no site"; exit 1; fi
+          # todo link interno (#ancora) tem destino
+          python3 - <<'PY'
+          import pathlib, re, sys
+          erros = []
+          # regra do texto: sem travessão (nem "--" no lugar dele)
+          for f in pathlib.Path('site').rglob('*'):
+              if f.is_file() and f.suffix in ('.html', '.css', '.js', '.xml', '.txt'):
+                  t = f.read_text(encoding='utf-8')
+                  if '\u2014' in t:
+                      erros.append(f'travessão em {f}')
+                  if f.suffix == '.html' and ' -- ' in t:
+                      erros.append(f'"--" como travessão em {f}')
+          h = pathlib.Path('site/index.html').read_text(encoding='utf-8')
+          ids = set(re.findall(r'\bid="([^"]+)"', h))
+          faltam = sorted({a for a in re.findall(r'href="#([^"]+)"', h) if a not in ids})
+          if faltam:
+              erros.append(f'ancoras sem destino: {faltam}')
+          if erros:
+              print('::error::' + '; '.join(erros)); sys.exit(1)
+          print('site conferido: sem travessão e com todas as âncoras')
+          PY
+
+      - name: Configurar SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          [ -n "$VPS_HOST" ] || { echo "::error::Secret VPS_HOST vazio ou inexistente"; exit 1; }
+          [ -n "$VPS_SSH_KEY" ] || { echo "::error::Secret VPS_SSH_KEY vazio ou inexistente"; exit 1; }
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -T 15 -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          [ -s ~/.ssh/known_hosts ] || { echo "::error::ssh-keyscan nao retornou chave do host"; exit 1; }
+
+      - name: Publicar no VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          # só a pasta do site, sem a fonte da imagem de compartilhamento (_src); o app, a API e a loja não são tocados
+          tar -C site --exclude=_src -cf - . | ssh -i ~/.ssh/deploy_key root@"$VPS_HOST" 'mkdir -p /var/www/provador-site && tar -C /var/www/provador-site -xf -'
+
+      - name: Conferir site no ar
+        run: |
+          curl -fsS https://provadorfit.com.br/ | grep -q 'Provador'
+          curl -fsS -o /dev/null https://provadorfit.com.br/css/site.css
+          curl -fsS -o /dev/null https://provadorfit.com.br/assets/og.png

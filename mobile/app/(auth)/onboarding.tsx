@@ -44,10 +44,10 @@ const STEPS: Step[] = [
     id: 'loja',
     icon: 'shirt-outline',
     kicker: 'SUA LOJA NUM LUGAR SÓ',
-    title: 'Feito para loja de moda fitness',
+    title: 'Feito para a sua loja',
     description:
-      'Produtos com tamanho e cor, estoque, vendas e clientes conectados. Use no celular ou no computador.',
-    highlights: ['Grade de tamanhos e cores', 'Estoque que baixa sozinho na venda', 'Equipe com acesso por função'],
+      'Produtos, estoque, vendas e clientes conectados. Quando o produto tem variações, como tamanho e cor, cada uma tem o seu saldo. Use no celular ou no computador.',
+    highlights: ['Variações de tamanho e cor quando precisar', 'Estoque que baixa sozinho na venda', 'Equipe com acesso por função'],
   },
   {
     id: 'venda',

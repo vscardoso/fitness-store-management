@@ -5,7 +5,7 @@
  */
 export const BRAND = {
   name: 'Provador',
-  tagline: 'Gestão para lojas de moda fitness',
+  tagline: 'Gestão para a sua loja',
   violet: '#7C3AED',
   magenta: '#DB2777',
   ink: '#160F28',

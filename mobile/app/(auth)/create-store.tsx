@@ -18,6 +18,7 @@ import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import AppButton from '@/components/ui/AppButton';
+import AuthSteps from '@/components/auth/AuthSteps';
 import * as authService from '@/services/authService';
 import { useAuthStore } from '@/store/authStore';
 import { useBrandingStore, useBrandingColors } from '@/store/brandingStore';
@@ -262,7 +263,7 @@ export default function CreateStoreScreen() {
 
         await brandingStore.fetchFromServer();
       } catch (brandingError) {
-        // Branding é cosmético — falha silenciosa, usuário pode ajustar em Configurações
+        // Branding é cosmético: falha silenciosa, usuário pode ajustar em Configurações
         console.warn('Branding apply warning:', brandingError);
       } finally {
         setUploadingLogo(false);
@@ -295,7 +296,7 @@ export default function CreateStoreScreen() {
                 <Ionicons name="business-outline" size={24} color={Colors.light.white} />
               </View>
               <Text variant="headlineMedium" style={styles.headerTitle}>
-                Configure Sua Loja
+                Configure sua loja
               </Text>
               <Text variant="bodyMedium" style={styles.headerSubtitle}>
                 Endereço, identidade visual e preferências iniciais
@@ -303,8 +304,9 @@ export default function CreateStoreScreen() {
             </View>
 
             <View style={styles.formCard}>
+              <AuthSteps current={2} />
               <Text variant="titleLarge" style={styles.formTitle}>
-                Dados da Loja
+                Dados da loja
               </Text>
               <Text style={styles.sectionHint}>Essas informações aparecem no perfil da sua loja.</Text>
 
@@ -557,7 +559,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     color: Colors.light.white,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: -0.5,
   },
   headerSubtitle: {
@@ -579,8 +581,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
   },
   formTitle: {
-    fontWeight: '800',
-    color: Colors.light.primary,
+    fontWeight: '700',
+    color: Colors.light.text,
     marginBottom: 4,
   },
   sectionHint: {
