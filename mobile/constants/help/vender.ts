@@ -222,11 +222,11 @@ export const VENDER: HelpEntry[] = [
     goodToKnow: [
       'O que a cliente comprou vira uma venda normal, com pontos e total gasto dela.',
       'O que voltou entra de novo no estoque junto com a venda, na hora de confirmar o pagamento. Se algo der errado, nada é gravado e o envio continua aberto.',
-      '“Cancelar envio” (no fim da tela) devolve todas as peças ao estoque e pede o motivo.',
-      '“WhatsApp” e “Ligar” abrem a conversa ou a ligação com a cliente.',
+      'As marcações ficam guardadas neste aparelho por 24 horas. Se o celular apagar a tela ou o app recarregar no meio da devolução, elas continuam aqui; em outro aparelho elas não aparecem.',
+      '“Cancelar envio” (no fim da tela) devolve todas as peças ao estoque e pede o motivo. “WhatsApp” e “Ligar” abrem a conversa ou a ligação com a cliente.',
     ],
     related: ['condicionais'],
-    sources: ['app/(tabs)/conditional/[id].tsx', 'utils/conditionalView.ts', 'components/conditional/MarkAsSentModal.tsx', 'components/scan/ScanBar.tsx'],
+    sources: ['app/(tabs)/conditional/[id].tsx', 'utils/conditionalView.ts', 'utils/conditionalDraftKeep.ts', 'store/conditionalProcessingStore.ts', 'components/conditional/MarkAsSentModal.tsx', 'components/scan/ScanBar.tsx'],
   },
   {
     id: 'caixa',

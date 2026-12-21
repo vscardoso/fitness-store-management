@@ -12,6 +12,7 @@ import type { User, LoginCredentials, SignupData } from '@/types';
 import * as authService from '@/services/authService';
 import { getUser, clearAuthData } from '@/services/storage';
 import { useCartStore } from './cartStore';
+import { useConditionalProcessingStore } from './conditionalProcessingStore';
 import { useNotificationStore } from './notificationStore';
 import { useBrandingStore } from './brandingStore';
 import { clearQueryCache } from '@/utils/queryCache';
@@ -20,6 +21,7 @@ import { clearReturnTo } from '@/utils/returnToStore';
 const SESSION_STORAGE_KEYS = [
   'auth-storage',
   'cart-storage',
+  'conditional-drafts',
   '@fitness_store:cart',
   '@notifications',
   '@notification_config',
@@ -28,6 +30,7 @@ const SESSION_STORAGE_KEYS = [
 async function clearSessionState() {
   // Limpar stores em memória imediatamente
   useCartStore.getState().clear();
+  useConditionalProcessingStore.getState().clearAll();
   useNotificationStore.getState().clearAll();
 
   // Limpar persistências de sessão no AsyncStorage

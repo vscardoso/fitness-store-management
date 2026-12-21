@@ -38,6 +38,7 @@ import type {
 import { isFinalStatus } from '@/types/conditional';
 import { useConditionalCartStore } from '@/store/cartStore';
 import { cartProductFor, keptLines, returnItems } from '@/utils/conditionalCheckout';
+import { draftFitsShipment } from '@/utils/conditionalDraftKeep';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import FormGrid from '@/components/layout/FormGrid';
 import ScanBar, { type ScanStatus } from '@/components/scan/ScanBar';
@@ -85,6 +86,7 @@ export default function ConditionalShipmentDetailsScreen() {
   // Estados locais para processamento
   const processingItems = useConditionalProcessingStore((state) => state.drafts[shipmentId] ?? EMPTY_PROCESSING_ITEMS);
   const hasShipmentDraft = useConditionalProcessingStore((state) => Boolean(state.drafts[shipmentId]));
+  const draftsLoaded = useConditionalProcessingStore((state) => state.hydrated);
   const initializeShipmentDraft = useConditionalProcessingStore((state) => state.initializeShipmentDraft);
   const updateShipmentItem = useConditionalProcessingStore((state) => state.updateShipmentItem);
   const resetShipmentDraft = useConditionalProcessingStore((state) => state.resetShipmentDraft);
@@ -148,10 +150,22 @@ export default function ConditionalShipmentDetailsScreen() {
   }, [refetch]);
 
   /**
-   * Inicializar estado de processamento quando dados carregarem
+   * Inicializar estado de processamento quando dados carregarem.
+   * As marcações ficam guardadas no aparelho por 24 h (o celular apagar a tela ou o app recarregar no meio da devolução não
+   * perde mais nada). Antes de usar o que estava guardado, confere com o envio: se ele já foi processado ou cancelado, ou
+   * se as marcações não batem com as peças dele, elas são descartadas e o rascunho nasce do envio, como sempre.
    */
+  const draftCheckedFor = useRef<number | null>(null);
   useEffect(() => {
-    if (isValidId && shipment?.items && !hasShipmentDraft) {
+    if (!isValidId || !shipment?.items || !draftsLoaded) return;
+    if (draftCheckedFor.current !== shipmentId) {
+      draftCheckedFor.current = shipmentId;
+      const stored = useConditionalProcessingStore.getState().drafts[shipmentId];
+      if (stored && (isFinalStatus(shipment.status) || !draftFitsShipment(stored, shipment.items))) {
+        resetShipmentDraft(shipmentId);
+      }
+    }
+    if (!useConditionalProcessingStore.getState().drafts[shipmentId]) {
       initializeShipmentDraft(
         shipmentId,
         shipment.items.map((item) => ({
@@ -164,7 +178,7 @@ export default function ConditionalShipmentDetailsScreen() {
         }))
       );
     }
-  }, [hasShipmentDraft, initializeShipmentDraft, isValidId, shipment?.items, shipmentId]);
+  }, [draftsLoaded, hasShipmentDraft, initializeShipmentDraft, isValidId, resetShipmentDraft, shipment?.items, shipment?.status, shipmentId]);
 
   /**
    * Mutation: Processar devolução
