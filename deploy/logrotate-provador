@@ -1,0 +1,39 @@
+# /etc/logrotate.d/provador
+# Rodízio dos logs do Provador que o sistema não girava. O logrotate do Ubuntu roda uma vez por dia.
+# Nenhum guarda menos que 7 dias: log serve para achar erro, então fica de sobra.
+
+# Logs dos contêineres (driver json-file, sem limite de tamanho por padrão). copytruncate: o Docker continua
+# escrevendo no mesmo arquivo, sem reiniciar contêiner. maxsize: se passar disso, gira mesmo antes do dia virar.
+/var/lib/docker/containers/*/*-json.log {
+    daily
+    rotate 7
+    maxsize 500M
+    compress
+    delaycompress
+    copytruncate
+    missingok
+    notifempty
+}
+
+# Logs de cron que só crescem (backup do banco, monitor de anúncios).
+/opt/provador/backup.log /opt/provador/build.log /opt/wa-ads-monitor/cron.log {
+    weekly
+    rotate 8
+    compress
+    delaycompress
+    copytruncate
+    missingok
+    notifempty
+}
+
+# Registro da própria limpeza. O /var/log é gravável pelo grupo syslog, então o logrotate exige "su root syslog".
+/var/log/provador-limpeza.log {
+    su root syslog
+    weekly
+    rotate 8
+    compress
+    delaycompress
+    copytruncate
+    missingok
+    notifempty
+}
