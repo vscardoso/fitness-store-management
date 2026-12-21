@@ -64,4 +64,5 @@ Testes: `node scripts/test-signup-validation.mts` (10), `npm test` verde (544 li
 No navegador (Edge): 7 larguras do cadastro sem estouro, 14 verificações da etapa 1 (vazio, erro, máscara, olho, botão parado, avança), cadastro inteiro até a loja
 (`POST /auth/signup` 201; no banco: usuário, loja e assinatura `trial` de 30 dias com 3 pessoas) e e-mail repetido recusado com mensagem clara.
 Não verificado: aparelho real (iPhone e Android), Safari, teclado do celular cobrindo campo, etapa 2 redesenhada (só harmonizada), login com o mesmo visual.
+- Correção após a publicação: a dica de senha do cadastro quebrava torta (1, 1, 2 por linha) entre 340 e 480 px, principalmente com as regras cumpridas em negrito. Agora a lista usa 2 colunas só quando mede 316 px ou mais (senão 1 coluna), sem negrito. Varredura nova em 23 larguras x 4 estados da tela: 0 problemas.
 - Imagem de compartilhamento (`site/assets/og.png`, fonte `site/_src/og.html`) refeita com o texto genérico do novo herói.

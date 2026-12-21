@@ -55,6 +55,9 @@ function FieldNote({ error, hint }: { error?: string; hint?: string }) {
   );
 }
 
+/** Largura mínima da lista de exigências para caber 2 colunas com o texto inteiro em uma linha (medido em 13 px). */
+const RULES_TWO_COLUMNS_MIN = 316;
+
 export default function SignupScreen() {
   const { width } = useWindowDimensions();
   const wide = width >= WIDE_BREAKPOINT;
@@ -63,6 +66,9 @@ export default function SignupScreen() {
   const [touched, setTouched] = useState<Partial<Record<SignupField, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // Largura real da lista de exigências: 2 colunas só quando cabe o texto inteiro, senão 1 coluna (nunca quebra torto).
+  const [rulesWidth, setRulesWidth] = useState(0);
+  const rulesInTwoColumns = rulesWidth === 0 || rulesWidth >= RULES_TWO_COLUMNS_MIN;
 
   const nameRef = useRef<any>(null);
   const emailRef = useRef<any>(null);
@@ -203,11 +209,15 @@ export default function SignupScreen() {
           outlineColor={Colors.light.border}
           activeOutlineColor={Colors.light.primary}
         />
-        <View style={styles.rules} accessibilityLabel="Exigências da senha">
+        <View
+          style={styles.rules}
+          accessibilityLabel="Exigências da senha"
+          onLayout={(e) => setRulesWidth(Math.round(e.nativeEvent.layout.width))}
+        >
           {checks.map((c) => {
             const missing = !c.ok && passwordShowsRules;
             return (
-              <View key={c.id} style={styles.rule}>
+              <View key={c.id} style={[styles.rule, rulesInTwoColumns ? styles.ruleHalf : styles.ruleFull]}>
                 <Ionicons
                   name={c.ok ? 'checkmark-circle' : missing ? 'close-circle' : 'ellipse-outline'}
                   size={16}
@@ -351,10 +361,12 @@ const styles = StyleSheet.create({
   noteHint: { color: Colors.light.textSecondary, fontSize: 13, lineHeight: 18 },
 
   // Exigências da senha
-  rules: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6, paddingHorizontal: 4, paddingTop: 8, paddingBottom: 12 },
+  rules: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, paddingHorizontal: 4, paddingTop: 8, paddingBottom: 12 },
   rule: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  ruleText: { color: Colors.light.textSecondary, fontSize: 13 },
-  ruleTextOk: { color: Colors.light.successDark, fontWeight: '600' },
+  ruleHalf: { width: '50%' },
+  ruleFull: { width: '100%' },
+  ruleText: { color: Colors.light.textSecondary, fontSize: 13, flexShrink: 1 },
+  ruleTextOk: { color: Colors.light.successDark }, // sem negrito: o texto não pode ficar mais largo quando a regra é cumprida
   ruleTextMissing: { color: Colors.light.errorDark },
 
   primaryButton: { marginTop: theme.spacing.sm },
