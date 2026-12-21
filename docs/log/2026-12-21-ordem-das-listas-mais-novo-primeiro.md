@@ -2,7 +2,7 @@
 
 Pedido do Victor, depois de ver Lucro por lote com a compra de 09/11 na frente da de 01/12: "sempre ordene do mais novo pro mais antigo, todas as listas do app". Ele confirmou "Fazer tudo" (inclui Produtos e Clientes, que estavam de A a Z ou por id crescente).
 
-Estado: pronto e testado no ambiente de teste (SIT local, API 8000 e tela 8081). NADA commitado nem publicado (aguarda o "Publicar" dele).
+Estado: PUBLICADO em 21/12/2026 depois do "Publicar" dele (commit `a7980fb6` na main; guarda LIVRE antes; Deploy VPS e Deploy App Web com sucesso; backend healthy, API, app, vitrine e site com HTTP 200, `GET /api/v1/system/notice` `{"notice":null}`, sem traceback nos logs; o bundle web publicado traz a dica "Mostrando os 60 mais novos"). Conferido antes no ambiente de teste (SIT local, API 8000 e tela 8081). Em produção só leituras sem login; ordem das listas da loja real não foi vista por mim.
 
 ## Causa do print
 `StockEntryService.get_profit_ranking` pegava as 30 entradas mais recentes, mas reordenava por maior lucro. A lista deixava de ser por data.
