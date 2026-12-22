@@ -17,5 +17,11 @@ Estado: testado no ambiente de teste (SIT local) e publicação autorizada pelo 
 - `npx tsc --noEmit` 0 erros; `npm test` verde.
 - Navegador (build web + API de teste): todos os lotes do banco de teste fecham a conta; 18 larguras de 320 a 1920 px sem sobra lateral nem texto cortado (1 coluna até 900 px, 2 de 1024 a 1366, 3 a partir de 1440).
 
+## Publicação parada pela guarda (e corrigida)
+- Os dois deploys ficaram esperando: a guarda via "1 pessoa usando o app", mas eram só 2 leituras de `GET /api/v1/system/notice` a cada 2 minutos, de um aparelho parado.
+- Causa: a faixa de aviso de manutenção (publicada em 21/12) consulta o servidor sozinha a cada 60 s e a guarda não tratava essa chamada como automática. Qualquer app aberto segurava toda publicação de dia.
+- Correção: `/api/v1/system/notice` entrou em `AUTOMATIC_PREFIXES` de `deploy/guarda_publicacao.py`; `tests/test_guarda_publicacao.py` cobre o caso (18 passaram).
+- Regra para o futuro: chamada nova que o app faz sozinho entra nessa lista junto.
+
 ## NÃO verificado
 - iPhone em aparelho real; dados da loja 2.

@@ -37,11 +37,13 @@ WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 IGNORED_PREFIXES = ("/api/v1/auth/refresh", "/api/v1/client-logs", "/api/v1/webhooks", "/webhooks", "/health")
 IGNORED_AGENTS = ("curl", "python-requests", "python-httpx", "GitHub", "UptimeRobot", "kube-probe")
 # Chamadas que o app faz SOZINHO com a pessoa parada (não são uso): não contam como "usando o app" nem como gravação.
-# Aparecem num celular com o app aberto: contagem de não lidas (WhatsApp 30 s, notificações 60 s) e inscrição do aviso (ao abrir).
+# Aparecem num celular com o app aberto: contagem de não lidas (WhatsApp 30 s, notificações 60 s), inscrição do aviso (ao abrir)
+# e a consulta do aviso de manutenção (ao abrir e a cada 60 s, mobile/hooks/useSystemNotice.ts).
 AUTOMATIC_PREFIXES = (
     "/api/v1/whatsapp/unread-count",
     "/api/v1/notifications/inbox/unread-count",
     "/api/v1/notifications/web-push/",
+    "/api/v1/system/notice",
 )
 BUSY, FREE = 10, 0
 PESSOAS_JANELA = 120  # segundos sem chamada à API para a pessoa deixar de contar como "usando o app" (era 300)

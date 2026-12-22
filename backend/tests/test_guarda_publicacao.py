@@ -92,6 +92,8 @@ def _app_aberto_parado(ip="179.221.151.183", agente=PIXEL):
     linhas += [_linha(ip, "GET", "/api/v1/notifications/inbox/unread-count?x=1", 55, agente),
                _linha(ip, "GET", "/api/v1/notifications/web-push/key", 60, agente),
                _linha(ip, "POST", "/api/v1/notifications/web-push/subscribe", 20, agente)]
+    # aviso de manutenção: o app consulta sozinho a cada minuto (segurou a publicação em 22/12/2026)
+    linhas += [_linha(ip, "GET", "/api/v1/system/notice", s, agente) for s in (19, 79)]
     return linhas
 
 
