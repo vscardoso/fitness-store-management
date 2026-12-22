@@ -261,6 +261,12 @@ export interface LotProfitRow {
   recovered_pct: number;
   sell_through_rate: number;
   projected_profit_if_all_sold: number;
+  total_quantity_received: number;
+  total_quantity_sold: number;
+  total_quantity_remaining: number;
+  total_quantity_with_customer: number;
+  total_quantity_gifted: number;
+  total_quantity_without_sale: number;
 }
 
 export async function getLotProfitRanking(): Promise<LotProfitRow[]> {

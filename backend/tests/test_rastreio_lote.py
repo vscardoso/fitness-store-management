@@ -9,6 +9,7 @@ from sqlalchemy import select, update
 from app.models.entry_item import EntryItem
 from app.models.entry_item_event import EntryItemEvent
 from app.services.stock_ledger import reconcile
+from tests.test_condicional import _cliente, _criar, _enviar, _limpa_vendas_e_envios  # noqa: F401  (limpa envios e vendas: banco compartilhado)
 from tests.test_lot_costs import _limpa_loja_1  # noqa: F401  (fixture autouse)
 from tests.test_relatorio_vendas_pdf import _limpa_vendas  # noqa: F401  (fixture autouse)
 from tests.test_troca import _cenario, _vender
@@ -206,3 +207,27 @@ async def test_saidas_sem_venda_so_gerente_e_admin(test_client, async_session, t
         await async_session.execute(User.__table__.delete().where(User.id.in_(criados)))
         await async_session.commit()
     assert (await test_client.get(f"{API}/stock-entries/removals", headers=h)).status_code == 200
+
+
+async def test_lucro_por_lote_traz_as_pecas_e_a_conta_fecha(test_client, async_session, test_user):
+    """Cartão do Lucro por lote (22/12/2026): compradas = vendidas + em estoque + com a cliente + brinde + sem venda."""
+    t_id, h, p, va, vb = await _cenario(async_session, test_user)        # 10 de A e 10 de B
+    eid = await _entry_id(async_session, t_id)
+    await _vender(test_client, h, p, va, 2, "100.00")
+    r = await test_client.post(f"{API}/gifts/", headers=h, json={
+        "items": [{"variant_id": va.id, "quantity": 1}], "reason_type": "promotion", "recipient_name": "Teste"})
+    assert r.status_code == 201, r.text
+    envio = await _criar(test_client, h, await _cliente(test_client, h),
+                         [{"product_id": p.id, "variant_id": va.id, "quantity_sent": 2, "unit_price": "100.00"}])
+    await _enviar(test_client, h, envio["id"])
+    r = await test_client.delete(f"{API}/product-variants/{vb.id}", headers=h, params={"zerar_estoque": "true"})
+    assert r.status_code in (200, 204), r.text                            # B: 10 peças saem sem venda
+
+    ranking = (await test_client.get(f"{API}/stock-entries/profit-ranking?limit=100", headers=h)).json()
+    lote = next(x for x in ranking if x["entry_id"] == eid)
+    pecas = {k.removeprefix("total_quantity_"): v for k, v in lote.items() if k.startswith("total_quantity_")}
+    assert pecas == {"received": 20, "sold": 2, "with_customer": 2, "gifted": 1, "without_sale": 10, "remaining": 5}, pecas
+    assert pecas["received"] == sum(v for k, v in pecas.items() if k != "received")
+
+    t = (await test_client.get(f"{API}/stock-entries/{eid}/tracking", headers=h)).json()["totals"]   # mesma conta do rastreio
+    assert (t["sold"], t["with_customer"], t["gifted"], t["removed"], t["remaining"]) == (2, 2, 1, 10, 5) and t["closed"]

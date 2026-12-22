@@ -631,7 +631,7 @@ class StockEntryService:
         if not entry:
             raise ValueError(f"Entry {entry_id} não encontrada")
         from app.services.stock_flow_service import attach_flows
-        await attach_flows(self.db, tenant_id, entry)   # vendido = venda real
+        flows = await attach_flows(self.db, tenant_id, entry)   # vendido = venda real
 
         # Calcular métricas
         total_received = 0
@@ -672,6 +672,11 @@ class StockEntryService:
         sold = await self._lot_sales_stats(entry, tenant_id=tenant_id)
         real_revenue = sold["revenue"]
         cost_of_sold = sold["cost"]
+        # para onde foi o resto das peças, para a conta fechar na tela:
+        # recebidas = vendidas + em estoque + com a cliente + brinde + saíram sem venda
+        with_customer = sum(f["with_customer"] for f in flows.values())
+        gifted = sum(f["gifted"] for f in flows.values())
+        without_sale = max(total_received - sold["units"] - total_remaining - with_customer - gifted, 0)
         gross_profit = real_revenue - cost_of_sold
         margin_pct = float(gross_profit / real_revenue * 100) if real_revenue > 0 else 0.0
         roi = float(gross_profit / cost_of_sold * 100) if cost_of_sold > 0 else 0.0
@@ -736,6 +741,9 @@ class StockEntryService:
             "total_quantity_received": total_received,
             "total_quantity_remaining": total_remaining,
             "total_quantity_sold": sold["units"],
+            "total_quantity_with_customer": with_customer,
+            "total_quantity_gifted": gifted,
+            "total_quantity_without_sale": without_sale,
 
             # Custos
             "total_cost": float(total_cost),                  # mercadoria
@@ -883,6 +891,8 @@ class StockEntryService:
                     "total_investment", "extra_costs_total", "real_revenue", "cost_of_sold",
                     "gross_profit", "margin_pct", "roi", "recovered_pct", "sell_through_rate",
                     "projected_profit_if_all_sold",
+                    "total_quantity_received", "total_quantity_sold", "total_quantity_remaining",
+                    "total_quantity_with_customer", "total_quantity_gifted", "total_quantity_without_sale",
                 )
             })
         # sem reordenar: `entries` já vem do mais novo para o mais antigo (StockEntryRepository.get_multi). Ordenar por lucro

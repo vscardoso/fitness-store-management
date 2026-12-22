@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { Colors, VALUE_COLORS } from '@/constants/Colors';
 import { formatCurrency, formatDate, formatPercent } from '@/utils/format';
+import { lotOtherPiecesText } from '@/utils/lotPieces';
 import { useBrandingColors } from '@/store/brandingStore';
 import PageHeader from '@/components/layout/PageHeader';
 import useBackToList from '@/hooks/useBackToList';
@@ -81,6 +82,9 @@ function LotCard({ lot, color, onPress }: { lot: LotProfitRow; color: string; on
   const missing = Math.max(0, lot.total_investment - lot.real_revenue);
   const paidOff = lot.recovered_pct >= 100;
   const profitColor = lot.gross_profit >= 0 ? VALUE_COLORS.positive : VALUE_COLORS.negative;
+  // servidor antigo (sem peças): não mostra a linha
+  const hasPieces = lot.total_quantity_received != null;
+  const otherPieces = lotOtherPiecesText(lot.total_quantity_with_customer, lot.total_quantity_gifted, lot.total_quantity_without_sale);
 
   return (
     <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.8}>
@@ -99,6 +103,17 @@ function LotCard({ lot, color, onPress }: { lot: LotProfitRow; color: string; on
         <Col label="Já vendeu" value={formatCurrency(lot.real_revenue)} color={sold ? VALUE_COLORS.positive : undefined} />
         <Col label="Lucro até agora" value={sold ? formatCurrency(lot.gross_profit) : '—'} color={sold ? profitColor : undefined} />
       </View>
+
+      {hasPieces && (
+        <>
+          <View style={[styles.cols, styles.piecesRow]}>
+            <Col label="Peças compradas" value={String(lot.total_quantity_received)} />
+            <Col label="Peças vendidas" value={String(lot.total_quantity_sold)} />
+            <Col label="Peças em estoque" value={String(lot.total_quantity_remaining)} />
+          </View>
+          {!!otherPieces && <Text style={styles.forecast}>{otherPieces}</Text>}
+        </>
+      )}
 
       <View style={styles.barBg}>
         <View style={[styles.barFill, { width: `${recovered}%`, backgroundColor: paidOff ? VALUE_COLORS.positive : color }]} />
@@ -146,6 +161,7 @@ const styles = StyleSheet.create({
   code: { fontSize: 16, fontWeight: '700', color: Colors.light.text },
   sub: { fontSize: 12, color: Colors.light.textSecondary, marginTop: 2 },
   cols: { flexDirection: 'row', gap: 8 },
+  piecesRow: { marginTop: 12 },
   col: { flex: 1 },
   colLabel: { fontSize: 12, color: Colors.light.textSecondary },
   colValue: { fontSize: 16, fontWeight: '700', color: Colors.light.text, marginTop: 2 },

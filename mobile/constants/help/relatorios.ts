@@ -122,7 +122,7 @@ export const RELATORIOS: HelpEntry[] = [
     open: '/reports/lots',
     purpose: 'Mostra, para cada compra, quanto foi gasto, quanto já voltou em venda e o lucro do que já saiu.',
     steps: [
-      'Role pelos lotes, do que mais deu lucro para o que menos deu.',
+      'Role pelos lotes, da compra mais nova para a mais antiga.',
       'Veja na barra quanto do gasto já voltou.',
       'Toque num lote para abrir a entrada.',
     ],
@@ -130,6 +130,7 @@ export const RELATORIOS: HelpEntry[] = [
       { label: 'Você gastou', text: 'mercadoria e despesas do lote, menos o desconto.' },
       { label: 'Já vendeu', text: 'o que as peças deste lote já renderam em venda.' },
       { label: 'Lucro até agora', text: 'o que já vendeu menos o custo dessas peças.' },
+      { label: 'Peças compradas, vendidas e em estoque', text: 'quantas peças entraram na compra, quantas foram vendidas e quantas ainda estão na loja. Se alguma está com a cliente, foi de brinde ou saiu sem venda, aparece em uma frase logo abaixo.' },
     ],
     goodToKnow: [
       'Mostra as 30 compras mais recentes.',

@@ -117,14 +117,16 @@ async def item_flows(db: AsyncSession, tenant_id: int, items: Iterable[EntryItem
     return out
 
 
-async def attach_flows(db: AsyncSession, tenant_id: int, entry) -> None:
-    """Põe nos itens carregados (sem gravar) as vendas reais e o que saiu sem venda; o schema da entrada lê daí."""
+async def attach_flows(db: AsyncSession, tenant_id: int, entry) -> Dict[int, Dict[str, int]]:
+    """Põe nos itens carregados (sem gravar) as vendas reais e o que saiu sem venda; o schema da entrada lê daí.
+    Devolve o que leu (por item), para quem precisa separar condicional e brinde sem consultar de novo."""
     active = [i for i in entry.entry_items if i.is_active]
     flows = await item_flows(db, tenant_id, active)
     for i in active:
         f = flows[i.id]
         i.__dict__["_sold_override"] = f["sold"] + f["with_customer"]
         i.__dict__["_removed_override"] = f["removed"]
+    return flows
 
 
 async def tracking(db: AsyncSession, tenant_id: int, entry) -> Dict[str, Any]:

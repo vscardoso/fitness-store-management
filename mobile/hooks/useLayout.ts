@@ -91,7 +91,9 @@ export function useDesktopGrid(minCard = 340, gap = 12) {
   const { isDesktop } = useLayout();
   const [gridW, setGridW] = useState(0);
   const cols = isDesktop && gridW > 0 ? Math.max(1, Math.floor((gridW + gap) / (minCard + gap))) : 1;
-  const cardW = cols > 1 ? Math.floor((gridW - gap * (cols - 1)) / cols) : undefined;
+  // 1 px de folga: com zoom ou escala do Windows a largura real é fracionada (817,85 lida como 818) e, sem folga,
+  // os cartões somavam 0,15 px a mais e o segundo caía para a linha de baixo, deixando meia tela vazia
+  const cardW = cols > 1 ? Math.floor((gridW - 1 - gap * (cols - 1)) / cols) : undefined;
   return {
     isGrid: cols > 1,
     cols,
