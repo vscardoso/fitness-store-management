@@ -7,6 +7,7 @@ Uso:
 - npm: barra severidade alta ou crítica (dependências que vão para produção, sem as de desenvolvimento).
 - pip: o pip-audit não informa severidade; barra QUALQUER vulnerabilidade conhecida do backend (é o servidor exposto).
 - Exceção só pela lista .github/audit-allowlist.json, com motivo. Pacote da lista que não aparece mais é avisado (tirar).
+  Chave "pacote" libera o pacote inteiro; chave "pacote:ID" (só pip) libera UM alerta e os outros do pacote continuam barrando.
 - npm: o relatório lista como "grave" também quem só DEPENDE de um pacote vulnerável (ex.: expo por causa do plist). Esse pacote
   derivado é aceito só quando TODA a causa dele (os pacotes de "via" que são graves) já está na lista de exceções. Pacote com
   alerta PRÓPRIO continua barrando, mesmo que dependa de um pacote em exceção. Só a causa raiz precisa de motivo na lista.
@@ -18,10 +19,17 @@ from pathlib import Path
 ALLOW = json.loads((Path(__file__).parent.parent / "audit-allowlist.json").read_text())
 
 
-def found_pip(data: dict) -> dict[str, list[str]]:
+def found_pip(data: dict, single: set[str] | None = None, used: set[str] | None = None) -> dict[str, list[str]]:
+    """`single`: exceções de um alerta só ("pacote:id" em minúsculas); o que for usado entra em `used`."""
     out: dict[str, list[str]] = {}
     for dep in data.get("dependencies", []):
         for v in dep.get("vulns", []):
+            ids = [v["id"], *(v.get("aliases") or [])]
+            hit = {f"{dep['name']}:{i}".lower() for i in ids} & (single or set())
+            if hit:
+                if used is not None:
+                    used.update(hit)
+                continue
             fix = ", ".join(v.get("fix_versions") or []) or "sem correção"
             out.setdefault(dep["name"].lower(), []).append(f"{dep['version']} {v['id']} (corrige em: {fix})")
     return out
@@ -68,8 +76,15 @@ def excused_derived(bad: dict[str, list[str]], found: dict[str, list[str]], allo
 def main() -> int:
     kind, path = sys.argv[1], sys.argv[2]
     data = json.loads(Path(path).read_text() or "{}")
-    found = found_pip(data) if kind == "pip" else found_npm(data)
-    allow = {k.lower(): r for k, r in ALLOW.get(kind, {}).items()}
+    entries = {k.lower(): r for k, r in ALLOW.get(kind, {}).items()}
+    allow = {k: r for k, r in entries.items() if ":" not in k}
+    single = {k: r for k, r in entries.items() if ":" in k}
+    used: set[str] = set()
+    found = found_pip(data, set(single), used) if kind == "pip" else found_npm(data)
+    for k in sorted(used):
+        print(f"[exceção] {k}: {single[k]}")
+    for k in sorted(set(single) - used):
+        print(f"[aviso] {k} está na lista de exceções mas não apareceu mais: tire de .github/audit-allowlist.json")
 
     bad = {k: v for k, v in found.items() if k not in allow}
     if kind != "pip":

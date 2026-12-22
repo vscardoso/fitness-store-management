@@ -27,7 +27,7 @@ Estado: testado no ambiente de teste (SIT local) e publicação autorizada pelo 
 - Main: `eb8c51e8` (peças) e `59c77579` (guarda). Deploy VPS e Deploy App Web com sucesso.
 - `provador-backend` healthy; app, API, vitrine e site respondem 200; aviso de manutenção `{"notice":null}`; o pacote web traz o texto novo.
 - Produção, só leitura (serviço do ranking dentro do contêiner, com rollback): 10 lotes da loja 2, todos fecham a conta.
-- Security Audit falhou nos dois commits, sem relação com as peças: `pip-audit` passou a acusar `pillow 13.0.0` CVE-2026-137940 (publicado em 22/12, sem versão corrigida). Só é explorável com divisão ou resto em `ImageMath`, que o app não usa. Exceção por alerta preparada, aguardando o OK do Victor.
+- Security Audit falhou nos dois commits, sem relação com as peças: `pip-audit` passou a acusar `pillow 13.0.0` CVE-2026-137940 (publicado em 22/12, sem versão corrigida). Só é explorável com divisão ou resto em `ImageMath`, que o app não usa. Exceção por alerta (`pacote:ID` em `.github/audit-allowlist.json`, o resto do pacote continua barrando) enviada com o OK do Victor.
 
 ## NÃO verificado
 - iPhone em aparelho real; a tela em produção com o login da loja (não tenho acesso).
