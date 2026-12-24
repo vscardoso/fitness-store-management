@@ -160,6 +160,8 @@ export default function CreateConditionalShipmentScreen() {
   });
 
   // Mutation
+  // trava o segundo toque no mesmo instante: o botão só desliga depois que a tela redesenha
+  const sentRef = React.useRef(false);
   const createMutation = useMutation({
     mutationFn: createShipment,
     onSuccess: (created) => {
@@ -178,6 +180,7 @@ export default function CreateConditionalShipmentScreen() {
       });
     },
     onError: (error: any) => {
+      sentRef.current = false;   // não gravou: pode tentar de novo
       setDialogConfig({
         visible: true,
         title: 'Erro',
@@ -422,6 +425,8 @@ export default function CreateConditionalShipmentScreen() {
       notes: notes || undefined,
     };
 
+    if (sentRef.current) return;
+    sentRef.current = true;
     createMutation.mutate(shipmentData);
   };
 
@@ -1060,7 +1065,7 @@ export default function CreateConditionalShipmentScreen() {
           <TouchableOpacity
             onPress={handleSubmit}
             style={[styles.footerButton, styles.primaryActionButton]}
-            disabled={createMutation.isPending}
+            disabled={createMutation.isPending || createMutation.isSuccess}
             activeOpacity={0.8}
           >
             <LinearGradient
@@ -1096,7 +1101,10 @@ export default function CreateConditionalShipmentScreen() {
             setDialogConfig({ ...dialogConfig, visible: false });
           }
         }}
-        onCancel={() => setDialogConfig({ ...dialogConfig, visible: false })}
+        // envio já criado: fechar pelo X ou por fora faz o mesmo que o OK (não volta para o formulário preenchido)
+        onCancel={() => (createMutation.isSuccess && dialogConfig.onConfirm
+          ? dialogConfig.onConfirm()
+          : setDialogConfig({ ...dialogConfig, visible: false }))}
       />
 
       

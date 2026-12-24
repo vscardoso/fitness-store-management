@@ -26,8 +26,8 @@ import { pixGenerateQR, listTerminals, createOrder, terminalStart } from '@/serv
 import type { PDVTerminal } from '@/types/pdv';
 import { getProductById } from '@/services/productService';
 import { Colors, theme, VALUE_COLORS } from '@/constants/Colors';
-import { formatCurrency, discountInCents, roundCents } from '@/utils/format';
-import { balanceToPay, exceedsBalance } from '@/utils/paymentBalance';
+import { formatCurrency, formatPercent, discountInCents, roundCents } from '@/utils/format';
+import { balanceToPay, cashDelivery, exceedsBalance, sumPaid } from '@/utils/paymentBalance';
 import { centsDigits } from '@/utils/cashMoney';
 import { haptics } from '@/utils/haptics';
 import { dismissKeyboard } from '@/utils/dismissKeyboard';
@@ -76,6 +76,12 @@ const installmentOptions = Array.from({ length: 12 }, (_, i) => ({
   value: i + 1,
   label: i === 0 ? 'À vista' : `${i + 1}x`,
 }));
+
+/** O servidor manda "7.00": na tela vira "7%" (ou "7,5%"). */
+const discountPercentText = (value: number | string) => {
+  const n = Number(value);
+  return formatPercent(n, Number.isInteger(n) ? 0 : Number.isInteger(Math.round(n * 1000) / 100) ? 1 : 2);
+};
 
 export default function CheckoutScreen() {
   const desktopContent = useDesktopContentStyle();
@@ -505,33 +511,6 @@ export default function CheckoutScreen() {
   };
 
   /**
-   * Adicionar pagamento direto (PIX, Cartão, Dinheiro)
-   * Adiciona o valor total restante automaticamente
-   */
-  const handleAddDirectPayment = (method: PaymentMethod, installmentCount: number = 1) => {
-    // Calcular o total com desconto diretamente para evitar race condition
-    const totalWithDiscount = calculateTotalWithDiscount(method);
-    const totalRemaining = balanceToPay(totalWithDiscount, cart.totalPaid);
-
-    if (totalRemaining <= 0) {
-      setDialog({
-        visible: true,
-        type: 'info',
-        title: 'Pagamento completo',
-        message: 'O valor total já foi pago.',
-        confirmText: 'OK',
-        cancelText: '',
-        onConfirm: () => setDialog((d) => ({ ...d, visible: false })),
-      });
-      return;
-    }
-
-    // Adicionar pagamento com valor total (já com desconto aplicado)
-    cart.addPayment(method, totalRemaining, installmentCount);
-    haptics.success();
-  };
-
-  /**
    * Adicionar pagamento
    */
   const handleAddPayment = () => {
@@ -579,6 +558,20 @@ export default function CheckoutScreen() {
       return;
     }
 
+    // Crediário também precisa de cliente aqui: antes aceitava e só falhava ao confirmar a venda
+    if (selectedMethod === PaymentMethod.ON_ACCOUNT && !cart.customer_id) {
+      setDialog({
+        visible: true,
+        type: 'warning',
+        title: 'Crediário precisa de cliente',
+        message: 'Escolha a cliente que vai pagar depois.',
+        confirmText: 'Escolher cliente',
+        cancelText: 'Agora não',
+        onConfirm: () => { setDialog((d) => ({ ...d, visible: false })); setCustomerModalVisible(true); },
+      });
+      return;
+    }
+
     // Verificar se excede total
     const totalRemaining = remainingToPay;
 
@@ -616,18 +609,23 @@ export default function CheckoutScreen() {
     cart.removePayment(index);
   };
 
-  /**
-   * Calcular troco
-   */
-  const calculateChange = (): number => {
-    if (!cashReceived) return 0;
+  // dinheiro na mão: a parte da venda paga em dinheiro x o que a cliente entregou (falta ou troco)
+  const cashPart = sumPaid(cart.payments.filter((p) => p.method === PaymentMethod.CASH).map((p) => p.amount));
+  const cashReceivedValue = cashReceived ? parseMoneyInput(cashReceived) : null;
+  const cash = cashDelivery(cashPart, cashReceivedValue);
 
-    const received = parseMoneyInput(cashReceived);
-    const cashPayments = cart.payments
-      .filter(p => p.method === 'cash')
-      .reduce((sum, p) => sum + p.amount, 0);
-
-    return Math.max(0, received - cashPayments);
+  /** A cliente deu menos em dinheiro: vira pagamento em 2 meios já com o que ela entregou, sem digitar de novo. */
+  const splitCashShort = () => {
+    if (!cashReceivedValue) return;
+    cart.clearPayments();
+    setPendingCreditCard(false);
+    setPendingFiado(false);
+    setPendingTerminal(false);
+    setIsMixedMode(true);
+    setSelectedMethod(null);
+    cart.addPayment(PaymentMethod.CASH, cashReceivedValue, 1);
+    setPaymentAmount('');
+    haptics.selection();
   };
 
   /**
@@ -867,8 +865,8 @@ export default function CheckoutScreen() {
         saleData.customer_id = cart.customer_id;
       }
 
-      // Calcular troco antes de limpar o carrinho
-      const change = Math.max(0, -remainingToPay);
+      // troco: guardado antes de limpar o carrinho (é o que a cliente entregou menos a parte em dinheiro)
+      const change = cash.change;
 
       // Venda de um envio condicional: UMA chamada que cria a venda das peças que ficaram E devolve ao estoque as que
       // não foram vendidas (tudo ou nada: se o pagamento falhar, nada é gravado e o envio continua aberto).
@@ -919,8 +917,10 @@ export default function CheckoutScreen() {
               haptics.error();
               const detail = error?.response?.data?.detail ?? error?.message;
               const text = typeof detail === 'string' && detail ? detail : 'Erro ao concluir o envio.';
-              // com resposta do servidor nada foi gravado; sem resposta (rede) pode ter concluído e só a resposta se perdeu
-              const tail = error?.response
+              // recusa do servidor (4xx): nada foi gravado. Rede caída ou erro 5xx: pode ter concluído e só a resposta se perdeu.
+              // O interceptor do api.ts entrega `status` no erro, não `response`.
+              const refused = error?.status >= 400 && error?.status < 500;
+              const tail = refused
                 ? '\n\nNada foi salvo: o envio continua aberto e as peças continuam como estavam.'
                 : '\n\nNão deu para confirmar. Veja em Condicionais se o envio foi concluído antes de tentar de novo.';
               setDialog({
@@ -1311,33 +1311,21 @@ export default function CheckoutScreen() {
                           return;
                         }
 
-                        // Cartão de débito: sempre via maquininha Cielo — envia direto (sem parcelas)
+                        // Débito, dinheiro e PIX: tocar numa forma troca o pagamento pelo total dela (com o desconto dela).
+                        // Antes o débito somava em cima do pagamento anterior e abria "Pagamento completo".
+                        setPendingCreditCard(false);
+                        setPendingTerminal(false);
+                        setSelectedMethod(paymentMethod);
                         if (paymentMethod === PaymentMethod.DEBIT_CARD) {
-                          if (cart.payments.length > 0) cart.clearPayments();
-                          setPendingCreditCard(false);
-                          setPendingTerminal(false);
-                          setSelectedMethod(paymentMethod);
+                          // débito: maquininha Cielo, sem parcelas
                           setTerminalPaymentType('debit_card');
                           setTerminalInstallments(1);
                           loadTerminals();
-                          handleAddDirectPayment(paymentMethod);
-                          return;
                         }
-
-                        // Outros métodos: fechar pickers se abertos
-                        setPendingCreditCard(false);
-                        setPendingTerminal(false);
-                        const totalWithDiscount = calculateTotalWithDiscount(paymentMethod);
-
-                        if (cart.payments.length > 0 && !isSelected) {
-                          cart.clearPayments();
-                          cart.addPayment(paymentMethod, totalWithDiscount, 1);
-                          setSelectedMethod(paymentMethod);
-                          haptics.success();
-                        } else {
-                          setSelectedMethod(paymentMethod);
-                          handleAddDirectPayment(paymentMethod);
-                        }
+                        cart.clearPayments();
+                        const value = calculateTotalWithDiscount(paymentMethod);
+                        if (value > 0) cart.addPayment(paymentMethod, value, 1);
+                        haptics.success();
                       }}
                       accessibilityRole="radio"
                       accessibilityState={{ selected: isSelected, checked: isSelected }}
@@ -1416,7 +1404,8 @@ export default function CheckoutScreen() {
                           </Text>
                           {opt.value > 1 && (
                             <Text style={[styles.installmentChipSub, fiadoInstallments === opt.value && styles.installmentChipSubActive]}>
-                              {formatCurrency(total / opt.value)}
+                              {/* a parcela de verdade (a sobra dos centavos vai na última, como o servidor grava) */}
+                              {formatCurrency(splitAmount(total, opt.value)[0])}
                             </Text>
                           )}
                         </TouchableOpacity>
@@ -1776,10 +1765,33 @@ export default function CheckoutScreen() {
                 />
               </View>
 
-              {!!cashReceived && (
+              {!!cashReceived && cash.short <= 0 && (
                 <View style={styles.changeContainer}>
                   <Text style={styles.changeLabel}>Troco:</Text>
-                  <Money style={styles.changeValue} value={Number(calculateChange())} />
+                  <Money style={styles.changeValue} value={cash.change} />
+                </View>
+              )}
+
+              {cash.short > 0 && (
+                <View style={styles.cashShortBox} accessibilityLiveRegion="polite">
+                  <Text style={styles.cashShortText}>
+                    Faltam {formatCurrency(cash.short)} em dinheiro
+                  </Text>
+                  <Text style={styles.cashShortHint}>
+                    {isMixedMode
+                      ? `A parte em dinheiro desta venda é ${formatCurrency(cashPart)}. Confira o valor entregue ou mude essa parte.`
+                      : 'Confira o valor entregue. Se o resto vai de outro jeito, divida o pagamento.'}
+                  </Text>
+                  {!isMixedMode && !!cashReceivedValue && (
+                    <AppButton
+                      variant="outlined"
+                      size="md"
+                      fullWidth
+                      icon="swap-horizontal-outline"
+                      label="Pagar o resto de outro jeito"
+                      onPress={splitCashShort}
+                    />
+                  )}
                 </View>
               )}
             </View>
@@ -1796,8 +1808,8 @@ export default function CheckoutScreen() {
               <View style={styles.discountBannerContent}>
                 <Ionicons name="pricetag" size={16} color={Colors.light.success} />
                 <Text style={styles.discountBannerText}>
-                  <Text style={styles.discountBannerHighlight}>{appliedDiscount.discount_percentage}% OFF</Text>
-                  {' '}pagando com {appliedDiscount.payment_method.toUpperCase()}
+                  <Text style={styles.discountBannerHighlight}>{discountPercentText(appliedDiscount.discount_percentage)} de desconto</Text>
+                  {' '}pagando com {getPaymentMethodLabel(appliedDiscount.payment_method as PaymentMethod)}
                 </Text>
               </View>
               <Text style={styles.discountBannerAmount}>
@@ -1862,7 +1874,7 @@ export default function CheckoutScreen() {
                 {appliedDiscount && (
                   <View style={styles.summaryRow}>
                     <Text style={[styles.summaryLabel, styles.discountText]}>
-                      Desconto {appliedDiscount.payment_method.toUpperCase()} ({appliedDiscount.discount_percentage}%)
+                      Desconto no {getPaymentMethodLabel(appliedDiscount.payment_method as PaymentMethod)} ({discountPercentText(appliedDiscount.discount_percentage)})
                     </Text>
                     <Text style={[styles.summaryValue, styles.discountText]}>
                       - {formatCurrency((cart.total * appliedDiscount.discount_percentage) / 100)}
@@ -1901,7 +1913,8 @@ export default function CheckoutScreen() {
 
 </>);
   const saving = loading || processReturnMutation.isPending;
-  const canConfirm = cart.items.length > 0 && remainingToPay <= 0 && !saving;
+  // dinheiro entregue menor que a parte em dinheiro não confirma (gravaria dinheiro que não entrou no caixa)
+  const canConfirm = cart.items.length > 0 && remainingToPay <= 0 && cash.short <= 0 && !saving;
   // 2. Total junto do botão: barra fixa no celular, fim da coluna da direita no notebook
   const confirmBlock = (
     <View style={[styles.footer, isDesktop && styles.footerDesk]}>
@@ -2350,6 +2363,21 @@ const createStyles = (brand: string) => StyleSheet.create({
     fontSize: theme.fontSize.xl,
     fontWeight: '700',
     color: Colors.light.success,
+  },
+  cashShortBox: {
+    backgroundColor: Colors.light.errorLight,
+    borderRadius: 8,
+    padding: 16,
+    gap: 8,
+  },
+  cashShortText: {
+    fontSize: theme.fontSize.base,
+    fontWeight: theme.fontWeight.bold,
+    color: Colors.light.errorDark,
+  },
+  cashShortHint: {
+    fontSize: theme.fontSize.sm,
+    color: Colors.light.text,
   },
   totalsCard: {
     backgroundColor: Colors.light.background,

@@ -22,6 +22,16 @@ export function exceedsBalance(amount: number, balance: number): boolean {
   return toCents(amount) > toCents(balance);
 }
 
+/**
+ * Dinheiro na mão: a parte da venda paga em dinheiro x o que a cliente entregou. `received` null = campo em branco
+ * (o lojista não quis contar troco). `short` é o que falta para cobrir a parte em dinheiro; `change` é o troco.
+ */
+export function cashDelivery(cashPart: number, received: number | null): { short: number; change: number } {
+  if (received === null || !Number.isFinite(received) || toCents(cashPart) <= 0) return { short: 0, change: 0 };
+  const diff = toCents(cashPart) - toCents(received);
+  return diff > 0 ? { short: diff / 100, change: 0 } : { short: 0, change: Math.abs(diff) / 100 };
+}
+
 /** Os pagamentos já cobrem o total? */
 export function coversTotal(total: number, paid: number): boolean {
   return toCents(paid) >= toCents(total);

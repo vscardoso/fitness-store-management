@@ -15,11 +15,12 @@ import EmptyState from '@/components/ui/EmptyState';
 import PeriodFilter from '@/components/PeriodFilter';
 import { usePeriodFilter } from '@/hooks/usePeriodFilter';
 import { useBrandingColors } from '@/store/brandingStore';
-import { getSales } from '@/services/saleService';
+import { getSales, getSalesPeriodSummary } from '@/services/saleService';
 import { formatCurrency, formatDateTime, parseApiDate } from '@/utils/format';
 import { VALUE_COLORS } from '@/constants/Colors';
 import { saleCodes, saleCodesText } from '@/utils/saleCodes';
 import { exchangeOriginText } from '@/utils/saleListView';
+import { saleRefundView } from '@/utils/saleRefund';
 import type { Sale } from '@/types';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 
@@ -63,11 +64,20 @@ export default function DesktopSalesTable() {
   });
   const sales = data ?? [];
 
+  // total do período: a mesma conta do servidor que o celular e o Início usam (vendido menos devolvido).
+  // Somar a lista aqui pulava a venda com devolução parcial.
+  const { data: summary, isError: summaryFailed } = useQuery({
+    queryKey: ['sales', 'period-summary', range],
+    queryFn: () => getSalesPeriodSummary(range.start_date, range.end_date),
+  });
+
+  const waiting = summaryFailed ? 'não carregou' : '...';
+
   const counts = useMemo(() => {
-    const c = { completed: 0, pending: 0, cancelled: 0, refunded: 0, revenue: 0 };
+    const c = { completed: 0, pending: 0, cancelled: 0, refunded: 0 };
     for (const s of sales) {
       const st = s.status as string; // o servidor também devolve 'refunded' (venda devolvida por inteiro)
-      if (st === 'completed') { c.completed++; c.revenue += Number(s.total_amount); }
+      if (st === 'completed') c.completed++;
       else if (st === 'pending') c.pending++;
       else if (st === 'cancelled') c.cancelled++;
       else c.refunded++;
@@ -140,8 +150,18 @@ export default function DesktopSalesTable() {
     },
     {
       key: 'total', title: 'Total', flex: 1.2, minWidth: 90, align: 'right',
-      sortValue: (s) => Number(s.total_amount),
-      render: (s) => <Text style={styles.total}>{formatCurrency(Number(s.total_amount))}</Text>,
+      // o valor da linha é o que a loja ficou (igual ao celular): venda menos o que foi devolvido
+      sortValue: (s) => saleRefundView(s, formatCurrency).amount,
+      render: (s) => {
+        const view = saleRefundView(s, formatCurrency);
+        return (
+          <View style={{ alignItems: 'flex-end', gap: 1 }}>
+            <Text style={[styles.total, view.negative && { color: VALUE_COLORS.negative }]}>{formatCurrency(view.amount)}</Text>
+            {/* a coluna é estreita: a frase inteira do celular cortava o valor; a situação ao lado já diz se foi devolução */}
+            {view.kind !== 'normal' && <Text style={[styles.sub, { textAlign: 'right' }]}>era {formatCurrency(Number(s.total_amount))}</Text>}
+          </View>
+        );
+      },
     },
     {
       key: 'status', title: 'Situação', flex: 1.2, minWidth: 96, align: 'center',
@@ -167,7 +187,7 @@ export default function DesktopSalesTable() {
   const header = (
     <PageHeader
       title="Vendas"
-      subtitle={isLoading ? 'Carregando...' : `${sales.length} ${sales.length === 1 ? 'venda' : 'vendas'} no período`}
+      subtitle={pf.label}
       rightActions={[{ icon: 'cart-outline', onPress: () => router.push('/(tabs)/sale') }]}
     />
   );
@@ -207,16 +227,21 @@ export default function DesktopSalesTable() {
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         <View style={styles.summaryRow}>
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryLabel}>Vendas concluídas</Text>
-            <Text style={styles.summaryValue}>{counts.completed}</Text>
+            <Text style={styles.summaryLabel}>Vendido no período</Text>
+            <Text style={[styles.summaryValue, { color: colors.primary }]}>{summary ? formatCurrency(summary.revenue) : waiting}</Text>
+            {!!summary && summary.returns_count > 0 && (
+              <Text style={styles.sub}>
+                já sem {summary.returns_count} {summary.returns_count === 1 ? 'devolução' : 'devoluções'} ({formatCurrency(summary.refunds)})
+              </Text>
+            )}
           </View>
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryLabel}>Soma das concluídas</Text>
-            <Text style={[styles.summaryValue, { color: colors.primary }]}>{formatCurrency(counts.revenue)}</Text>
+            <Text style={styles.summaryLabel}>Vendas</Text>
+            <Text style={styles.summaryValue}>{summary ? summary.sales_count : waiting}</Text>
           </View>
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryLabel}>Venda média</Text>
-            <Text style={styles.summaryValue}>{formatCurrency(counts.completed ? counts.revenue / counts.completed : 0)}</Text>
+            <Text style={styles.summaryLabel}>Ticket médio</Text>
+            <Text style={styles.summaryValue}>{summary ? formatCurrency(summary.average_ticket) : waiting}</Text>
           </View>
         </View>
 
