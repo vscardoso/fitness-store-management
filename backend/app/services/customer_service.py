@@ -3,12 +3,17 @@ Serviço de gerenciamento de clientes.
 """
 from typing import Dict, List, Optional
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.customer import Customer
 from app.repositories.customer_repository import CustomerRepository
 from app.repositories.sale_repository import SaleRepository
 from app.schemas.customer import CustomerCreate, CustomerUpdate
+
+
+class CustomerHasPending(ValueError):
+    """A cliente ainda tem algo a acertar com a loja (crediário ou peças em condicional) e não pode ser excluída."""
 
 
 class CustomerService:
@@ -115,7 +120,11 @@ class CustomerService:
                     if existing and existing.id != customer_id:
                         raise ValueError(f"CPF/Documento {update_dict['document_number']} já cadastrado")
             
-            # Atualizar atributos
+            # Desativar pela edição segue a mesma regra de excluir
+            if update_dict.get('is_active') is False and customer.is_active:
+                await self.ensure_nothing_pending(customer_id, tenant_id)
+
+            # Atualizar atributos (campo enviado como null apaga o dado; campo ausente fica como está)
             for key, value in update_dict.items():
                 setattr(customer, key, value)
             
@@ -127,6 +136,37 @@ class CustomerService:
             await self.db.rollback()
             raise e
     
+    async def ensure_nothing_pending(self, customer_id: int, tenant_id: int) -> None:
+        """
+        Recusa tirar do cadastro quem deve no crediário ou está com peças da loja: a dívida ficava na lista sem a ficha
+        (telefone, endereço) de quem deve.
+
+        Raises:
+            CustomerHasPending: com a frase pronta para a tela
+        """
+        from app.models.conditional_shipment import ConditionalShipment
+        from app.services.customer_privacy_service import OPEN_SHIPMENT_STATUSES
+        from app.services.monthly_report_service import brl
+        from app.services.receivable_service import ReceivableService
+
+        debt = (await ReceivableService(self.db).summary(tenant_id, customer_id=customer_id))["open_total"]
+        if debt > 0:
+            raise CustomerHasPending(
+                f"Esta cliente ainda deve {brl(debt)} no crediário. Acerte as parcelas em Crediário antes de excluir."
+            )
+        shipment = (await self.db.execute(
+            select(ConditionalShipment.id).where(
+                ConditionalShipment.tenant_id == tenant_id,
+                ConditionalShipment.customer_id == customer_id,
+                ConditionalShipment.is_active == True,  # noqa: E712
+                ConditionalShipment.status.in_(OPEN_SHIPMENT_STATUSES),
+            ).order_by(ConditionalShipment.id).limit(1)
+        )).scalar_one_or_none()
+        if shipment is not None:
+            raise CustomerHasPending(
+                f"Esta cliente está com o envio condicional #{shipment} em aberto. Finalize ou cancele o envio antes de excluir."
+            )
+
     async def delete_customer(self, customer_id: int, tenant_id: int) -> bool:
         """
         Deleta um cliente (soft delete).
@@ -154,6 +194,8 @@ class CustomerService:
                     "Não é possível deletar."
                 )
             
+            await self.ensure_nothing_pending(customer_id, tenant_id)
+
             # Soft delete
             customer.is_active = False
             

@@ -20,13 +20,33 @@ import { useUpdateCustomer } from '@/hooks';
 import { getCustomerById } from '@/services/customerService';
 import { searchCep } from '@/services/cepService';
 import { phoneMask, cpfMask, cepMask, dateMask, isValidDate } from '@/utils/masks';
+import { parseApiError } from '@/utils/apiError';
+import { customerChanges, type CustomerForm } from '@/utils/customerForm';
+import type { Customer } from '@/types';
 import { Colors, theme, VALUE_COLORS } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
-import type { CustomerUpdate } from '@/types';
 import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import FormGrid from '@/components/layout/FormGrid';
 import ScreenLoader from '@/components/ui/ScreenLoader';
+import EmptyState from '@/components/ui/EmptyState';
+
+/** O cadastro como aparece nos campos da tela. */
+function customerToForm(c: Customer): CustomerForm {
+  return {
+    fullName: c.full_name || '',
+    phone: c.phone ? phoneMask(c.phone) : '',
+    email: c.email || '',
+    cpf: c.document_number ? cpfMask(c.document_number) : '',
+    birthDate: c.birth_date ? c.birth_date.split('T')[0].split('-').reverse().join('/') : '',
+    address: c.address || '',
+    addressNumber: c.address_number || '',
+    neighborhood: c.neighborhood || '',
+    city: c.city || '',
+    state: c.state || '',
+    zipCode: c.zip_code ? cepMask(c.zip_code) : '',
+  };
+}
 
 export default function EditCustomerScreen() {
   const desktopContent = useDesktopContentStyle();
@@ -60,29 +80,28 @@ export default function EditCustomerScreen() {
   const [showCepDialog,     setShowCepDialog]     = useState(false);
 
   // ── Query: buscar cliente ──
-  const { data: customer, isLoading: loadingCustomer } = useQuery({
+  const { data: customer, isError: customerFailed, refetch: reloadCustomer } = useQuery({
     queryKey: ['customer', customerId],
     queryFn: () => getCustomerById(customerId),
     enabled: isValidId,
+    meta: { ownError: true },
   });
 
   // ── Preencher form com dados do cliente ──
   useEffect(() => {
     if (customer) {
-      setFullName(customer.full_name || '');
-      setEmail(customer.email || '');
-      setPhone(customer.phone ? phoneMask(customer.phone) : '');
-      setCpf(customer.document_number ? cpfMask(customer.document_number) : '');
-      if (customer.birth_date) {
-        const [year, month, day] = customer.birth_date.split('T')[0].split('-');
-        setBirthDate(`${day}/${month}/${year}`);
-      }
-      setAddress(customer.address || '');
-      setAddressNumber(customer.address_number || '');
-      setNeighborhood(customer.neighborhood || '');
-      setCity(customer.city || '');
-      setState(customer.state || '');
-      setZipCode(customer.zip_code ? cepMask(customer.zip_code) : '');
+      const f = customerToForm(customer);
+      setFullName(f.fullName);
+      setEmail(f.email);
+      setPhone(f.phone);
+      setCpf(f.cpf);
+      setBirthDate(f.birthDate);
+      setAddress(f.address);
+      setAddressNumber(f.addressNumber);
+      setNeighborhood(f.neighborhood);
+      setCity(f.city);
+      setState(f.state);
+      setZipCode(f.zipCode);
     }
   }, [customer]);
 
@@ -97,10 +116,11 @@ export default function EditCustomerScreen() {
       const cepData = await searchCep(cleanCep);
       setLoadingCep(false);
       if (cepData) {
-        setAddress(cepData.logradouro || '');
-        setNeighborhood(cepData.bairro || '');
-        setCity(cepData.localidade || '');
-        setState(cepData.uf || '');
+        // CEP de cidade inteira vem sem rua e sem bairro: não apaga o que já estava escrito
+        setAddress((cur) => cepData.logradouro || cur);
+        setNeighborhood((cur) => cepData.bairro || cur);
+        setCity((cur) => cepData.localidade || cur);
+        setState((cur) => cepData.uf || cur);
       } else {
         setShowCepDialog(true);
       }
@@ -121,37 +141,23 @@ export default function EditCustomerScreen() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const formatDateToISO = (date: string): string => {
-    const [day, month, year] = date.split('/');
-    return `${year}-${month}-${day}`;
-  };
-
   // ── Submit ──
   const handleSubmit = () => {
+    if (!customer) return;
     if (!validateForm()) {
       setErrorMessage('Preencha todos os campos obrigatórios corretamente');
       setShowErrorDialog(true);
       return;
     }
-    const customerData: CustomerUpdate = {
-      full_name:       fullName.trim(),
-      phone:           phone.replace(/\D/g, ''),
-      email:           email.trim() || undefined,
-      document_number: cpf ? cpf.replace(/\D/g, '') : undefined,
-      birth_date:      birthDate ? formatDateToISO(birthDate) : undefined,
-      address:         address.trim() || undefined,
-      address_number:  addressNumber.trim() || undefined,
-      neighborhood:    neighborhood.trim() || undefined,
-      city:            city.trim() || undefined,
-      state:           state.trim() || undefined,
-      zip_code:        zipCode ? zipCode.replace(/\D/g, '') : undefined,
-    };
+    const customerData = customerChanges(customerToForm(customer), {
+      fullName, phone, email, cpf, birthDate, address, addressNumber, neighborhood, city, state, zipCode,
+    });
     updateMutation.mutate(
       { id: customerId, data: customerData },
       {
         onSuccess: () => setShowSuccessDialog(true),
         onError: (error: any) => {
-          setErrorMessage(error?.response?.data?.detail || error.message || 'Erro ao atualizar cliente');
+          setErrorMessage(parseApiError(error) || 'Não foi possível salvar.');
           setShowErrorDialog(true);
         },
       }
@@ -169,9 +175,17 @@ export default function EditCustomerScreen() {
     );
   }
 
-  if (loadingCustomer || !customer) {
+  // cliente excluída ou sem internet: antes ficava "Carregando..." para sempre
+  if (!customer) {
+    if (!customerFailed) return <ScreenLoader message="Carregando..." />;
     return (
-      <ScreenLoader message="Carregando..." />
+      <View style={styles.container}>
+        <PageHeader title="Editar Cliente" showBackButton onBack={goBack} />
+        <EmptyState type="error" title="Não deu para abrir esta cliente"
+          description="Ela pode ter sido excluída, ou a internet caiu."
+          actionLabel="Tentar de novo" actionIcon="refresh" onAction={() => reloadCustomer()}
+          secondaryActionLabel="Voltar" onSecondaryAction={goBack} />
+      </View>
     );
   }
 
@@ -429,6 +443,7 @@ export default function EditCustomerScreen() {
         title="Sucesso!"
         message="Cliente atualizado com sucesso!"
         confirmText="OK"
+        cancelText=""
         onConfirm={() => { setShowSuccessDialog(false); router.replace(`/customers/${customerId}` as any); }}
         onCancel={() => { setShowSuccessDialog(false); router.replace(`/customers/${customerId}` as any); }}
         type="success"
@@ -441,6 +456,7 @@ export default function EditCustomerScreen() {
         title="Erro"
         message={errorMessage}
         confirmText="OK"
+        cancelText=""
         onConfirm={() => setShowErrorDialog(false)}
         onCancel={() => setShowErrorDialog(false)}
         type="danger"

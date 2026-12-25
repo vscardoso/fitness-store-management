@@ -23,7 +23,7 @@ from typing import List, Optional
 
 from app.core.database import get_db
 from app.schemas.customer import CustomerCreate, CustomerUpdate, CustomerResponse
-from app.services.customer_service import CustomerService
+from app.services.customer_service import CustomerHasPending, CustomerService
 from app.repositories.customer_repository import CustomerRepository
 from app.api.deps import get_current_active_user, get_current_tenant_id
 from app.models.user import User
@@ -446,6 +446,7 @@ async def delete_customer(
     Raises:
         HTTPException 401: Se usuário não estiver autenticado
         HTTPException 404: Se cliente não for encontrado
+        HTTPException 409: Se ela deve no crediário ou está com envio condicional em aberto
         HTTPException 500: Se houver erro ao deletar cliente
         
     Example:
@@ -469,6 +470,8 @@ async def delete_customer(
                 detail=f"Cliente com ID {customer_id} não encontrado"
             )
         
+        await CustomerService(db).ensure_nothing_pending(customer_id, tenant_id)
+
         # Soft delete
         await customer_repo.update(db, id=customer_id, obj_in={'is_active': False})
         await privacy.log_access(db, "CUSTOMER_DELETED", tenant_id=tenant_id, user=current_user,
@@ -477,6 +480,8 @@ async def delete_customer(
         
     except HTTPException:
         raise
+    except CustomerHasPending as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

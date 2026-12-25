@@ -65,9 +65,12 @@ export default function ReceivablesScreen() {
   const customerFilter = params.customer ? Number(params.customer) : undefined;
 
   const [filter, setFilter] = useState<ReceivableFilter>('open');
-  const { data, isLoading, refetch, isRefetching } = useQuery({
+  const { data, isError, isPlaceholderData, refetch, isRefetching } = useQuery({
     queryKey: ['receivables', filter, customerFilter ?? null],
     queryFn: () => listReceivables(filter, customerFilter),
+    // trocar de filtro mantém o resumo na tela (ele é o mesmo em todos os filtros da mesma cliente); a lista espera a nova
+    placeholderData: (prev, q) => (q?.queryKey[2] === (customerFilter ?? null) ? prev : undefined),
+    meta: { ownError: true },
   });
 
   const [receiving, setReceiving] = useState<{ customerId: number; name: string; method: ReceiveMethod; day: Date | undefined } | null>(null);
@@ -84,17 +87,21 @@ export default function ReceivablesScreen() {
   const [pickCustomer, setPickCustomer] = useState(false);
   const [sheetError, setSheetError] = useState('');
 
-  const { data: payments } = useQuery({
+  const { data: payments, isError: paymentsFailed, refetch: reloadPayments } = useQuery({
     queryKey: ['receivable-payments', history?.id],
     queryFn: () => listReceivablePayments(history!.id),
     enabled: !!history,
+    meta: { ownError: true },
   });
 
   // todas as parcelas em aberto da cliente (a lista da tela pode estar filtrada em "Vencidas"), para escolher em quais ela pagou
-  const { data: customerOpen } = useQuery({
-    queryKey: ['receivables', 'open', receiving?.customerId ?? null],
+  // chave própria: com o painel fechado ela era igual à da lista ('open', null) e a lista parava de recarregar depois de
+  // cancelar, desfazer ou lançar
+  const { data: customerOpen, isError: customerOpenFailed, refetch: reloadCustomerOpen } = useQuery({
+    queryKey: ['receivables', 'customer-open', receiving?.customerId ?? null],
     queryFn: () => listReceivables('open', receiving!.customerId),
     enabled: !!receiving,
+    meta: { ownError: true },
   });
   const parcels = useMemo(() => openParcels(customerOpen?.items), [customerOpen]);
   const contracts = useMemo(() => groupByContract(parcels), [parcels]);
@@ -194,6 +201,8 @@ export default function ReceivablesScreen() {
   }, [data, filter]);
 
   const s = data?.summary;
+  // sem resposta do servidor não existe número para mostrar: zero aqui parecia "ninguém deve nada"
+  const loadFailed = isError && !data;
   const today = new Date();
   const todayDay = todayIso(today);
   const overdueTotal = s?.overdue_total ?? 0;
@@ -204,17 +213,17 @@ export default function ReceivablesScreen() {
   };
 
   // Resumo: o que as clientes devem; embaixo, lado a lado, o que já venceu e o que vence nos próximos 7 dias
-  const hero = (
+  const hero = !s ? null : (
     <View style={styles.hero} testID="fiado-resumo">
       <Text style={[styles.eyebrow, styles.center]}>A RECEBER</Text>
       <View style={styles.heroTop}>
-        <FitText style={styles.big} minSize={20}>{formatCurrency(s?.open_total ?? 0)}</FitText>
-        <Text style={[styles.itemSub, styles.center]}>{(s?.customers ?? 0) === 1 ? '1 cliente' : `${s?.customers ?? 0} clientes`} · {(s?.installments ?? 0) === 1 ? '1 parcela em aberto' : `${s?.installments ?? 0} parcelas em aberto`}</Text>
+        <FitText style={styles.big} minSize={20}>{formatCurrency(s.open_total)}</FitText>
+        <Text style={[styles.itemSub, styles.center]}>{plural(s.customers, 'cliente', 'clientes')} · {plural(s.installments, 'parcela em aberto', 'parcelas em aberto')}</Text>
         {!!split && <Text style={[styles.itemSub, styles.center]} testID="fiado-origem">{split}</Text>}
       </View>
       <View style={styles.stats}>
         <StatTile label="Vencido" value={overdueTotal} color={Colors.light.errorDark} />
-        <StatTile label="Vence em 7 dias" value={s?.due_this_week ?? 0} color={Colors.light.warningDark} />
+        <StatTile label="Vence em 7 dias" value={s.due_this_week} color={Colors.light.warningDark} />
       </View>
       {manager && !customerFilter && (
         <LinkButton icon="add" label="Lançar crediário antigo" color={brand.primary} onPress={startOpening} center />
@@ -305,7 +314,15 @@ export default function ReceivablesScreen() {
     all: { title: 'Nenhum crediário ainda', description: 'Venda no crediário pelo carrinho ou lance um crediário antigo.' },
   };
 
-  const list = isLoading ? <ScreenLoader inline /> : groups.length === 0 ? (
+  // a lista já estava na tela e a atualização falhou (ex.: internet caiu logo depois de cancelar): avisa que pode estar velha
+  const stale = isError && !!data ? (
+    <LoadFail text="Não deu para atualizar agora. O que está na tela pode ter mudado." onRetry={() => refetch()} color={brand.primary} testID="fiado-desatualizado" />
+  ) : null;
+
+  const list = loadFailed ? (
+    <EmptyState type="error" title="Não deu para carregar o crediário" description="Confira a internet e tente de novo. Nada foi apagado."
+      actionLabel="Tentar de novo" actionIcon="refresh" onAction={() => refetch()} />
+  ) : !data || isPlaceholderData ? <ScreenLoader inline /> : groups.length === 0 ? (
     <EmptyState
       icon="book-outline"
       title={EMPTY[filter].title}
@@ -341,13 +358,14 @@ export default function ReceivablesScreen() {
         {isDesktop ? (
           <View style={styles.columns}>
             <View style={styles.sideCol}>{hero}{todo}{filters}</View>
-            <View style={styles.listCol}>{list}</View>
+            <View style={styles.listCol}>{stale}{list}</View>
           </View>
         ) : (
           <>
             {hero}
             {todo}
             {filters}
+            {stale}
             {list}
           </>
         )}
@@ -361,7 +379,9 @@ export default function ReceivablesScreen() {
         {!!receiving && (
           <View style={{ gap: 10 }}>
             {!!sheetError && <Text style={styles.error}>{sheetError}</Text>}
-            {!customerOpen ? <ScreenLoader inline /> : parcels.length === 0 ? (
+            {!customerOpen && customerOpenFailed ? (
+              <LoadFail text="Não deu para carregar as parcelas dela." onRetry={() => reloadCustomerOpen()} color={brand.primary} />
+            ) : !customerOpen ? <ScreenLoader inline /> : parcels.length === 0 ? (
               <Text style={styles.itemSub}>Esta cliente não tem parcela em aberto.</Text>
             ) : (
               <View style={{ gap: 10 }} testID="fiado-escolha">
@@ -447,7 +467,9 @@ export default function ReceivablesScreen() {
               )}
             </View>
           )}
-          {payments === undefined ? <ScreenLoader inline /> : (
+          {payments === undefined && paymentsFailed ? (
+            <LoadFail text="Não deu para carregar os recebimentos." onRetry={() => reloadPayments()} color={brand.primary} />
+          ) : payments === undefined ? <ScreenLoader inline /> : (
             <View style={{ gap: 8 }}>
               {payments.map((p) => (
                 <View key={p.id} style={styles.payCard} testID={`fiado-recebimento-${p.id}`}>
@@ -560,6 +582,17 @@ function LinkButton({ label, icon, color, onPress, center, testID }: { label: st
   );
 }
 
+/** Falha ao buscar no servidor: diz o que não carregou e deixa tentar de novo (nunca um zero no lugar). */
+function LoadFail({ text, onRetry, color, testID }: { text: string; onRetry: () => void; color: string; testID?: string }) {
+  return (
+    <View style={styles.loadFail} testID={testID}>
+      <Ionicons name="alert-circle-outline" size={20} color={Colors.light.warningDark} />
+      <Text style={styles.loadFailText}>{text}</Text>
+      <LinkButton label="Tentar de novo" color={color} onPress={onRetry} />
+    </View>
+  );
+}
+
 /** Ícone da forma como a cliente pagou (só enfeite: o texto da forma está sempre escrito ao lado). */
 function methodIcon(method: string): React.ComponentProps<typeof Ionicons>['name'] {
   if (method === 'cash') return 'cash-outline';
@@ -574,7 +607,7 @@ function StatTile({ label, value, color }: { label: string; value: number; color
   return (
     <View style={styles.stat}>
       <Text style={styles.statLabel}>{label}</Text>
-      <FitText style={[styles.statValue, { color: value > 0 ? color : Colors.light.textSecondary }]} minSize={11}>{formatCurrency(value)}</FitText>
+      <FitText style={[styles.statValue, { color: value > 0 ? color : Colors.light.textSecondary }]} minSize={12}>{formatCurrency(value)}</FitText>
     </View>
   );
 }
@@ -595,9 +628,11 @@ const styles = StyleSheet.create({
   sideCol: { width: 360, gap: 12 },
   listCol: { flex: 1, gap: 12, minWidth: 0 },
   hero: { backgroundColor: Colors.light.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: Colors.light.border, gap: 8 },
-  eyebrow: { fontSize: 11, fontWeight: theme.fontWeight.extrabold, letterSpacing: 1, color: Colors.light.textSecondary },
+  eyebrow: { fontSize: 12, fontWeight: theme.fontWeight.extrabold, letterSpacing: 1, color: Colors.light.textSecondary },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   todo: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.light.warningLight, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: Colors.light.warning },
+  loadFail: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, backgroundColor: Colors.light.warningLight, borderRadius: 12, padding: 12 },
+  loadFailText: { flexGrow: 1, flexShrink: 1, flexBasis: 180, fontSize: 13, color: Colors.light.text },
   todoTitle: { fontSize: 14, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
   label: { fontSize: 13, fontWeight: theme.fontWeight.bold, color: Colors.light.textSecondary },
   big: { fontSize: 28, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
@@ -616,7 +651,7 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 13, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
   itemSub: { fontSize: 12, color: Colors.light.textSecondary },
   amount: { fontSize: 15, fontWeight: theme.fontWeight.extrabold, color: Colors.light.text },
-  caption: { fontSize: 11, color: Colors.light.textSecondary },
+  caption: { fontSize: 12, color: Colors.light.textSecondary },
   amountCanceled: { color: Colors.light.textTertiary, textDecorationLine: 'line-through' },
   itemActions: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   error: { color: Colors.light.error, fontWeight: theme.fontWeight.semibold },

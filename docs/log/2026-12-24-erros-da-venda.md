@@ -1,7 +1,7 @@
 # 24/12/2026: erros da venda
 
 Pedido do Victor: arrumar os erros de venda achados na varredura de telas, sem quebrar o pagamento com 2 meios.
-Situação: publicação autorizada pelo Victor em 24/12/2026. Só app; nada mudou no servidor nem no banco.
+Situação: em produção desde 24/12/2026, 12:34 (commit 3085d51d), conferido no arquivo publicado. Só app; nada mudou no servidor nem no banco.
 
 ## O que mudou
 

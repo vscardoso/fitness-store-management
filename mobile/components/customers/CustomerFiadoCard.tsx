@@ -16,11 +16,24 @@ import { plural } from '@/utils/plural';
 export default function CustomerFiadoCard({ customerId }: { customerId: number }) {
   const router = useRouter();
   const brand = useBrandingColors();
-  const { data } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ['receivables', 'summary', customerId],
     queryFn: () => getReceivableSummary(customerId),
     enabled: customerId > 0,
+    meta: { ownError: true },
   });
+  // sem resposta não dá para dizer que ela não deve nada: o cartão sumia e parecia "sem dívida"
+  if (isError && !data) {
+    return (
+      <TouchableOpacity style={styles.card} accessibilityRole="button" onPress={() => refetch()}>
+        <Ionicons name="alert-circle-outline" size={22} color={Colors.light.warningDark} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Não deu para ver o crediário dela</Text>
+          <Text style={styles.sub}>Toque para tentar de novo</Text>
+        </View>
+      </TouchableOpacity>
+    );
+  }
   if (!data || data.open_total <= 0) return null;
   const overdue = data.overdue_total > 0;
   return (

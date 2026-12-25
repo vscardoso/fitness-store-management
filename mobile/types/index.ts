@@ -535,18 +535,19 @@ export interface CustomerCreate {
   zip_code?: string;
 }
 
+/** Campo ausente fica como está; `null` apaga o dado do cadastro. */
 export interface CustomerUpdate {
   full_name?: string;
-  email?: string;
+  email?: string | null;
   phone?: string;
-  document_number?: string;
-  birth_date?: string;
-  address?: string;
-  address_number?: string;
-  neighborhood?: string;
-  city?: string;
-  state?: string;
-  zip_code?: string;
+  document_number?: string | null;
+  birth_date?: string | null;
+  address?: string | null;
+  address_number?: string | null;
+  neighborhood?: string | null;
+  city?: string | null;
+  state?: string | null;
+  zip_code?: string | null;
 }
 
 // ============================================

@@ -67,6 +67,7 @@ export default function CustomerDetailsScreen() {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
   const [showErrorDialog, setShowErrorDialog] = useState(false);
+  const [errorDialogTitle, setErrorDialogTitle] = useState('Erro');
   const [errorDialogMessage, setErrorDialogMessage] = useState('');
 
   /**
@@ -99,7 +100,9 @@ export default function CustomerDetailsScreen() {
     },
     onError: (error: any) => {
       setShowDeleteDialog(false);
-      setErrorDialogMessage(error.message || 'Erro ao deletar cliente');
+      // 409: ela deve no crediário ou está com peças da loja; a frase do servidor diz o que acertar antes
+      setErrorDialogTitle(error?.status === 409 ? 'Ainda não dá para excluir' : 'Erro');
+      setErrorDialogMessage(parseApiError(error) || 'Não foi possível excluir.');
       setShowErrorDialog(true);
     },
   });
@@ -211,10 +214,12 @@ export default function CustomerDetailsScreen() {
         rightActions={[
           {
             icon: 'pencil',
+            label: 'Editar cliente',
             onPress: () => router.push(`/customers/edit/${customerId}` as any),
           },
           {
             icon: 'trash',
+            label: 'Excluir cliente',
             onPress: handleDelete,
           },
         ]}
@@ -540,6 +545,7 @@ export default function CustomerDetailsScreen() {
         title="Sucesso!"
         message="Cliente excluído com sucesso!"
         confirmText="OK"
+        cancelText=""
         onConfirm={() => {
           setShowSuccessDialog(false);
           goBack();
@@ -555,9 +561,10 @@ export default function CustomerDetailsScreen() {
       {/* Dialog de Erro */}
       <ConfirmDialog
         visible={showErrorDialog}
-        title="Erro"
+        title={errorDialogTitle}
         message={errorDialogMessage}
         confirmText="OK"
+        cancelText=""
         onConfirm={() => setShowErrorDialog(false)}
         onCancel={() => setShowErrorDialog(false)}
         type="danger"

@@ -77,6 +77,8 @@ export const useUpdateCustomer = () => {
       // Invalida lista e detalhe do cliente
       queryClient.invalidateQueries({ queryKey: ['customers'] });
       queryClient.invalidateQueries({ queryKey: ['customers', variables.id] });
+      // a ficha e o carrinho leem por esta chave: sem isto mostravam o dado antigo por 5 minutos
+      queryClient.invalidateQueries({ queryKey: ['customer', variables.id] });
     },
   });
 };

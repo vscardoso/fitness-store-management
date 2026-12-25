@@ -11,6 +11,7 @@ interface EmptyStateProps {
   title: string;
   description?: string;
   actionLabel?: string;
+  actionIcon?: string;
   onAction?: () => void;
   secondaryActionLabel?: string;
   onSecondaryAction?: () => void;
@@ -32,6 +33,7 @@ export default function EmptyState({
   title,
   description,
   actionLabel,
+  actionIcon = 'plus',
   onAction,
   secondaryActionLabel,
   onSecondaryAction,
@@ -55,7 +57,7 @@ export default function EmptyState({
         </Text>
       )}
       {actionLabel && onAction && (
-        <Button mode="contained" onPress={onAction} style={styles.button} icon="plus">
+        <Button mode="contained" onPress={onAction} style={styles.button} icon={actionIcon}>
           {actionLabel}
         </Button>
       )}
