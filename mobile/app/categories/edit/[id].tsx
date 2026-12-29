@@ -30,6 +30,7 @@ import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 import { titleCaseInput } from '@/utils/format';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import ScreenLoader from '@/components/ui/ScreenLoader';
+import { parseApiError } from '@/utils/apiError';
 
 export default function EditCategoryScreen() {
   const desktopContent = useDesktopContentStyle();
@@ -125,7 +126,7 @@ export default function EditCategoryScreen() {
         id: categoryId,
         data: {
           name: name.trim(),
-          description: description.trim() || undefined,
+          description: description.trim() || null,   // vazio apaga: sem o campo o servidor mantém o texto antigo
           parent_id: parentId ?? null,
         },
       },
@@ -133,8 +134,7 @@ export default function EditCategoryScreen() {
         onSuccess: () => setShowSuccessDialog(true),
         onError: (err: any) => {
           const msg =
-            err?.response?.data?.detail ||
-            'Não foi possível atualizar a categoria. Tente novamente.';
+            parseApiError(err);
           setErrorMessage(msg);
           setShowErrorDialog(true);
         },

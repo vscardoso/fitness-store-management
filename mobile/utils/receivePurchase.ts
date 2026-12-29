@@ -340,9 +340,24 @@ export function groupsBySupplier(d: ReceiveDraft): SupplierGroup[] {
 export const discountTotal = (d: ReceiveDraft): number => Object.values(d.discounts).reduce((a, b) => a + (b || 0), 0);
 
 /** Quanto o custo REAL de cada peça sobe (frete) ou cai (desconto), rateado nas peças da compra. */
-export function extraPerPiece(d: ReceiveDraft): number {
-  const t = totals(d);
-  return t.pieces ? (d.freight - discountTotal(d)) / t.pieces : 0;
+/**
+ * Quanto cada peça sobe (ou cai), em média, com as despesas e os descontos. `already` = peças que a entrada escolhida já tinha:
+ * o servidor divide a despesa entre TODAS as peças da entrada, não só entre as que estão chegando.
+ */
+export function extraPerPiece(d: ReceiveDraft, already = 0): number {
+  const pieces = totals(d).pieces + already;
+  return pieces ? (d.freight - discountTotal(d)) / pieces : 0;
+}
+
+/** A frase da tela de concluir. "Em média" porque o servidor divide na proporção do custo: a peça mais cara leva uma parte maior. */
+export function extraSentence(d: ReceiveDraft, money: (n: number) => string, already = 0): string {
+  const coming = totals(d).pieces;
+  const all = coming + already;
+  const extra = extraPerPiece(d, already);
+  const verb = extra >= 0 ? 'sobe' : 'cai';
+  if (all === 1) return `O custo real da peça ${verb} ${money(Math.abs(extra))}.`;
+  const kept = already > 0 ? `, contando ${already === 1 ? 'a que já estava' : `as ${already} que já estavam`} nesta entrada` : '';
+  return `O custo real de cada peça ${verb} ${money(Math.abs(extra))} em média (dividido entre as ${all} peças${kept}).`;
 }
 
 export function newRequestId(): string {

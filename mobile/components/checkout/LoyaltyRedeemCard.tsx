@@ -11,7 +11,9 @@ import { useQuery } from '@tanstack/react-query';
 
 import { Colors } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
+import { parseNumberBr } from '@/utils/cashMoney';
 import { formatCurrency } from '@/utils/format';
+import { formatPoints } from '@/utils/loyaltyText';
 import { getCustomerLoyalty, getLoyaltySettings } from '@/services/loyaltyService';
 
 interface Props {
@@ -25,9 +27,6 @@ interface Props {
 }
 
 const cents = (n: number) => Math.round(n * 100) / 100;
-
-/** Pontos para texto: inteiro quando é inteiro, senão até 2 casas ("314,99"). Nunca arredonda para um saldo que não existe. */
-const fmtPoints = (n: number) => String(cents(n)).replace('.', ',');
 
 export default function LoyaltyRedeemCard({ customerId, customerName, payable, value, onChange }: Props) {
   const brand = useBrandingColors();
@@ -55,30 +54,30 @@ export default function LoyaltyRedeemCard({ customerId, customerName, payable, v
         <Text style={styles.title}>Pontos de {customerName || 'a cliente'}</Text>
       </View>
       <Text style={styles.note}>
-        {fmtPoints(l.balance)} pontos valem {formatCurrency(l.value)} de desconto.
-        {l.expiring_soon > 0 ? ` ${fmtPoints(l.expiring_soon)} vencem em 30 dias.` : ''}
+        {formatPoints(l.balance)} pontos valem {formatCurrency(l.value)} de desconto.
+        {l.expiring_soon > 0 ? ` ${formatPoints(l.expiring_soon)} vencem em 30 dias.` : ''}
       </Text>
 
       {belowMin ? (
-        <Text style={styles.warn}>A loja só aceita usar a partir de {s.min_redeem.toFixed(0)} pontos.</Text>
+        <Text style={styles.warn}>A loja só aceita usar a partir de {formatPoints(s.min_redeem)} pontos.</Text>
       ) : value > 0 ? (
         <View style={{ gap: 8 }}>
           <Text style={[styles.using, { color: brand.primary }]}>
-            Usando {formatCurrency(value)} em pontos ({fmtPoints(pointsOf(value))} pontos)
+            Usando {formatCurrency(value)} em pontos ({formatPoints(pointsOf(value))} pontos)
           </Text>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
             <TextInput
               mode="outlined" dense label="Outro valor (R$)" value={typed} keyboardType="decimal-pad" style={{ flex: 1 }}
               onChangeText={(t) => {
                 setTyped(t.replace(/[^0-9,.]/g, ''));
-                const n = parseFloat(t.replace(',', '.'));
+                const n = parseNumberBr(t);
                 if (Number.isFinite(n) && n >= 0) onChange(cents(Math.min(n, max)));
               }}
             />
             <AppButton label="Remover" variant="outlined" onPress={() => { setTyped(''); onChange(0); }} />
           </View>
           {s.min_redeem > 0 && pointsOf(value) < s.min_redeem && (
-            <Text style={styles.warn}>Pontos abaixo do mínimo da loja ({s.min_redeem.toFixed(0)}): a venda será recusada.</Text>
+            <Text style={styles.warn}>Pontos abaixo do mínimo da loja ({formatPoints(s.min_redeem)}): a venda será recusada.</Text>
           )}
         </View>
       ) : (

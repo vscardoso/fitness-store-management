@@ -12,6 +12,7 @@ import PageHeader from '@/components/layout/PageHeader';
 import DataTable, { DataColumn } from '@/components/ui/DataTable';
 import EmptyState from '@/components/ui/EmptyState';
 import { useCategories } from '@/hooks/useCategories';
+import { useLayout } from '@/hooks/useLayout';
 import { useBrandingColors } from '@/store/brandingStore';
 import { getAllGroupedProducts } from '@/services/productService';
 import { formatCurrency } from '@/utils/format';
@@ -20,6 +21,8 @@ import type { ProductGrouped } from '@/types';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { plural } from '@/utils/plural';
 import { sortZeroStockLast } from '@/utils/stockOrder';
+import { useAuthStore } from '@/store/authStore';
+import { canOpen } from '@/utils/routeAccess';
 
 const INK = '#160F28';
 const MUTED = '#5B5670';
@@ -31,7 +34,12 @@ const isLow = (p: ProductGrouped) => p.total_stock > 0 && p.total_stock <= (p.mi
 
 export default function DesktopProductsTable() {
   const router = useRouter();
+  const canAdd = canOpen(useAuthStore((s) => s.user?.role), '/products/wizard');
   const colors = useBrandingColors();
+  // janela estreita (1024 a 1179): o preço ficava escondido depois da rolagem; saem as colunas que estão na ficha do produto
+  const { width } = useLayout();
+  const showCategory = width >= 1100;
+  const showVariants = width >= 1180;
   const { filter } = useLocalSearchParams<{ filter?: string }>();
   const { categories } = useCategories();
   const [search, setSearch] = useState('');
@@ -79,14 +87,14 @@ export default function DesktopProductsTable() {
     }));
   }, [products, search, stock, categoryId, categoryName]);
 
-  const columns: DataColumn<ProductGrouped>[] = useMemo(() => [
+  const columns: DataColumn<ProductGrouped>[] = useMemo(() => ([
     {
-      key: 'code', title: 'Código', flex: 0.6, minWidth: 80,
+      key: 'code', title: 'Código', flex: 0.6, minWidth: 100,
       sortValue: (p) => productCodeNumber(p),
       render: (p) => <Text style={styles.code}>{productCode(p) || '-'}</Text>,
     },
     {
-      key: 'name', title: 'Produto', flex: 3, minWidth: 220,
+      key: 'name', title: 'Produto', flex: 3, minWidth: 200,
       sortValue: (p) => p.name,
       render: (p) => (
         <View style={{ gap: 2 }}>
@@ -101,7 +109,7 @@ export default function DesktopProductsTable() {
       render: (p) => <Text style={styles.cellText} numberOfLines={1}>{categoryName.get(p.category_id ?? -1) ?? '-'}</Text>,
     },
     {
-      key: 'variants', title: 'Variações', flex: 0.8, minWidth: 90, align: 'center',
+      key: 'variants', title: 'Variações', flex: 0.8, minWidth: 124, align: 'center',
       sortValue: (p) => p.variant_count,
       render: (p) => <Text style={styles.cellText}>{p.variant_count}</Text>,
     },
@@ -122,7 +130,7 @@ export default function DesktopProductsTable() {
       },
     },
     {
-      key: 'price', title: 'Preço', flex: 1.6, minWidth: 210, align: 'right',
+      key: 'price', title: 'Preço', flex: 1.6, minWidth: 190, align: 'right',
       sortValue: (p) => p.min_price,
       render: (p) => (
         <Text style={[styles.price, { color: colors.primary }]}>
@@ -134,15 +142,16 @@ export default function DesktopProductsTable() {
       key: 'open', title: '', flex: 0.3, minWidth: 40, align: 'right',
       render: () => <Ionicons name="chevron-forward" size={16} color="#B3ADC4" />,
     },
-  ], [categoryName, colors.primary]);
+  ] as DataColumn<ProductGrouped>[]).filter((c) => (c.key !== 'category' || showCategory) && (c.key !== 'variants' || showVariants)),
+  [categoryName, colors.primary, showCategory, showVariants]);
 
   const header = (
     <PageHeader
       title="Produtos"
       subtitle={`${summary.inStock.toLocaleString('pt-BR')} em estoque (${summary.pieces.toLocaleString('pt-BR')} peças)${summary.none ? ` · ${plural(summary.none, 'esgotado', 'esgotados')}` : ''}${summary.catalog ? ` · ${summary.catalog} cadastros guardados` : ''}`}
-      rightActions={[
+      rightActions={canAdd ? [
         { icon: 'scan', onPress: () => router.push('/products/wizard?method=scanner') },
-      ]}
+      ] : []}
     />
   );
 
@@ -197,10 +206,10 @@ export default function DesktopProductsTable() {
               </TouchableOpacity>
             ) : null}
           </View>
-          <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={() => router.push('/products/wizard')}>
+          {canAdd && <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={() => router.push('/products/wizard')}>
             <Ionicons name="add" size={18} color={Colors.light.white} />
             <Text style={styles.primaryBtnText}>Novo produto</Text>
-          </TouchableOpacity>
+          </TouchableOpacity>}
         </View>
 
         <View style={styles.chips}>

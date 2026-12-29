@@ -9,6 +9,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app.core.plural import plural
 from app.services.sales_report_pdf_service import PAYMENTS, _esc, brl, ticket_do_vendedor, vendas_e_trocas
 
 LEVEL_COLOR = {"bad": colors.HexColor("#B91C1C"), "warn": colors.HexColor("#B45309"), "good": colors.HexColor("#15803D")}
@@ -73,11 +74,11 @@ def build_monthly_report_pdf(d: Dict[str, Any], store_name: str = "") -> bytes:
     story += [Spacer(1, 5 * mm), Paragraph("Vendas do mês", h2)]
     info = (f"{s['pieces_sold']} peças vendidas · descontos dados {brl(s['discount_total'])} · "
             f"{s['sales_with_customer']} vendas com cliente cadastrada e {s['sales_without_customer']} sem · "
-            f"{d['new_customers']} cliente(s) nova(s) cadastrada(s) · "
+            f"{plural(d['new_customers'], 'cliente nova cadastrada', 'clientes novas cadastradas')} · "
             f"devoluções e trocas: {s['returns_count']} ({brl(s['returns_total'])}) · canceladas: {s['cancelled_count']} ({brl(s['cancelled_total'])})")
     story.append(Paragraph(_esc(info), body))
     pay = [["Forma de pagamento", "Vendas", "Total", "% do total"]] + [
-        [PAYMENTS.get(p["method"], p["method"]), str(p["count"]), brl(p["total"]), f"{float(p['percentage'] or 0):.1f}%".replace(".", ",")]
+        [PAYMENTS.get(p["method"], p["method"]), str(p["count"]) if p["count"] else "", brl(p["total"]), f"{float(p['percentage'] or 0):.1f}%".replace(".", ",")]
         for p in s["payment_breakdown"]] or []
     if len(pay) > 1:
         story += [Spacer(1, 3 * mm), _grid(pay, [70 * mm, 25 * mm, 40 * mm, 25 * mm], [1, 2, 3])]
@@ -102,8 +103,11 @@ def build_monthly_report_pdf(d: Dict[str, Any], store_name: str = "") -> bytes:
 
     # 4. dinheiro
     fin = d["finance"]
-    story += [Spacer(1, 5 * mm), Paragraph("Financeiro: o dinheiro do mês", h2)]
-    if not fin.get("started"):
+    if not fin.get("admin_only"):                    # o PDF do gerente não traz o dinheiro das contas
+        story += [Spacer(1, 5 * mm), Paragraph("Financeiro: o dinheiro do mês", h2)]
+    if fin.get("admin_only"):
+        pass
+    elif not fin.get("started"):
         story.append(Paragraph("O Financeiro (contas e saldos) ainda não foi implantado nesta loja.", body))
     elif fin.get("unavailable"):
         story.append(Paragraph(_esc(fin["unavailable"]), body))
@@ -111,7 +115,7 @@ def build_monthly_report_pdf(d: Dict[str, Any], store_name: str = "") -> bytes:
         en, le = fin["entered"], fin["left"]
         rows = [["Dinheiro nas contas", "Valor"], ["Tinha no começo do mês", brl(fin["start_total"])]]
         for x in en["sales"]:
-            rows.append([f"Entrou: vendas em {_esc(x['label']).lower()}", brl(x["amount"])])
+            rows.append([f"Entrou: vendas em {x['label'] if x['label'] == 'PIX' else _esc(x['label']).lower()}", brl(x["amount"])])
         rows.append(["Entrou: crediário recebido", brl(en["receivables_received"])])
         for x in en["other"]:
             rows.append([f"Entrou: {_esc(x['label']).lower()}", brl(x["amount"])])
@@ -144,11 +148,12 @@ def build_monthly_report_pdf(d: Dict[str, Any], store_name: str = "") -> bytes:
             ["Crediário a receber (total em aberto)", brl(r["fiado_open"])],
             ["Crediário vencido", brl(r["fiado_overdue"])],
             ["Crediário que vence nos próximos 7 dias", brl(r["due_this_week"])],
-            [f"Crediário lançado neste mês ({r['launched_count']} parcela(s))", brl(r["launched_in_month"])],
-            ["Crediário recebido neste mês", brl(r["received_in_month"])],
-            ["Despesas e contas a pagar em aberto", brl(p["open_total"])],
-            [f"Contas a pagar vencidas ({p['overdue_count']})", brl(p["overdue_total"])]]
-    story += [Spacer(1, 5 * mm), KeepTogether([Paragraph("A receber e a pagar", h2), _grid(rows, [120 * mm, 40 * mm], [1])])]
+            [f"Crediário lançado neste mês ({r['launched_count']} {'parcela' if r['launched_count'] == 1 else 'parcelas'})", brl(r["launched_in_month"])],
+            ["Crediário recebido neste mês", brl(r["received_in_month"])]]
+    if not p.get("admin_only"):
+        rows += [["Despesas e contas a pagar em aberto", brl(p["open_total"])],
+                 [f"Contas a pagar vencidas ({p['overdue_count']})", brl(p["overdue_total"])]]
+    story += [Spacer(1, 5 * mm), KeepTogether([Paragraph("A receber" if p.get("admin_only") else "A receber e a pagar", h2), _grid(rows, [120 * mm, 40 * mm], [1])])]
 
     # 6. estoque
     st = d["stock"]
@@ -157,6 +162,8 @@ def build_monthly_report_pdf(d: Dict[str, Any], store_name: str = "") -> bytes:
             ["Giro: peças vendidas sobre as recebidas", f"{st['turnover_pct']:.0f}%"],
             ["Peças paradas há mais de 30 dias", str(st["stagnant_units"])],
             ["Peças que saíram sem venda (baixa, perda, ajuste)", str(st["other_out"])]]
+    if st.get("with_customer"):
+        rows.append(["Peças com clientes, em condicional", str(st["with_customer"])])
     story += [Spacer(1, 5 * mm), KeepTogether([Paragraph("Estoque", h2), _grid(rows, [120 * mm, 40 * mm], [1])]),
               Spacer(1, 6 * mm), Paragraph("Receita, custo e lucro seguem a mesma conta das telas do app: devolução abate no dia em que aconteceu e venda cancelada fica de fora.", small)]
     doc.build(story)

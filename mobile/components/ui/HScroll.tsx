@@ -3,6 +3,7 @@
  * quando há conteúdo para aquele lado. Use no lugar de `<ScrollView horizontal>` (chips de filtro, abas, listas de opções).
  * Aceita as mesmas props do ScrollView, mais `resetKey`: quando o valor muda, a fila volta ao começo (usado quando os itens
  * mudam de ordem, ex.: tamanhos escolhidos passam para o início e quem escolheu precisa ver onde o item foi parar).
+ * `showX`: posição (px) de um item que precisa aparecer ao abrir, ex.: a aba em que a pessoa está.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, ScrollViewProps, StyleSheet, View } from 'react-native';
@@ -11,7 +12,7 @@ import { Colors } from '@/constants/Colors';
 
 const EDGE = 6; // folga em px para considerar que chegou na ponta
 
-export default function HScroll({ children, onScroll, onLayout, onContentSizeChange, resetKey, ...rest }: ScrollViewProps & { resetKey?: string | number }) {
+export default function HScroll({ children, onScroll, onLayout, onContentSizeChange, resetKey, showX, ...rest }: ScrollViewProps & { resetKey?: string | number; showX?: number }) {
   const ref = useRef<ScrollView>(null);
   const [x, setX] = useState(0);
   const [viewW, setViewW] = useState(0);
@@ -20,6 +21,11 @@ export default function HScroll({ children, onScroll, onLayout, onContentSizeCha
   useEffect(() => {
     if (resetKey !== undefined) ref.current?.scrollTo({ x: 0, animated: true });
   }, [resetKey]);
+
+  // folga de 44 px à esquerda: a seta não fica por cima do item
+  useEffect(() => {
+    if (showX !== undefined && viewW > 0 && contentW > viewW + EDGE) ref.current?.scrollTo({ x: Math.max(0, Math.min(contentW - viewW, showX - 44)), animated: false });
+  }, [showX, viewW, contentW]);
 
   const handleScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {

@@ -15,6 +15,7 @@ import DateTimeInput from '@/components/ui/DateTimeInput';
 import { FormFooter, FormSection, MoreOptions } from '@/components/expenses/FormParts';
 import { Colors, theme } from '@/constants/Colors';
 import { formatCurrency } from '@/utils/format';
+import { plural } from '@/utils/plural';
 import { getExpenseCategories, createExpense } from '@/services/expenseService';
 import { searchProducts } from '@/services/productService';
 import { useConditionalProcessingStore } from '@/store/conditionalProcessingStore';
@@ -22,6 +23,7 @@ import { useBrandingColors } from '@/store/brandingStore';
 import type { Product } from '@/types';
 import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
+import { moneyInput, parseMoneyBr } from '@/utils/cashMoney';
 import { dateToIso, isoToDate } from '@/utils/dateBr';
 
 export default function StockLossRegisterScreen() {
@@ -56,7 +58,7 @@ export default function StockLossRegisterScreen() {
 
   const [productQuery, setProductQuery] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [expenseDate, setExpenseDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [expenseDate, setExpenseDate] = useState(() => dateToIso(new Date()));
   const [unitCostInput, setUnitCostInput] = useState('');
 
   const [errorMessage, setErrorMessage] = useState('');
@@ -86,8 +88,11 @@ export default function StockLossRegisterScreen() {
 
   // no envio condicional a peça danificada também não volta ao estoque: o custo dela vira despesa, como a perdida
   const lostExpenseAmount = (parsedDamaged + parsedLost) * unitCost;
-  const standaloneUnitCost = Number(unitCostInput || selectedProduct?.cost_price || 0);
+  const standaloneUnitCost = unitCostInput ? parseMoneyBr(unitCostInput) ?? 0 : Number(selectedProduct?.cost_price || 0);
   const standaloneAmount = parsedLost * standaloneUnitCost;
+  // 999 peças com 5 em estoque passava sem uma palavra e virava um gasto enorme no resultado do mês
+  const stockNow = Number(selectedProduct?.current_stock ?? 0);
+  const overStock = selectedProduct?.current_stock != null && parsedLost > stockNow;
   const standaloneReady = Boolean(selectedProduct) && parsedLost > 0 && standaloneUnitCost > 0 && isValidExpenseDate;
 
   // o que ainda falta para confirmar (avulso)
@@ -311,6 +316,12 @@ export default function StockLossRegisterScreen() {
                     placeholder="0"
                     placeholderTextColor={Colors.light.textTertiary}
                   />
+                  {/* aviso, não trava: a peça pode já ter saído do estoque por outro caminho */}
+                  {overStock && (
+                    <Text style={styles.warnText} testID="loss-over-stock">
+                      {`O app mostra ${plural(stockNow, 'peça', 'peças')} desta em estoque. Confira a quantidade antes de confirmar.`}
+                    </Text>
+                  )}
                 </View>
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Custo de cada peça</Text>
@@ -318,10 +329,10 @@ export default function StockLossRegisterScreen() {
                     <Text style={styles.moneyPrefix}>R$</Text>
                     <TextInput
                       value={unitCostInput}
-                      onChangeText={(text) => setUnitCostInput(text.replace(',', '.').replace(/[^0-9.]/g, ''))}
+                      onChangeText={(text) => setUnitCostInput(moneyInput(text))}
                       keyboardType="decimal-pad"
                       style={styles.moneyInput}
-                      placeholder="0.00"
+                      placeholder="0,00"
                       placeholderTextColor={Colors.light.textTertiary}
                     />
                   </View>

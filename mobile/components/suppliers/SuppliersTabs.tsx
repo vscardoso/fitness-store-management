@@ -2,7 +2,8 @@
  * SuppliersTabs: atalhos entre as telas de fornecedores (lista, ranking, custos, reposição).
  * Usa replace para trocar de tela sem empilhar histórico.
  */
-import { ScrollView, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Colors, theme } from '@/constants/Colors';
@@ -22,10 +23,11 @@ const TABS: { key: SuppliersTab; label: string; icon: keyof typeof Ionicons.glyp
 export default function SuppliersTabs({ active }: { active: SuppliersTab }) {
   const router = useRouter();
   const brandingColors = useBrandingColors();
+  const [activeX, setActiveX] = useState<number>();   // no celular as cinco abas não cabem: a atual rola para dentro da tela
 
   return (
     <HScroll
-      
+      showX={activeX}
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.row}
       style={styles.scroll}
@@ -35,6 +37,7 @@ export default function SuppliersTabs({ active }: { active: SuppliersTab }) {
         return (
           <TouchableOpacity
             key={tab.key}
+            onLayout={isActive ? (e) => setActiveX(e.nativeEvent.layout.x) : undefined}
             activeOpacity={0.8}
             onPress={() => !isActive && router.replace(tab.href as any)}
             style={[

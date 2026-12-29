@@ -29,6 +29,12 @@ from app.models.user import User, UserRole
 RANK = {UserRole.CASHIER: 1, UserRole.SELLER: 2, UserRole.MANAGER: 3, UserRole.ADMIN: 4}
 CASHIER, SELLER, MANAGER, ADMIN = UserRole.CASHIER, UserRole.SELLER, UserRole.MANAGER, UserRole.ADMIN
 
+# quem pode, em palavras da loja (a mensagem ia para a tela com o nome do papel em inglês)
+WHO_CAN = {
+    CASHIER: "Entre com um usuário da loja.", SELLER: "Só vendedor, gerente ou administrador pode fazer isso.",
+    MANAGER: "Só gerente ou administrador pode fazer isso.", ADMIN: "Só o administrador da loja pode fazer isso.",
+}
+
 READ = {"GET"}
 WRITE = {"POST", "PUT", "PATCH", "DELETE"}
 ANY = None  # qualquer método
@@ -90,6 +96,8 @@ RULES: list[tuple[Optional[set], str, UserRole]] = [
     ({"GET"}, r"^/customers/\{customer_id\}(/purchases)?$", CASHIER),
     ({"POST"}, r"^/payment-discounts/calculate$", CASHIER),
     ({"GET"}, r"^/payment-discounts/", CASHIER),
+    # mostram custo e fornecedor: antes da regra geral de produtos, senão ela vale primeiro e o caixa recebia a lista de fornecedores
+    (ANY, r"^/products/(\{product_id\}/suppliers|fifo-costs|grouped-debug)$", MANAGER),
     ({"GET"}, r"^/(products|product-variants|categories|looks)(/|$)", CASHIER),
     # configurações do WhatsApp: só admin altera (ler respostas rápidas e etiquetas é de vendedor para cima)
     (ANY, r"^/whatsapp/(profile|away)$", ADMIN),
@@ -129,7 +137,6 @@ RULES: list[tuple[Optional[set], str, UserRole]] = [
     (ANY, r"^/sales/reports/", MANAGER),
     (ANY, r"^/wishlist/demand$", MANAGER),
     (WRITE, r"^/(products|product-variants|categories|looks|inventory|label-printers|suggestions)(/|$)", MANAGER),
-    (ANY, r"^/products/(\{product_id\}/suppliers|fifo-costs|grouped-debug)$", MANAGER),
     ({"POST"}, r"^/ai/scan-product$", MANAGER),
     (WRITE, r"^/customers/", MANAGER),
     ({"GET"}, r"^/inventory/", MANAGER),
@@ -197,7 +204,7 @@ def _make_dependency(by_method: dict[str, UserRole]):
         if need is not None and RANK[role] < RANK[need]:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Permissão negada. Esta ação exige o papel {need.value} ou superior.",
+                detail=f"Permissão negada. {WHO_CAN[need]}",
             )
         # histórico de alterações: guarda o "antes" e, se a rota terminar bem, grava o registro
         from app.services.audit_trail import begin_trail, finish_trail

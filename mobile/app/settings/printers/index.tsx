@@ -18,6 +18,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { useAuthStore } from '@/store/authStore';
+import { isManagerRole } from '@/utils/roles';
 import PageHeader from '@/components/layout/PageHeader';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, theme } from '@/constants/Colors';
@@ -34,6 +36,7 @@ import ScreenLoader from '@/components/ui/ScreenLoader';
 
 export default function PrintersScreen() {
   const router = useRouter();
+  const canChange = isManagerRole(useAuthStore((s) => s.user?.role));   // vendedor só imprime
   const qc = useQueryClient();
   const brandingColors = useBrandingColors();
 
@@ -131,7 +134,7 @@ export default function PrintersScreen() {
         </View>
       </View>
 
-      <View style={styles.cardActions}>
+      {canChange && <View style={styles.cardActions}>
         {!item.is_default && (
           <TouchableOpacity
             style={styles.actionBtn}
@@ -158,7 +161,7 @@ export default function PrintersScreen() {
         >
           <Text style={styles.deleteBtnText}>Remover</Text>
         </TouchableOpacity>
-      </View>
+      </View>}
     </View>
   );
 
@@ -188,7 +191,7 @@ export default function PrintersScreen() {
                 <Ionicons name="print-outline" size={48} color={Colors.light.textTertiary} style={{ marginBottom: theme.spacing.sm }} />
                 <Text style={styles.emptyTitle}>Nenhuma impressora</Text>
                 <Text style={styles.emptySub}>
-                  Cadastre a Elgin L42 Pro para imprimir etiquetas
+                  {canChange ? 'Cadastre a Elgin L42 Pro para imprimir etiquetas' : 'Peça ao gerente para cadastrar a impressora'}
                 </Text>
               </View>
             }
@@ -197,7 +200,7 @@ export default function PrintersScreen() {
       </Animated.View>
 
       {/* FAB — Adicionar impressora */}
-      <TouchableOpacity
+      {canChange && <TouchableOpacity
         style={styles.fab}
         onPress={() => router.push('/settings/printers/new')}
         activeOpacity={0.8}
@@ -210,7 +213,7 @@ export default function PrintersScreen() {
         >
           <Text style={styles.fabText}>+ Adicionar</Text>
         </LinearGradient>
-      </TouchableOpacity>
+      </TouchableOpacity>}
     </View>
   );
 }

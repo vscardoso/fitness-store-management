@@ -227,7 +227,7 @@ export default function PaymentDiscountsScreen() {
     const data = {
       payment_method: formData.payment_method,
       discount_percentage: percentage,
-      description: formData.description || undefined,
+      description: formData.description.trim() || null,
       is_active: true,
     };
 

@@ -20,7 +20,7 @@ import {
   resolveSupplierReturn,
   SupplierReturn,
 } from '@/services/supplierReturnService';
-import { formatCurrency } from '@/utils/format';
+import { formatCurrency, formatDate, parseApiDate } from '@/utils/format';
 import { parseApiError } from '@/utils/apiError';
 import { maskCurrencyBR, unmaskCurrency } from '@/utils/priceFormatter';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
@@ -32,6 +32,23 @@ const STATUS_LABEL: Record<string, string> = {
   credited: 'Creditada',
   rejected: 'Recusada',
 };
+
+interface PieceInfo { product_name?: string | null; variant_label?: string | null; variant_code?: string | null; supplier_name?: string | null; entry_code?: string | null }
+
+/** De qual peça se trata: nome, cor e tamanho, código da etiqueta, fornecedor e entrada. */
+function PieceHeader({ piece, detail, when }: { piece: PieceInfo; detail: string; when?: string }) {
+  const second = [piece.variant_label, piece.variant_code].filter(Boolean).join(' · ');
+  const origin = [piece.supplier_name && `Fornecedor: ${piece.supplier_name}`, piece.entry_code && `Entrada ${piece.entry_code}`].filter(Boolean).join(' · ');
+  return (
+    <>
+      <Text style={styles.cardTitle}>{piece.product_name || 'Peça que não está mais no cadastro'}</Text>
+      {!!second && <Text style={styles.pieceLine}>{second}</Text>}
+      <Text style={styles.pieceLine}>{detail}</Text>
+      {!!origin && <Text style={styles.note}>{origin}</Text>}
+      {!!when && <Text style={styles.note}>{when}</Text>}
+    </>
+  );
+}
 
 export default function SupplierReturnsScreen() {
   const desktopColumn = useDesktopContentStyle();
@@ -88,8 +105,10 @@ export default function SupplierReturnsScreen() {
         ) : (
           (pending.data || []).map((d) => (
             <View key={d.return_item_id} style={styles.card}>
-              <Text style={styles.cardTitle}>{plural(d.quantity_pending, 'peça', 'peças')} com defeito</Text>
-              <Text style={styles.note}>Custo de cada uma: {formatCurrency(d.unit_cost)}</Text>
+              <PieceHeader
+                piece={d} when={d.returned_at ? `Devolvida pela cliente em ${formatDate(parseApiDate(d.returned_at))}` : undefined}
+                detail={`${plural(d.quantity_pending, 'peça', 'peças')} com defeito · custou ${formatCurrency(d.unit_cost)}${d.quantity_pending > 1 ? ' cada' : ''}`}
+              />
               <AppButton
                 variant="primary" size="md" fullWidth label="Enviar ao fornecedor" style={{ marginTop: 8 }}
                 loading={send.isPending}
@@ -108,8 +127,10 @@ export default function SupplierReturnsScreen() {
         ) : (
           open.map((r) => (
             <View key={r.id} style={styles.card}>
-              <Text style={styles.cardTitle}>{plural(r.quantity, 'peça', 'peças')}, {formatCurrency(r.unit_cost)} cada</Text>
-              <Text style={styles.note}>{r.reason}</Text>
+              <PieceHeader
+                piece={r} when={`Enviada em ${formatDate(parseApiDate(r.created_at))} · Motivo: ${r.reason}`}
+                detail={`${plural(r.quantity, 'peça', 'peças')} · custou ${formatCurrency(r.unit_cost)}${r.quantity > 1 ? ' cada' : ''}`}
+              />
               <View style={styles.actions}>
                 <AppButton variant="outlined" size="sm" label="Fornecedor trocou" onPress={() => resolve.mutate({ id: r.id, outcome: 'exchanged' })} />
                 <AppButton variant="outlined" size="sm" label="Creditou" onPress={() => { setCreditFor(r.id); setCredit(''); }} />
@@ -143,7 +164,10 @@ export default function SupplierReturnsScreen() {
         {done.length > 0 && <Text style={styles.section}>Já resolvidas</Text>}
         {done.map((r) => (
           <View key={r.id} style={styles.card}>
-            <Text style={styles.cardTitle}>{STATUS_LABEL[r.status] || r.status}: {plural(r.quantity, 'peça', 'peças')}</Text>
+            <PieceHeader
+              piece={r} when={`Enviada em ${formatDate(parseApiDate(r.created_at))}${r.resolved_at ? ` · resolvida em ${formatDate(parseApiDate(r.resolved_at))}` : ''}`}
+              detail={`${STATUS_LABEL[r.status] || r.status} · ${plural(r.quantity, 'peça', 'peças')}`}
+            />
             {r.credit_amount ? <Text style={styles.note}>Crédito de {formatCurrency(r.credit_amount)}</Text> : null}
             {r.resolution_note ? <Text style={styles.note}>{r.resolution_note}</Text> : null}
           </View>
@@ -160,6 +184,7 @@ const styles = StyleSheet.create({
   section: { fontSize: 16, fontWeight: '700', color: Colors.light.text, marginTop: 16, marginBottom: 8 },
   card: { backgroundColor: Colors.light.card, borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: Colors.light.border },
   cardTitle: { fontSize: 15, fontWeight: '700', color: Colors.light.text },
+  pieceLine: { fontSize: 14, lineHeight: 20, color: Colors.light.text, marginTop: 2 },
   note: { fontSize: 13, lineHeight: 19, color: Colors.light.textSecondary, marginTop: 4 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
   error: { color: Colors.light.error, marginBottom: 8 },

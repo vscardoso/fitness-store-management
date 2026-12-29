@@ -37,8 +37,9 @@ from app.models.receivable import RECEIVABLE_OPEN, RECEIVABLE_PARTIAL, Receivabl
 from app.models.stock_entry import StockEntry
 from app.models.user import User
 from app.services.finance_service import (
-    D0, FinanceConflict, FinanceError, FinanceNotFound, FinanceService, _q, _who, money,
+    D0, METHOD_TO_KIND, FinanceConflict, FinanceError, FinanceNotFound, FinanceService, _q, _who, money,
 )
+from app.services.refund_split import NOT_MONEY
 
 MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
           "novembro", "dezembro"]
@@ -113,9 +114,11 @@ class MonthClosingService:
             })
         tot = lambda key: _q(sum((by_acc[a.id][key] for a in f["accounts"]), D0))  # noqa: E731
 
-        # ENTROU
+        # ENTROU: só a forma de pagamento que cai numa conta (a mesma lista do saldo). Pontos e Vale-compras não são dinheiro:
+        # somados aqui, começo + entrou - saiu passava do "deveria ter" e o relatório do mês dizia que a conta não batia
         sales_lines = [{"label": METHOD_LABEL.get(m, m), "method": m, "amount": _f(v)}
-                       for m, v in sorted(f["sales"].items()) if m != "on_account" and _q(v) != 0]
+                       for m, v in sorted(f["sales"].items()) if m in METHOD_TO_KIND and _q(v) != 0]
+        sales_no_money = _q(sum((f["sales"].get(m, D0) for m in NOT_MONEY), D0))
         fiado_received = _q(sum(f["fiado"].values(), D0))
         entries = (await self.db.execute(select(AccountEntry.kind, func.coalesce(func.sum(AccountEntry.amount), 0)).where(
             AccountEntry.tenant_id == tenant_id, AccountEntry.is_active == True,  # noqa: E712
@@ -185,6 +188,7 @@ class MonthClosingService:
             "start_total": _f(start_total),
             "entered": {
                 "sales": sales_lines, "sales_on_account": _f(f["sales"].get("on_account", D0)),
+                "sales_no_money": _f(sales_no_money),      # pagas com pontos ou Vale-compras: não entra dinheiro
                 "receivables_received": _f(fiado_received), "other": other_in,
                 "cash_register_in": _f(max(register, D0)), "total": _f(total_in),
             },

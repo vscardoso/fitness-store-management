@@ -21,6 +21,7 @@ import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 import FeatureGate from '@/components/FeatureGate';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import ScreenLoader from '@/components/ui/ScreenLoader';
+import { parseApiError } from '@/utils/apiError';
 
 const PIX_TYPES = [
   { value: 'cpf',    label: 'CPF',             placeholder: '000.000.000-00' },
@@ -135,7 +136,7 @@ function PIXKeyScreen() {
       setDialog({
         visible: true, type: 'danger',
         title: 'Erro ao salvar',
-        message: e?.response?.data?.detail || 'Não foi possível salvar a chave PIX.',
+        message: parseApiError(e),
         confirmText: 'Fechar',
         onConfirm: () => setDialog(DIALOG_HIDDEN),
       });
@@ -159,7 +160,7 @@ function PIXKeyScreen() {
       setDialog({
         visible: true, type: 'danger',
         title: 'Erro ao registrar webhook',
-        message: e?.response?.data?.detail || 'Verifique as credenciais Cielo PIX no servidor.',
+        message: parseApiError(e),
         confirmText: 'Fechar',
         onConfirm: () => setDialog(DIALOG_HIDDEN),
       });
@@ -194,7 +195,7 @@ function PIXKeyScreen() {
           setDialog({
             visible: true, type: 'danger',
             title: 'Erro',
-            message: e?.response?.data?.detail || 'Erro ao remover chave.',
+            message: parseApiError(e),
             confirmText: 'Fechar',
             onConfirm: () => setDialog(DIALOG_HIDDEN),
           });

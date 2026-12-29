@@ -49,6 +49,9 @@ import ScreenLoader from '@/components/ui/ScreenLoader';
 import { goBackOr } from '@/utils/navBack';
 import AppButton from '@/components/ui/AppButton';
 import { finishLabel, heroCopy, itemDecision, parseUtc, whatsappLink, type Tone } from '@/utils/conditionalView';
+import { parseApiError } from '@/utils/apiError';
+import { canOpen } from '@/utils/routeAccess';
+import { useAuthStore } from '@/store/authStore';
 
 const TONE_COLORS: Record<Tone, { bg: string; border: string; fg: string }> = {
   danger: { bg: Colors.light.errorSoft, border: Colors.light.errorLight, fg: Colors.light.errorDark },
@@ -76,6 +79,7 @@ export default function ConditionalShipmentDetailsScreen() {
   const desktopContent = useDesktopContentStyle();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const canRegisterLoss = canOpen(useAuthStore((s) => s.user?.role), '/stock-losses/register');
   const queryClient = useQueryClient();
   const brandingColors = useBrandingColors();
   const styles = useMemo(() => createStyles(brandingColors.primary), [brandingColors.primary]);
@@ -202,7 +206,7 @@ export default function ConditionalShipmentDetailsScreen() {
       }
     },
     onError: (error: any) => {
-      let message = error?.response?.data?.detail || error?.message || 'Erro ao processar devolução';
+      let message = parseApiError(error);
 
       // Melhorar mensagens de erro comuns
       if (typeof message === 'string') {
@@ -238,7 +242,7 @@ export default function ConditionalShipmentDetailsScreen() {
       setTimeout(() => router.replace('/(tabs)/conditional'), 1500);
     },
     onError: (error: any) => {
-      const message = error?.response?.data?.detail || error?.message || 'Erro ao cancelar envio';
+      const message = parseApiError(error);
       setErrorMessage(message);
       setErrorDialog(true);
     },
@@ -256,7 +260,7 @@ export default function ConditionalShipmentDetailsScreen() {
       setSuccessDialog(true);
     },
     onError: (error: any) => {
-      const message = error?.response?.data?.detail || error?.message || 'Erro ao marcar como enviado';
+      const message = parseApiError(error);
       setErrorMessage(message);
       setErrorDialog(true);
     },
@@ -911,14 +915,18 @@ export default function ConditionalShipmentDetailsScreen() {
                         processing.quantity_lost > 0 && `${processing.quantity_lost} perdida${processing.quantity_lost === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
                     </Text>
                   )}
-                  <AppButton
-                    variant="text"
-                    size="sm"
-                    icon="alert-circle-outline"
-                    label="Voltou com defeito ou se perdeu?"
-                    onPress={() => handleOpenLossScreen(item)}
-                    style={{ alignSelf: 'flex-start' }}
-                  />
+                  {canRegisterLoss ? (
+                    <AppButton
+                      variant="text"
+                      size="sm"
+                      icon="alert-circle-outline"
+                      label="Voltou com defeito ou se perdeu?"
+                      onPress={() => handleOpenLossScreen(item)}
+                      style={{ alignSelf: 'flex-start' }}
+                    />
+                  ) : (
+                    <Text style={styles.lossHint}>Voltou com defeito ou se perdeu? Peça ao gerente para registrar antes de finalizar.</Text>
+                  )}
                 </>
               )}
 
@@ -1098,6 +1106,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   itemTop: { flexDirection: 'row', gap: theme.spacing.md, alignItems: 'flex-start' },
   itemPrice: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: Colors.light.text },
   itemResult: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary },
+  lossHint: { fontSize: 13, lineHeight: 18, color: Colors.light.textSecondary, marginTop: 8 },
   lossText: { fontSize: theme.fontSize.sm, color: Colors.light.warningDarker, fontWeight: theme.fontWeight.semibold },
   segment: { flexDirection: 'row', gap: theme.spacing.sm },
   segmentBtn: {

@@ -79,7 +79,7 @@ export const VENDER: HelpEntry[] = [
       'Se a cliente tem pontos, o cartão “Pontos de” deixa usar como desconto (cashback). Depois toque na forma de pagamento: “Débito”, “Crédito”, “Dinheiro” ou “PIX”. Para prêmio de sorteio, o administrador usa “Usar vale-compras” e “Aplicar vale”.',
       'No crédito, toque à vista ou no número de parcelas: já fica valendo, sem outro botão.',
       'No dinheiro, digite quanto a cliente entregou para ver o troco.',
-      'Se ela pagou com duas formas, toque em “Usar 2 métodos” e lance o valor de cada uma.',
+      'Se ela pagou com duas formas, toque em “Usar 2 métodos” e lance o valor de cada uma. A parte no crediário pergunta em quantas vezes e o vencimento.',
       'Confira o Total na barra de baixo e toque em “Confirmar Venda” (um botão só para qualquer forma de pagamento).',
     ],
     goodToKnow: [
@@ -152,13 +152,13 @@ export const VENDER: HelpEntry[] = [
     parts: [
       { label: 'Pagamento', text: 'como a venda foi paga, com as parcelas do crédito.' },
       { label: 'Rentabilidade', text: 'quanto custaram as peças, quanto sobrou de lucro e a margem de lucro (a parte do valor vendido que é lucro). Cada peça mostra quanto custou (por peça) e o seu lucro em reais e em porcentagem. Só gerente e admin veem.' },
-      { label: 'Devoluções', text: 'cada troca ou devolução já feita nesta venda, com valor e motivo. No crediário, o que voltou abate as parcelas em aberto desta venda, e as peças novas viram uma venda própria.' },
+      { label: 'Devoluções', text: 'cada troca ou devolução já feita nesta venda, com valor e motivo. No crediário, o que voltou abate as parcelas em aberto desta venda, e as peças novas viram uma venda própria. Venda que já teve troca ou devolução não pode mais ser cancelada.' },
     ],
     goodToKnow: [
       'A peça devolvida volta ao estoque; marque “Veio com defeito” para ela não voltar e poder ir ao fornecedor.',
       'Na troca, a cliente paga a diferença na hora. A peça nova pode sair com desconto: toque em “Dar desconto” e digite em % ou em R$ por peça.',
-      'Dinheiro devolvido em espécie sai do caixa aberto, e os pontos da cliente são estornados.',
-      'Venda com troca ou devolução não pode ser cancelada.',
+      'Antes de confirmar, a janela diz quanto você devolve em cada forma. Só volta em dinheiro o que entrou em dinheiro: pontos voltam como pontos e Vale-compras não vira dinheiro.',
+      'Na troca por peça mais barata, escolha como devolver a diferença (dinheiro, PIX ou cartão). O que sai em dinheiro sai do caixa aberto.',
     ],
     related: ['vendas'],
     sources: ['app/sales/[id].tsx', 'components/sale/ReturnModal.tsx', 'components/sale/ReplacementPicker.tsx', 'components/sale/ItemDiscountEditor.tsx', 'components/receipt/ReceiptActions.tsx'],
@@ -240,7 +240,7 @@ export const VENDER: HelpEntry[] = [
       'Para pôr dinheiro, toque em “Colocar” e diga de onde vem. Para tirar, toque em “Tirar” e diga para onde vai: um banco (depósito), pagar algo, guardar ou outro.',
       'Escolhendo um banco, o Financeiro já lança a transferência: não precisa transferir de novo.',
       'Para conferir a gaveta, toque em “Abrir o caixa do turno”, conte o dinheiro e digite o valor. No fim, toque em “Conferir e fechar o caixa”.',
-      'Se contou diferente do Financeiro, escreva o motivo. Até R$ 10 a gaveta é acertada na hora; acima disso, outro administrador aprova.',
+      'Se contou diferente do Financeiro, escreva o motivo. Até R$ 10 a gaveta é acertada na hora; acima disso, outro administrador aprova; se a loja só tem um, vale na hora.',
     ],
     parts: [
       { label: 'Valor grande', text: 'o dinheiro que há na gaveta agora, o mesmo da conta Gaveta no Financeiro. Com a conferência aberta, embaixo está a conta: abertura, mais vendas em dinheiro e colocado, menos devoluções e retiradas, e os pagamentos e acertos feitos pela gaveta fora do turno.' },

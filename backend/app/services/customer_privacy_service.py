@@ -253,6 +253,13 @@ async def anonymize_customer(db: AsyncSession, tenant_id: int, customer_id: int)
 
     conversations = await _whatsapp_conversations(db, tenant_id, customer.phone)
 
+    # Histórico de alterações: o cadastro e os envios guardavam nome, telefone e endereço. Antes de limpar o cadastro, porque
+    # os registros são achados pelos dados atuais
+    from app.services.audit_privacy import scrub_customer
+    own_ships = (await db.execute(select(ConditionalShipment.id).where(
+        ConditionalShipment.tenant_id == tenant_id, ConditionalShipment.customer_id == customer_id))).scalars().all()
+    history = await scrub_customer(db, tenant_id, customer, own_ships)
+
     for field in PERSONAL_FIELDS:
         setattr(customer, field, None)
     customer.full_name = f"Cliente anonimizado #{customer.id}"
@@ -297,7 +304,8 @@ async def anonymize_customer(db: AsyncSession, tenant_id: int, customer_id: int)
         )
     await db.flush()
     # Contagens sem nenhum dado pessoal: vão para o registro de acesso
-    return {"envios_condicionais": ships, "lista_de_desejos": wishes, "looks": looks, "conversas_whatsapp": len(conversations)}
+    return {"envios_condicionais": ships, "lista_de_desejos": wishes, "looks": looks, "conversas_whatsapp": len(conversations),
+            "registros_do_historico": history}
 
 
 async def log_access(db: AsyncSession, action: str, *, tenant_id: int, user, customer_id: int,

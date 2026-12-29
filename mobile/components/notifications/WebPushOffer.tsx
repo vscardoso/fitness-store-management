@@ -5,12 +5,14 @@
  *   Antes o Menu mostrava "Ligadas" e nada chegava quando o servidor tinha apagado o aparelho.
  * - Permissão NUNCA pedida: ao abrir, oferece "Ligar avisos". O navegador (e o iPhone) só deixa pedir a permissão
  *   a partir de um toque da pessoa, então não dá para ligar sem esse toque.
+ * - Na abertura em que o tutorial de boas-vindas aparece, o convite espera a próxima abertura (abria por cima dele).
  * - "Agora não" volta a perguntar depois de 7 dias; quem desligou no Menu não é religado nem perguntado.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text } from 'react-native';
 import { usePathname } from 'expo-router';
 import BottomSheet from '@/components/ui/BottomSheet';
+import { useTutorialContext } from '@/contexts/TutorialContext';
 import { useAuthStore } from '@/store/authStore';
 import { dismissWebPushOffer, enableWebPush, shouldOfferWebPush, syncWebPush } from '@/services/webPush';
 import { Colors, theme } from '@/constants/Colors';
@@ -28,6 +30,9 @@ export default function WebPushOffer() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const synced = useRef(false);
+  const { isActive, welcomeShown, tutorialDismissed } = useTutorialContext();
+  const tutorialOpen = useRef(false);
+  tutorialOpen.current = isActive || (!welcomeShown && !tutorialDismissed);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || !isAuthenticated || !ROLES.has(role) || SKIP.test(pathname)) return;
@@ -37,7 +42,7 @@ export default function WebPushOffer() {
       try {
         await syncWebPush();                       // reinscreve quem já permitiu (silencioso)
       } catch { /* sem rede agora: tenta na próxima abertura */ }
-      if (shouldOfferWebPush()) setOpen(true);
+      if (shouldOfferWebPush() && !tutorialOpen.current) setOpen(true);
     }, 2500);                                      // depois da tela abrir, para não brigar com o carregamento
     return () => clearTimeout(t);
   }, [isAuthenticated, role, pathname]);

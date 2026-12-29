@@ -32,6 +32,8 @@ import ScreenLoader from '@/components/ui/ScreenLoader';
 import CameraScanSheet from '@/components/scan/CameraScanSheet';
 import { normalizeScan } from '@/utils/scanLogic';
 import { sortZeroStockLast, stockKind, type StockKind } from '@/utils/stockOrder';
+import { useAuthStore } from '@/store/authStore';
+import { canOpen } from '@/utils/routeAccess';
 
 const PAGE_SIZE = 40;
 
@@ -53,6 +55,7 @@ export default function ProductsScreen() {
 
 function MobileProductsScreen() {
   const router = useRouter();
+  const canAdd = canOpen(useAuthStore((s) => s.user?.role), '/products/wizard');
   const { user } = useAuth();
   const brandingColors = useBrandingColors();
   const { filter } = useLocalSearchParams<{ filter?: string }>();
@@ -439,7 +442,7 @@ function MobileProductsScreen() {
                   Comece cadastrando seus produtos. Você pode escaneá-los ou inserir manualmente.
                 </Text>
 
-                <View style={styles.onboardingActions}>
+                {canAdd && <View style={styles.onboardingActions}>
                   <TouchableOpacity
                     activeOpacity={0.82}
                     style={[styles.onboardingBtn, { backgroundColor: brandingColors.primary }]}
@@ -459,9 +462,9 @@ function MobileProductsScreen() {
                       Cadastrar manualmente
                     </Text>
                   </TouchableOpacity>
-                </View>
+                </View>}
 
-                <View style={styles.onboardingTips}>
+                {canAdd && <View style={styles.onboardingTips}>
                   {[
                     { icon: 'flash-outline', text: 'Escaneie para preencher nome e código automaticamente' },
                     { icon: 'pricetag-outline', text: 'Defina preço de custo e venda logo no cadastro' },
@@ -472,7 +475,7 @@ function MobileProductsScreen() {
                       <Text style={styles.onboardingTipText}>{tip.text}</Text>
                     </View>
                   ))}
-                </View>
+                </View>}
               </View>
             )
           }

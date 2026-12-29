@@ -15,14 +15,14 @@ import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import { formatCurrency } from '@/utils/format';
 import { parseApiError } from '@/utils/apiError';
-import { getFinanceOverview } from '@/services/financeService';
+import { useFinanceAccounts } from '@/hooks/useFinanceAccounts';
 import { updateStockEntry } from '@/services/stockEntryService';
 import type { StockEntry } from '@/types';
 
 export default function EntryPaidFromCard({ entry }: { entry: StockEntry }) {
   const queryClient = useQueryClient();
   const brand = useBrandingColors();
-  const { data: finance } = useQuery({ queryKey: ['finance'], queryFn: getFinanceOverview });
+  const { data: finance } = useFinanceAccounts();
   const current: PurchasePayment = { accountId: entry.paid_account_id ?? null, outside: !!entry.paid_outside, withCash: Number(entry.paid_cash_amount || 0) > 0 };
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<PurchasePayment>(current);

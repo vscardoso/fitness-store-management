@@ -23,12 +23,17 @@ import { parseApiError } from '@/utils/apiError';
 import PdfActions from '@/components/ui/PdfActions';
 import { getMonthlyReport, getMonthlyReportPdf } from '@/services/monthlyReportService';
 import ScreenLoader from '@/components/ui/ScreenLoader';
+import { monthParts, type MonthPart } from '@/utils/monthBar';
 import { plural, pluralWord } from '@/utils/plural';
 import { sellerLine } from '@/utils/sellerLine';
 
 const PAYMENTS: Record<string, string> = {
   cash: 'Dinheiro', credit_card: 'Cartão de crédito', debit_card: 'Cartão de débito', pix: 'PIX', bank_transfer: 'Transferência',
   installments: 'Parcelado', on_account: 'Crediário', loyalty_points: 'Pontos', voucher: 'Vale-compras',
+  exchange_credit: 'Peça devolvida na troca',
+};
+const PART_COLOR: Record<Exclude<MonthPart, 'result'>, string> = {
+  cost: Colors.light.textTertiary, expenses: Colors.light.warning, gifts: Colors.light.secondary, vouchers: Colors.light.info,
 };
 const KIND: Record<string, string> = { drawer: 'Gaveta', bank: 'Banco', card_machine: 'Maquininha' };
 const pctText = (v: number) => `${v.toFixed(1).replace('.', ',')}%`;
@@ -113,13 +118,10 @@ export default function MonthlyReportScreen() {
             : 'As peças e as despesas custaram mais do que a loja vendeu: o mês está no prejuízo.'}
       </Text>
       {cur.revenue > 0 && (
-        <StackedBar totalLabel="do faturamento" segments={[
-          { label: 'Custo das peças vendidas', amount: cur.cost, color: Colors.light.textTertiary },
-          { label: 'Despesas do mês', amount: cur.expenses, color: Colors.light.warning },
-          ...((cur.gifts ?? 0) > 0 ? [{ label: 'Brindes dados', amount: cur.gifts ?? 0, color: Colors.light.secondary }] : []),
-          ...((cur.vouchers ?? 0) > 0 ? [{ label: 'Vale-compras usados', amount: cur.vouchers ?? 0, color: Colors.light.error }] : []),
-          { label: 'Lucro do mês', amount: Math.max(0, cur.net_profit), color: brand.primary },
-        ]} />
+        <StackedBar totalLabel="do faturamento" total={cur.revenue} segments={monthParts(cur).map((p) => ({
+          label: p.label, amount: p.amount,
+          color: p.key === 'result' ? (p.amount < 0 ? Colors.light.error : brand.primary) : PART_COLOR[p.key],
+        }))} />
       )}
       <View style={styles.stats}>
         <Stat label="Faturamento" value={formatCurrency(cur.revenue)} note="vendas menos devoluções" />
@@ -142,7 +144,7 @@ export default function MonthlyReportScreen() {
       {d.attention.map((a, i) => (
         <View key={i} style={styles.attRow}>
           <Text style={[styles.tag, { color: levelColor(a.level) }]}>{levelTag(a.level)}</Text>
-          <Text style={styles.att}>{a.text}</Text>
+          <Text style={styles.att}>{a.text.replace(/R\$ /g, 'R$\u00a0')}</Text>
         </View>
       ))}
     </Card>
@@ -154,9 +156,9 @@ export default function MonthlyReportScreen() {
   const selling = !!d && (
     <>
       {d.sales.payment_breakdown.length > 0 && (
-        <Card title="Como as clientes pagaram" hint="Parte do faturamento em cada forma de pagamento.">
+        <Card title="Como as clientes pagaram" hint="Parte do valor vendido em cada forma de pagamento.">
           <StackedBar totalLabel="das vendas" segments={d.sales.payment_breakdown.map((p, i) => ({
-            label: `${PAYMENTS[p.method] ?? p.method} (${p.count} venda${p.count === 1 ? '' : 's'})`, amount: p.total, color: palette[i % palette.length],
+            label: `${PAYMENTS[p.method] ?? p.method}${p.count ? ` (${plural(p.count, 'venda', 'vendas')})` : ''}`, amount: p.total, color: palette[i % palette.length],
           }))} />
         </Card>
       )}
@@ -205,7 +207,7 @@ export default function MonthlyReportScreen() {
 
   // 4. O dinheiro do mês
   const fin = d?.finance;
-  const money = !!d && !!fin && (
+  const money = !!d && !!fin && !fin.admin_only && (
     <Card title="O dinheiro do mês" hint="Tinha, entrou, saiu e quanto deveria ter nas contas.">
       {!fin.started ? (
         <>
@@ -233,7 +235,7 @@ export default function MonthlyReportScreen() {
               : 'Este mês ainda não foi fechado.'}
           </Text>
           <FoldSection title="De onde veio e para onde foi" summary={`entrou ${formatCurrency(fin.entered?.total ?? 0)}`}>
-            {fin.entered?.sales.map((s) => <Row key={s.label} label={`Entrou: vendas em ${s.label.toLowerCase()}`} value={s.amount} />)}
+            {fin.entered?.sales.map((s) => <Row key={s.label} label={`Entrou: vendas em ${s.label === 'PIX' ? 'PIX' : s.label.toLowerCase()}`} value={s.amount} />)}
             <Row label="Entrou: crediário recebido" value={fin.entered?.receivables_received ?? 0} />
             {fin.entered?.other.map((o) => <Row key={o.label} label={`Entrou: ${o.label.toLowerCase()}`} value={o.amount} />)}
             {fin.left?.expenses.map((e) => <Row key={e.label} label={`Saiu: despesa de ${e.label.toLowerCase()}`} value={e.amount} />)}
@@ -253,14 +255,14 @@ export default function MonthlyReportScreen() {
   // 5. Retrato de hoje
   const today = !!d && (
     <>
-      <Card title="Hoje: a receber e a pagar" hint="Retrato de agora, não do mês escolhido.">
+      <Card title={d.to_pay.admin_only ? 'Hoje: a receber' : 'Hoje: a receber e a pagar'} hint="Retrato de agora, não do mês escolhido.">
         <View style={styles.stats}>
           <Stat label="Crediário a receber" value={formatCurrency(d.to_receive.fiado_open)} note="total em aberto" onPress={() => router.push('/finance/receivables' as any)} />
           <Stat label="Crediário vencido" value={formatCurrency(d.to_receive.fiado_overdue)} note={d.to_receive.fiado_overdue > 0 ? 'passou do prazo' : 'nada vencido'} warn={d.to_receive.fiado_overdue > 0}
             onPress={() => router.push('/finance/receivables' as any)} />
-          <Stat label="Contas a pagar" value={formatCurrency(d.to_pay.open_total)} note="despesas e contas em aberto" onPress={() => router.push('/finance/payables' as any)} />
-          <Stat label="Contas vencidas" value={formatCurrency(d.to_pay.overdue_total)} note={`${plural(d.to_pay.overdue_count, 'conta', 'contas')}`} warn={d.to_pay.overdue_count > 0}
-            onPress={() => router.push('/finance/payables' as any)} />
+          {!d.to_pay.admin_only && <Stat label="Contas a pagar" value={formatCurrency(d.to_pay.open_total)} note="despesas e contas em aberto" onPress={() => router.push('/finance/payables' as any)} />}
+          {!d.to_pay.admin_only && <Stat label="Contas vencidas" value={formatCurrency(d.to_pay.overdue_total)} note={`${plural(d.to_pay.overdue_count, 'conta', 'contas')}`} warn={d.to_pay.overdue_count > 0}
+            onPress={() => router.push('/finance/payables' as any)} />}
         </View>
         <Text style={styles.small}>
           {`Crediário que vence nos próximos 7 dias: ${formatCurrency(d.to_receive.due_this_week)}. Neste mês, ${formatCurrency(d.to_receive.launched_in_month)} foram lançados em crediário (${plural(d.to_receive.launched_count, 'parcela', 'parcelas')}) e ${formatCurrency(d.to_receive.received_in_month)} foram recebidos.`}
@@ -274,6 +276,9 @@ export default function MonthlyReportScreen() {
           <Stat label="Paradas há mais de 30 dias" value={String(d.stock.stagnant_units)} note="peças sem venda" warn={d.stock.stagnant_units > 0} />
         </View>
         <Text style={styles.small}>{`${plural(d.stock.other_out, 'peça', 'peças')} ${pluralWord(d.stock.other_out, 'saiu', 'saíram')} sem venda (baixa, perda ou ajuste).`}</Text>
+        {(d.stock.with_customer ?? 0) > 0 && (
+          <Text style={styles.small}>{`${plural(d.stock.with_customer ?? 0, 'peça está', 'peças estão')} com clientes, em condicional.`}</Text>
+        )}
       </Card>
     </>
   );

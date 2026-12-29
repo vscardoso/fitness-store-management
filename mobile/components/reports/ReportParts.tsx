@@ -7,6 +7,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Colors, theme } from '@/constants/Colors';
 import { formatCurrency } from '@/utils/format';
+import { shareText } from '@/utils/monthBar';
 
 /** "▲ 12,3%" / "▼ 4,0%" contra o mês anterior. `goodWhenUp=false` (despesas) inverte as cores: subir é ruim. */
 export function DeltaBadge({ value, goodWhenUp = true }: { value: number | null | undefined; goodWhenUp?: boolean }) {
@@ -39,8 +40,11 @@ export function BarRow({ label, value, share, sub, color }: { label: string; val
 
 export interface Segment { label: string; amount: number; color: string; note?: string }
 
-/** Barra única dividida em fatias (parte de um total) com a legenda por extenso embaixo. */
-export function StackedBar({ segments, totalLabel }: { segments: Segment[]; totalLabel: string }) {
+/**
+ * Barra única dividida em fatias (parte de um total) com a legenda por extenso embaixo.
+ * `total`: a base da porcentagem quando ela não é a soma das fatias (no prejuízo, os gastos passam do faturamento).
+ */
+export function StackedBar({ segments, totalLabel, total: base }: { segments: Segment[]; totalLabel: string; total?: number }) {
   const total = segments.reduce((s, x) => s + Math.max(0, x.amount), 0);
   if (total <= 0) return <Text style={styles.deltaNone}>Sem valores neste período.</Text>;
   return (
@@ -53,9 +57,13 @@ export function StackedBar({ segments, totalLabel }: { segments: Segment[]; tota
       <View style={{ gap: 6 }}>
         {segments.map((s) => (
           <View key={s.label} style={styles.legendRow}>
-            <View style={[styles.dot, { backgroundColor: s.color }]} />
-            <Text style={styles.legendLabel}>{s.label}</Text>
-            <Text style={styles.legendValue}>{`${formatCurrency(s.amount)} · ${Math.round((Math.max(0, s.amount) / total) * 100)}% ${totalLabel}`}</Text>
+            <View style={styles.legendName}>
+              <View style={[styles.dot, { backgroundColor: s.color }]} />
+              <Text style={styles.legendLabel}>{s.label}</Text>
+            </View>
+            <Text style={[styles.legendValue, s.amount < 0 && { color: Colors.light.error }]}>
+              {[formatCurrency(s.amount), shareText(s.amount, base ?? total, totalLabel)].filter(Boolean).join(' · ')}
+            </Text>
           </View>
         ))}
       </View>
@@ -74,8 +82,10 @@ const styles = StyleSheet.create({
   fill: { height: 8, borderRadius: 4 },
   barSub: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary },
   stack: { flexDirection: 'row', height: 14, borderRadius: 7, overflow: 'hidden', backgroundColor: Colors.light.border },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // sem espaço para os dois, o valor desce para a linha de baixo (antes o nome virava uma coluna de uma palavra por linha)
+  legendRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 },
+  legendName: { flexDirection: 'row', alignItems: 'center', gap: 8, flexGrow: 1, flexShrink: 1, flexBasis: 'auto', maxWidth: '100%' },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  legendLabel: { flex: 1, fontSize: theme.fontSize.md, color: Colors.light.text },
-  legendValue: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary, textAlign: 'right', flexShrink: 1 },
+  legendLabel: { flexShrink: 1, fontSize: theme.fontSize.md, color: Colors.light.text },
+  legendValue: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary, textAlign: 'right', flexGrow: 1, flexShrink: 1 },
 });

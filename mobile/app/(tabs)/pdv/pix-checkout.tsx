@@ -32,6 +32,7 @@ import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 import { Money } from '@/components/ui/PriceDisplay';
 import FeatureGate from '@/components/FeatureGate';
 import ScreenLoader from '@/components/ui/ScreenLoader';
+import { parseApiError } from '@/utils/apiError';
 const C = Colors.light;
 
 function PixCheckoutScreen() {
@@ -230,7 +231,7 @@ function PixCheckoutScreen() {
             params: { sale_number: sale.sale_number },
           });
         } catch (e: any) {
-          setDialog({ visible: true, type: 'danger', title: 'Erro', message: e?.response?.data?.detail || 'Erro ao registrar venda. Tente novamente.', confirmText: 'OK', onConfirm: () => setDialog(DIALOG_HIDDEN) });
+          setDialog({ visible: true, type: 'danger', title: 'Erro', message: parseApiError(e), confirmText: 'OK', onConfirm: () => setDialog(DIALOG_HIDDEN) });
         } finally {
           setConfirmingManual(false);
         }

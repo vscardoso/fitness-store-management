@@ -226,6 +226,10 @@ async def test_transferencia_lancamento_e_conta_paga_de_banco_passam_pelo_pedido
     assert (await _saldos(test_client, h))["Nubank"] == saldo - 40.0
     # descrição não mexe em saldo: aplica direto
     assert (await test_client.patch(f"{API}/transfers/{tid}", headers=h, json={"description": "Depósito de sexta"})).status_code == 200
+    # apagar a descrição volta ao texto padrão (antes respondia 200 e mantinha a antiga)
+    assert (await test_client.patch(f"{API}/transfers/{tid}", headers=h, json={"description": "  "})).status_code == 200
+    achada = next(t for t in (await test_client.get(f"{API}/transfers", headers=h)).json() if t["id"] == tid)
+    assert " para " in achada["description"] and "sexta" not in achada["description"], achada
     # transferência entre gaveta e maquininha: sem banco, direto
     assert (await test_client.post(f"{API}/transfers", headers=h, json={"from_account_id": ids["Maquininha a receber"], "to_account_id": ids["Gaveta"], "amount": "10"})).status_code == 200
     t2 = (await test_client.get(f"{API}/transfers", headers=h)).json()[0]["id"]

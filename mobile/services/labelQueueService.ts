@@ -12,6 +12,8 @@ export interface QueueItem {
   size: string | null;
   price: number;
   code: string | null;
+  /** Peças em estoque hoje (não é a quantidade da fila). */
+  stock: number;
   added_by_name: string | null;
 }
 

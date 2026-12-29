@@ -66,7 +66,7 @@ export function CategoryField({ label = 'Categoria', categories, value, onChange
 }
 
 /** Sugestão (não bloqueia): o que o lojista escreveu parece retirada, e retirada não é gasto da loja. */
-export function OwnerDrawNotice({ text, onOpenDraws, compact }: { text: string; onOpenDraws: () => void; compact?: boolean }) {
+export function OwnerDrawNotice({ text, onOpenDraws, compact }: { text: string; /** ausente para quem não abre o Financeiro */ onOpenDraws?: () => void; compact?: boolean }) {
   if (!looksLikeOwnerDraw(text)) return null;
   return (
     <View style={styles.notice} testID="owner-draw-notice" accessibilityRole="alert">
@@ -76,12 +76,12 @@ export function OwnerDrawNotice({ text, onOpenDraws, compact }: { text: string; 
           <Text style={styles.noticeTitle}>Isto parece retirada de sócio</Text>
           {!compact && (
             <Text style={styles.noticeText}>
-              Retirada tira dinheiro da conta, mas não é gasto da loja. Lançada como despesa, ela faz o lucro do mês parecer menor do que é. Lance em Retiradas e empréstimos.
+              Retirada tira dinheiro da conta, mas não é gasto da loja. Lançada como despesa, ela faz o lucro do mês parecer menor do que é. {onOpenDraws ? 'Lance em Retiradas e empréstimos.' : 'Peça ao administrador para lançar em Retiradas e empréstimos.'}
             </Text>
           )}
         </View>
       </View>
-      <AppButton variant="outlined" size="sm" icon="swap-vertical-outline" label="Lançar como retirada" onPress={onOpenDraws} />
+      {!!onOpenDraws && <AppButton variant="outlined" size="sm" icon="swap-vertical-outline" label="Lançar como retirada" onPress={onOpenDraws} />}
     </View>
   );
 }
@@ -121,7 +121,7 @@ export function ExpenseRow({ item, accountName, financeStarted, onPress }: {
 }
 
 /** Aviso do pedido de aprovação em andamento (detalhe da despesa). */
-export function ApprovalNotice({ pending, onOpen }: { pending: NonNullable<Expense['pending_approval']>; onOpen: () => void }) {
+export function ApprovalNotice({ pending, onOpen }: { pending: NonNullable<Expense['pending_approval']>; onOpen?: () => void }) {
   return (
     <View style={styles.notice} testID="expense-approval-notice">
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -131,7 +131,7 @@ export function ApprovalNotice({ pending, onOpen }: { pending: NonNullable<Expen
           <Text style={styles.noticeText}>{`${pending.requested_by_name ? `${pending.requested_by_name} pediu. ` : ''}O saldo só muda depois que todos aprovarem. Até lá a despesa fica travada: não dá para editar nem apagar.`}</Text>
         </View>
       </View>
-      <AppButton variant="outlined" size="sm" icon="shield-checkmark-outline" label="Ver pedidos" onPress={onOpen} />
+      {!!onOpen && <AppButton variant="outlined" size="sm" icon="shield-checkmark-outline" label="Ver pedidos" onPress={onOpen} />}
     </View>
   );
 }

@@ -11,6 +11,17 @@ export function parseMoneyBr(raw: string): number | null {
 }
 
 /**
+ * Número digitado sem máscara (pontos de fidelidade, quantidade): "1.500" é mil e quinhentos, "1.500,5" e "12.5" também valem.
+ * Aceita negativo. NaN se vazio ou inválido. (25/12/2026: "1.500" pontos virava 1,5.)
+ */
+export function parseNumberBr(raw: string | number | null | undefined): number {
+  let s = String(raw ?? '').replace(/\s/g, '');
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  return /^-?\d*\.?\d+$/.test(s) ? parseFloat(s) : NaN;
+}
+
+/**
  * Máscara de valor enquanto digita, igual ao resto do app (maskCurrencyBR): cada dígito entra pelos centavos.
  * "7" -> "0,07", "700" -> "7,00", "70000" -> "700,00", "123456" -> "1.234,56". (05/11/2026: a versão antiga só
  * filtrava os caracteres e "700" ficava "700", sem centavos nem ponto de milhar.)

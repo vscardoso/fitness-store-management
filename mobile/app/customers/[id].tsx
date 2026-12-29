@@ -18,7 +18,9 @@ import StatCard from '@/components/ui/StatCard';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { getCustomerById, deleteCustomer } from '@/services/customerService';
 import { getSales } from '@/services/saleService';
-import { formatPhone, formatDate, formatCurrency, formatDateTime } from '@/utils/format';
+import { formatPhone, formatCPF, formatDate, formatCurrency, formatDateTime } from '@/utils/format';
+import { formatPoints } from '@/utils/loyaltyText';
+import { cepMask } from '@/utils/masks';
 import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import type { Sale } from '@/types';
@@ -29,6 +31,7 @@ import InviteSheet from '@/components/whatsapp/InviteSheet';
 import { openCustomerConversation } from '@/services/whatsappService';
 import { parseApiError } from '@/utils/apiError';
 import { useAuth } from '@/hooks/useAuth';
+import { canOpen } from '@/utils/routeAccess';
 import { isAdminRole, isManagerRole, normalizeRole } from '@/utils/roles';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import FormGrid from '@/components/layout/FormGrid';
@@ -212,16 +215,17 @@ export default function CustomerDetailsScreen() {
         showBackButton
         onBack={goBack}
         rightActions={[
-          {
-            icon: 'pencil',
+          // o servidor aceita: editar, vendedor para cima; excluir, gerente para cima
+          ...(canOpen(user?.role, '/customers/edit/1') ? [{
+            icon: 'pencil' as const,
             label: 'Editar cliente',
             onPress: () => router.push(`/customers/edit/${customerId}` as any),
-          },
-          {
-            icon: 'trash',
+          }] : []),
+          ...(isManagerRole(user?.role) ? [{
+            icon: 'trash' as const,
             label: 'Excluir cliente',
             onPress: handleDelete,
-          },
+          }] : []),
         ]}
       />
 
@@ -312,7 +316,7 @@ export default function CustomerDetailsScreen() {
                 <InfoRow
                   icon="card-outline"
                   label="CPF"
-                  value={customer.document_number}
+                  value={formatCPF(customer.document_number)}
                   layout="vertical"
                 />
               )}
@@ -365,7 +369,7 @@ export default function CustomerDetailsScreen() {
                   <InfoRow
                     icon="pin-outline"
                     label="CEP"
-                    value={customer.zip_code}
+                    value={cepMask(customer.zip_code)}
                     layout="vertical"
                   />
                 )}
@@ -387,7 +391,7 @@ export default function CustomerDetailsScreen() {
             <View style={styles.statsGrid}>
               <StatCard
                 label="Pontos de Fidelidade"
-                value={Number(customer.loyalty_points || 0).toFixed(0)}
+                value={formatPoints(Number(customer.loyalty_points || 0))}
                 icon="star"
                 valueColor={brandingColors.primary}
               />

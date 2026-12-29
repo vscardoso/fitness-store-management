@@ -15,6 +15,7 @@ import { formatCurrency } from '@/utils/format';
 import { parseApiError } from '@/utils/apiError';
 import { payPurchases, type PurchasesPending } from '@/services/financeService';
 import { PURCHASE_RESULT_KEY } from '@/components/finance/PurchasePaymentResultCard';
+import { plural, pluralWord } from '@/utils/plural';
 
 const FIRST_ROWS = 5;
 
@@ -63,8 +64,8 @@ export default function PendingPurchasesCard({ pending }: { pending: PurchasesPe
     <View style={styles.card} testID="pending-purchases">
       <Text style={styles.title}>Compras sem conta</Text>
       <Text style={styles.text}>
-        {`${pending.count} compra(s) de mercadoria, ${formatCurrency(pending.total)}, ainda não saíram de nenhuma conta. `}
-        O saldo acima ainda não desconta essas compras.
+        {`${plural(pending.count, 'compra', 'compras')} de mercadoria, ${formatCurrency(pending.total)}, ainda não ${pluralWord(pending.count, 'saiu', 'saíram')} de nenhuma conta. `}
+        {`O saldo acima ainda não desconta ${pluralWord(pending.count, 'essa compra', 'essas compras')}.`}
       </Text>
       <View>
         {rows.map((e) => (

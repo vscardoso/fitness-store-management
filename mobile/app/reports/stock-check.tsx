@@ -58,6 +58,7 @@ import { buildSearchIndex, matchesSearch } from '@/utils/searchMatch';
 import { useDesktopContentStyle, useDesktopGrid } from '@/hooks/useLayout';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { plural, pluralWord } from '@/utils/plural';
+import { errorStatus } from '@/utils/friendlyError';
 
 type Counts = Record<number, string>;
 
@@ -113,8 +114,9 @@ export default function StockCheckScreen() {
   const [woError, setWoError] = useState('');
   const [woSaving, setWoSaving] = useState(false);
   useEffect(() => {
+    if (!isAdmin) return;   // a baixa é só do administrador: para os outros o servidor recusaria a pergunta
     getStockWriteoffEnabled().then(setWriteoffOn).catch(() => setWriteoffOn(false));
-  }, []);
+  }, [isAdmin]);
   const toggleWriteoff = async (v: boolean) => {
     setWriteoffBusy(true);
     try {
@@ -440,7 +442,7 @@ export default function StockCheckScreen() {
       });
       setInfo(`Você está na conferência${det.count.name ? ' "' + det.count.name + '"' : ''} começada por ${det.count.created_by_name || 'outra pessoa'}.`);
     } catch (e: any) {
-      if ((e?.response?.status ?? e?.status) === 404) endedByOther();   // conferência apagada: limpa este aparelho
+      if (errorStatus(e) === 404) endedByOther();   // conferência apagada: limpa este aparelho
       else setMessage(e?.message || 'Não foi possível abrir a conferência. Tente de novo.');
     }
   }, [applyDetail, endedByOther]);
@@ -510,13 +512,13 @@ export default function StockCheckScreen() {
         }
         return true;
       } catch (e: any) {
-        const detail: string = e?.response?.data?.detail || e?.message || '';
+        const detail: string = parseApiError(e);
         const joinId = /\[#(\d+)\]/.exec(detail);
-        if (e?.response?.status === 409 && joinId) {
+        if (errorStatus(e) === 409 && joinId) {
           // outra pessoa abriu a conferência antes: entra nela somando o que este aparelho contou
           setSaveOpen(false);
           await joinCount(Number(joinId[1]), true);
-        } else if (e?.response?.status === 409 && draft) {
+        } else if (errorStatus(e) === 409 && draft) {
           // chegou contagem nova de outra pessoa (ou ela já finalizou): atualiza a tela para conferir de novo
           setFinishOpen(false);
           setSaveOpen(false);
@@ -574,7 +576,7 @@ export default function StockCheckScreen() {
         queryClient.invalidateQueries({ queryKey: ['stock-counts'] });
       })
       .catch(async (e: any) => {
-        const m = /\[#(\d+)\]/.exec(e?.response?.data?.detail || e?.message || '');
+        const m = /\[#(\d+)\]/.exec(parseApiError(e));
         if (m) await joinCount(Number(m[1]), true);   // outro aparelho abriu antes: entra somando
         else setSyncMsg('Não foi possível começar a conferência no servidor. Os números continuam neste aparelho.');
       })

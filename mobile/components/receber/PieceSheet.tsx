@@ -268,6 +268,8 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
         : [model?.lastCost ? `Último custo ${formatCurrency(model.lastCost)}` : '', model?.basePrice ? `preço ${formatCurrency(model.basePrice)}` : ''].filter(Boolean).join(' · ') || 'Peça já cadastrada'}
       icon={isNew ? 'sparkles-outline' : 'shirt-outline'}
       tall
+      actionsNote={hint}
+      actionsNoteError={dupe || loneBlank}
       actions={[
         { label: model?.item ? 'Salvar alterações' : 'Adicionar à compra', variant: 'primary', disabled: !!problem, onPress: save },
         ...(model?.item && !isNew && onAddOtherSupplier ? [{ label: 'Mesma peça de outro fornecedor', variant: 'secondary' as const, onPress: onAddOtherSupplier }] : []),
@@ -420,7 +422,6 @@ export default function PieceSheet({ model, categories, supplier, onPickSupplier
           {isNew && costNum > 0 && priceNum > 0 && (
             <Text style={styles.muted}>Você vende por {(priceNum / costNum).toFixed(1).replace('.', ',')} vezes o custo · lucro de {formatCurrency(priceNum - costNum)} por peça</Text>
           )}
-          <Text style={[styles.hint, (dupe || loneBlank) && { color: Colors.light.error }]}>{hint}</Text>
         </View>
       )}
     </BottomSheet>
@@ -444,7 +445,6 @@ const styles = StyleSheet.create({
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   photoThumb: { width: 48, height: 48, borderRadius: 10, backgroundColor: Colors.light.backgroundSecondary },
   error: { fontSize: 12, fontWeight: theme.fontWeight.bold, color: Colors.light.error, marginTop: 4 },
-  hint: { fontSize: 13, fontWeight: theme.fontWeight.semibold, color: Colors.light.textSecondary, textAlign: 'center' },
   singleBox: { gap: 6 },
   singleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   singleInput: { width: 90, height: 48, textAlign: 'center', fontSize: 18, fontWeight: theme.fontWeight.bold, borderWidth: 1.5, borderColor: Colors.light.border, borderRadius: 12, color: Colors.light.text, backgroundColor: Colors.light.surfaceSoft },

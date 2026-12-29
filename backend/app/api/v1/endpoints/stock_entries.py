@@ -799,6 +799,7 @@ async def get_stock_entries_stats(
         total_invested_result = await db.execute(
             select(func.sum(StockEntry.total_cost))
             .where(StockEntry.is_active == True)
+            .where(StockEntry.entry_type != EntryType.RETURN)   # troca do fornecedor: a peça já foi paga na compra original
             .where(StockEntry.tenant_id == tenant_id)
         )
         total_invested = total_invested_result.scalar() or 0

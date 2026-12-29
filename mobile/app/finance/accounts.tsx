@@ -34,6 +34,8 @@ import {
   addBankAccount, adjustAccountBalance, updateAccount, updateTransfer, deleteTransfer, getFinanceOverview, listTransfers, setPixAccount,
   transferBetweenAccounts, type AccountTransfer, type FinanceAccount,
 } from '@/services/financeService';
+import { plural, pluralWord } from '@/utils/plural';
+import { getApprovalsSummary } from '@/services/bankApproval';
 
 /** Quantas transferências aparecem por vez na lista (cada rolagem até o fim, ou "Mostrar mais", traz mais 5). */
 const TRANSFERS_PAGE = 5;
@@ -51,6 +53,9 @@ export default function AccountsScreen() {
   const { user } = useAuth();
   const admin = isAdminRole(user?.role);
   const { data, isLoading, refetch, isRefetching, error } = useQuery({ queryKey: ['finance'], queryFn: getFinanceOverview });
+  // só este administrador aprova: a correção vale na hora (a tela prometia um pedido que não existia)
+  const { data: approvals } = useQuery({ queryKey: ['finance-approvals-summary'], queryFn: getApprovalsSummary, enabled: !!data?.started });
+  const alone = approvals?.others === 0;
   const { data: transfers } = useQuery({ queryKey: ['finance-transfers'], queryFn: listTransfers, enabled: !!data?.started });
   const [removing, setRemoving] = useState<AccountTransfer | null>(null);
   // Corrigir uma transferência já lançada (valor, dia ou observação; as contas não mudam: para isso apague e lance de novo)
@@ -91,7 +96,7 @@ export default function AccountsScreen() {
   const doEditTransfer = useMutation({
     mutationFn: () => updateTransfer(editing!.t.id, {
       amount: (parseMoneyBr(editing!.amount) ?? 0).toFixed(2), occurred_on: dateToIso(editing!.day),
-      description: editing!.note.trim() || undefined,
+      description: editing!.note.trim(),   // vazio volta ao texto padrão
     }),
     onSuccess: async () => { setEditing(null); await refresh(); },
     onError: (e) => setSheetError(parseApiError(e) || 'Não foi possível corrigir a transferência.'),
@@ -201,7 +206,7 @@ export default function AccountsScreen() {
       <Text style={styles.eyebrow}>{`PRECISA DE VOCÊ · ${todoCount}`}</Text>
       {!!pending && pending.count > 0 && (
         <>
-          <TodoRow title="Compras sem conta" note={`${pending.count} compra(s), ${formatCurrency(pending.total)}, ainda não saíram de nenhuma conta`}
+          <TodoRow title="Compras sem conta" note={`${plural(pending.count, 'compra', 'compras')}, ${formatCurrency(pending.total)}, ainda não ${pluralWord(pending.count, 'saiu', 'saíram')} de nenhuma conta`}
             action="Descontar" open={openTodo === 'purchases'} onPress={() => setOpenTodo(openTodo === 'purchases' ? null : 'purchases')} />
           {openTodo === 'purchases' && <PendingPurchasesCard pending={pending} />}
         </>
@@ -446,7 +451,7 @@ export default function AccountsScreen() {
             title={`Corrigir saldo de ${fix.acc.name}`}
             icon="pencil"
             actions={[{
-              label: isBank || bigDrawer ? 'Pedir a correção' : fix.mode === 'adjust' ? 'Corrigir saldo' : 'Corrigir saldo de partida', variant: 'primary', loading: doFix.isPending,
+              label: (isBank || bigDrawer) && !alone ? 'Pedir a correção' : fix.mode === 'adjust' ? 'Corrigir saldo' : 'Corrigir saldo de partida', variant: 'primary', loading: doFix.isPending,
               disabled: target == null || noChange || shortReason,
               onPress: () => { setSheetError(''); doFix.mutate(); },
             }]}
@@ -456,13 +461,16 @@ export default function AccountsScreen() {
               {isCash && (
                 <Text style={styles.note}>
                   {bigDrawer
-                    ? 'Diferença acima de R$ 10: vira um pedido e outro administrador precisa aprovar. Escreva o motivo com pelo menos 20 letras e diga como contou o dinheiro.'
-                    : 'Diferença de até R$ 10 é acertada na hora, com o motivo. Acima disso, outro administrador precisa aprovar.'}
+                    ? `Diferença acima de R$ 10: ${alone ? 'vale na hora e o motivo fica guardado com o seu nome' : 'vira um pedido para outro administrador aprovar'}. Escreva o motivo com pelo menos 20 letras e diga como contou o dinheiro.`
+                    : `Diferença de até R$ 10 é acertada na hora, com o motivo.${alone ? '' : ' Acima disso, outro administrador aprova.'}`}
                 </Text>
               )}
               {isBank && (
                 <Text style={styles.note}>
-                  Saldo de banco não muda sozinho. Esta correção vira um pedido e só vale depois que todos os administradores aprovarem. Escreva o motivo com pelo menos 20 letras e diga como conferiu (por exemplo, o extrato do banco).
+                  {alone
+                    ? 'A correção vale na hora e o motivo fica guardado com o seu nome. '
+                    : 'Saldo de banco não muda sozinho. Esta correção vira um pedido e só vale depois que todos os administradores aprovarem. '}
+                  Escreva o motivo com pelo menos 20 letras e diga como conferiu (por exemplo, o extrato do banco).
                 </Text>
               )}
               {fix.mode === 'adjust' ? (

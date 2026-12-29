@@ -16,6 +16,7 @@ import { LEGAL_VERSION } from '@/constants/legal';
 import { acceptLegal } from '@/services/legalService';
 import { useAuthStore } from '@/store/authStore';
 import { useBrandingColors } from '@/store/brandingStore';
+import { errorStatus } from '@/utils/friendlyError';
 
 export default function AceiteTermosScreen() {
   const [checked, setChecked] = useState(false);
@@ -38,7 +39,7 @@ export default function AceiteTermosScreen() {
       router.replace('/(tabs)');
     } catch (e: any) {
       setError(
-        e?.response?.status === 409
+        errorStatus(e) === 409
           ? 'Os termos foram atualizados. Feche e abra o app de novo para ver a versão atual.'
           : 'Não foi possível registrar o aceite. Verifique a conexão e tente de novo.'
       );

@@ -5,6 +5,8 @@ import { Button, TextInput } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { useAuthStore } from '@/store/authStore';
+import { isAdminRole } from '@/utils/roles';
 import PageHeader from '@/components/layout/PageHeader';
 import BottomSheet from '@/components/ui/BottomSheet';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -18,6 +20,7 @@ import { useDesktopContentStyle } from '@/hooks/useLayout';
 export default function WhatsappQuickRepliesScreen() {
   const desktopContent = useDesktopContentStyle();
   const router = useRouter();
+  const canChange = isAdminRole(useAuthStore((s) => s.user?.role));   // a equipe usa; quem muda é o administrador (igual ao servidor)
   const c = useChatColors();
   const qc = useQueryClient();
   const { data = [], isLoading, error } = useQuery({ queryKey: ['whatsapp-quick-replies'], queryFn: listQuickReplies });
@@ -51,18 +54,19 @@ export default function WhatsappQuickRepliesScreen() {
         </Text>
         {isLoading ? <Text style={{ color: c.textMuted }}>Carregando…</Text> : error ? <Text style={{ color: c.danger }}>{parseApiError(error)}</Text> : null}
         {data.map((r) => (
-          <TouchableOpacity key={r.id} onPress={() => open(r)} style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]} accessibilityRole="button">
+          <TouchableOpacity key={r.id} onPress={() => open(r)} disabled={!canChange} style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]} accessibilityRole="button">
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ color: c.accent, fontWeight: '700', fontSize: 15 }}>/{r.shortcut}</Text>
               <Text style={{ color: c.textMuted, fontSize: 13 }} numberOfLines={2}>{r.text}</Text>
             </View>
-            <TouchableOpacity onPress={() => setRemoving(r)} accessibilityLabel={`Apagar /${r.shortcut}`} style={styles.del}>
+            {canChange && <TouchableOpacity onPress={() => setRemoving(r)} accessibilityLabel={`Apagar /${r.shortcut}`} style={styles.del}>
               <Text style={{ color: c.danger, fontSize: 13, fontWeight: '600' }}>Apagar</Text>
-            </TouchableOpacity>
+            </TouchableOpacity>}
           </TouchableOpacity>
         ))}
         {!isLoading && data.length === 0 && !error && <Text style={{ color: c.textMuted }}>Nenhuma resposta rápida ainda.</Text>}
-        <Button mode="contained" onPress={() => open('new')} buttonColor={c.accent} style={{ marginTop: 8 }}>Nova resposta rápida</Button>
+        {canChange ? <Button mode="contained" onPress={() => open('new')} buttonColor={c.accent} style={{ marginTop: 8 }}>Nova resposta rápida</Button>
+          : <Text style={[styles.note, { color: c.textMuted }]}>Só o administrador cria, muda ou apaga respostas rápidas.</Text>}
       </ScrollView>
 
       <BottomSheet

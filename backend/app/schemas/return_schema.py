@@ -36,7 +36,7 @@ class SaleReturnCreate(BaseModel):
         description="Método de reembolso: 'original' (mesmo da venda), 'store_credit', 'cash'"
     )
     settlement_method: Literal["cash", "pix", "debit_card", "credit_card", "on_account"] = Field(
-        "cash", description="Troca: como o cliente paga a diferença (se houver); on_account = crediário (vira parcela a receber da cliente)"
+        "cash", description="Troca: como o cliente paga a diferença, ou como a loja devolve se a peça nova for mais barata; on_account = crediário (vira parcela a receber da cliente)"
     )
     is_correction: bool = Field(
         False,
@@ -93,7 +93,15 @@ class ReturnEligibilityResponse(BaseModel):
     max_return_days: int = 7
     allow_money_refund: bool = True
     receivable_outstanding: Decimal = Decimal('0')   # falta receber desta venda no crediário (teto do abatimento ao devolver/trocar)
+    # como a venda foi paga (sem o crediário) e o total dela: a tela separa o que volta em dinheiro do que era vale ou pontos
+    paid_parts: List["PaidPart"] = []
+    sale_total: Decimal = Decimal('0')
     items: List["ReturnableItemResponse"] = []
+
+
+class PaidPart(BaseModel):
+    method: str
+    amount: Decimal
 
 
 class ReturnableItemResponse(BaseModel):

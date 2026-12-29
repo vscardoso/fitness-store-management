@@ -323,12 +323,15 @@ export default function ClosingScreen() {
           {data.accounts.map((a) => <Row key={a.id} label={a.name} value={a.start} />)}
         </Block>
         <Block title="Entrou" total={data.entered.total} positive>
-          {data.entered.sales.map((s) => <Row key={s.method} label={`Vendas em ${s.label.toLowerCase()}`} value={s.amount} />)}
+          {data.entered.sales.map((s) => <Row key={s.method} label={`Vendas em ${s.label === 'PIX' ? 'PIX' : s.label.toLowerCase()}`} value={s.amount} />)}
           <Row label="Crediário recebido" value={data.entered.receivables_received} />
           {data.entered.other.map((o) => <Row key={o.kind} label={o.label} value={o.amount} />)}
           <Row label="Colocado no caixa" value={data.entered.cash_register_in} />
           {!!data.entered.sales_on_account && (
             <Text style={styles.small}>Vendido no crediário no mês: {formatCurrency(data.entered.sales_on_account)} (entra quando o cliente pagar).</Text>
+          )}
+          {!!data.entered.sales_no_money && (
+            <Text style={styles.small}>Vendas pagas com pontos ou Vale-compras: {formatCurrency(data.entered.sales_no_money)} (não entra dinheiro).</Text>
           )}
         </Block>
         <Block title="Saiu" total={-data.left.total || 0}>

@@ -234,6 +234,7 @@ export default function SuppliersIndexScreen() {
 
       {/* Sheet de cadastro rápido */}
       <SupplierPickerSheet
+        createOnly
         visible={showCreateSheet}
         onClose={() => setShowCreateSheet(false)}
         onSelect={(s) => {

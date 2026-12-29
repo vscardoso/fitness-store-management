@@ -357,7 +357,7 @@ export const DINHEIRO: HelpEntry[] = [
       'Escolha “Mês”, “7 dias”, “30 dias” ou “Escolher datas” (as duas datas saem do calendário). No “Mês”, as setas trocam de mês e, no mês atual, os valores são até hoje.',
       'No alto está o lucro do mês. Logo abaixo, a conta que chega nele: vendeu, menos o custo das peças, menos os gastos. Toque numa linha para ler o que ela inclui.',
       'Veja em “Para onde foram os gastos da loja” quanto foi cada categoria e, no fim, o que sobrou da venda de cada produto.',
-      'Para ver o dinheiro que está nas contas, toque em “Ver o dinheiro das contas”.',
+      'Para ver o dinheiro que está nas contas, toque em “Ver o dinheiro das contas” (só o administrador da loja vê).',
     ],
     parts: [
       { label: 'Lucro do mês', text: 'o que sobrou depois de pagar as peças e os gastos. É o resultado das vendas: o que ainda vai receber (crediário e cartão) já está dentro, então não é o saldo das contas.' },

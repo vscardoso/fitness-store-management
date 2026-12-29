@@ -24,6 +24,7 @@ from app.services.fifo_service import FIFOService
 from app.services.stock_ledger import stock_reason
 from app.services.inventory_service import InventoryService
 from app.services.loyalty_service import LoyaltyService
+from app.services.refund_split import POINTS, VOUCHER, paid_by_method, refund_parts, split_exchange
 from app.services.stock_lock import lock_stock
 
 
@@ -237,6 +238,8 @@ class ReturnService:
         # (a tela de troca usa para mostrar a mesma conta que o servidor vai fazer).
         from app.services.receivable_service import ReceivableService
         receivable_outstanding = await ReceivableService(self.db).outstanding_for_sale(tenant_id, sale.id)
+        # Como a venda foi paga, fora o crediário: a tela diz quanto volta em dinheiro e quanto era vale ou pontos
+        paid_parts = [{"method": m, "amount": a} for m, a in (await paid_by_method(self.db, sale.id)).items()]
 
         return ReturnEligibilityResponse(
             sale_id=sale.id,
@@ -247,6 +250,8 @@ class ReturnService:
             reason=None,
             max_return_days=max_days,
             receivable_outstanding=receivable_outstanding,
+            paid_parts=paid_parts,
+            sale_total=Decimal(str(sale.total_amount or 0)),
             items=returnable_items,
         )
     
@@ -478,8 +483,7 @@ class ReturnService:
                     loyalty = LoyaltyService(self.db)
                     await loyalty.revoke(customer, sale.id, Decimal(str(sale.loyalty_points_earned or 0)) * ratio, tenant_id,
                                          note="Devolução")
-                    await loyalty.restore(customer, sale.id, Decimal(str(sale.loyalty_points_used or 0)) * ratio, tenant_id,
-                                          note="Devolução de compra paga com pontos")
+                    # os pontos que a cliente tinha USADO voltam mais abaixo (6.3): numa troca eles continuam pagando a peça nova
 
             # 5.1 Total gasto do cliente é líquido: o que voltou sai (a troca soma a peça nova em _create_exchange_sale)
             if sale.customer_id:
@@ -501,11 +505,27 @@ class ReturnService:
             # pelas peças novas (ou o que a loja devolve, se negativo) já descontado o crédito que sobrou do que voltou.
             exchange_sale = None
             net_amount = None
+            points_kept = Decimal('0')   # pontos usados que continuam pagando a peça nova da troca
+            paid = await paid_by_method(self.db, sale.id)
+            back = refund_parts(paid, sale.total_amount, total_refund, receivable_abated)
+            used, sale_total = Decimal(str(sale.loyalty_points_used or 0)), Decimal(str(sale.total_amount or 0))
+            if paid.get(POINTS):
+                points_used_back = used * back.get(POINTS, Decimal('0')) / paid[POINTS]
+            else:   # venda antiga, com pontos usados e sem o pagamento em pontos gravado
+                points_used_back = used * min(Decimal('1'), Decimal(str(total_refund)) / sale_total) if sale_total > 0 else Decimal('0')
             if exchange_lines:
-                exchange_sale, net_amount = await self._create_exchange_sale(
+                exchange_sale, net_amount, points_kept = await self._create_exchange_sale(
                     sale, exchange_lines, total_refund, return_data.settlement_method, processed_by_id, tenant_id,
-                    allow_refund=allow_refund, credit_abated=receivable_abated,
+                    allow_refund=allow_refund, credit_abated=receivable_abated, back=back, points_used_back=points_used_back,
                 )
+
+            # 6.3 Pontos usados na compra original: voltam para a cliente, menos os que ficaram pagando a peça nova. Antes a troca
+            # devolvia os pontos E usava o valor deles como crédito: a cliente ficava com o dobro.
+            if sale.customer_id and points_used_back - points_kept > 0:
+                customer = (await self.db.execute(select(Customer).where(Customer.id == sale.customer_id))).scalar_one_or_none()
+                if customer:
+                    await LoyaltyService(self.db).restore(customer, sale.id, points_used_back - points_kept, tenant_id,
+                                                          note="Devolução de compra paga com pontos")
 
             sale_return = SaleReturn(
                 return_number=return_number,
@@ -591,7 +611,7 @@ class ReturnService:
             raise e
     
     async def _create_exchange_sale(self, original, lines, total_refund, settlement_method, user_id, tenant_id, *, allow_refund=True,
-                                    credit_abated=Decimal('0')):
+                                    credit_abated=Decimal('0'), back=None, points_used_back=Decimal('0')):
         """
         Venda das peças novas de uma troca. Sem commit (faz parte da transação da devolução).
 
@@ -601,13 +621,17 @@ class ReturnService:
         (dinheiro, PIX ou cartão, o que o cliente usar), então entra no caixa e nos relatórios por forma de pagamento.
         Receita: a venda nova soma o valor das peças novas e a devolução subtrai o que foi devolvido, então o
         resultado do dia já sai líquido. Diferença negativa só é aceita se a loja devolve dinheiro.
-        Devolve (venda, saldo): saldo > 0 o cliente pagou; saldo < 0 a loja devolveu.
+        Vale-compras e pontos que pagaram a peça devolvida continuam pagando a nova (viram pagamento desta venda) e não saem em
+        dinheiro (`refund_split.split_exchange`).
+        Devolve (venda, saldo, pontos que ficaram nesta venda): saldo > 0 o cliente pagou; saldo < 0 a loja devolveu.
         """
         import secrets
         from app.models.sale import Payment, PaymentMethod
 
         total_new = sum((l['unit_price'] * l['quantity'] for l in lines), Decimal('0'))
         net = total_new - (Decimal(str(total_refund)) - Decimal(str(credit_abated or 0)))
+        back = back or {}
+        split = split_exchange(back, total_new)
         if net < 0 and not allow_refund:
             raise ValueError(
                 f"A peça nova vale R$ {(-net):.2f} a menos que a devolvida e esta loja não devolve dinheiro. "
@@ -619,6 +643,8 @@ class ReturnService:
                 raise ValueError("Para pôr a diferença no crediário, a venda precisa ter cliente.")
             if net <= 0:
                 raise ValueError("Não há diferença a pagar para pôr no crediário. Escolha como devolver ou pagar a diferença.")
+        net = split["net"]
+        points_kept = (points_used_back * split["points_used"] / back[POINTS]).quantize(CENT) if back.get(POINTS) else Decimal('0')
         stamp = now_brazil().strftime('%Y%m%d%H%M%S%f')[:17]
         sale = Sale(
             sale_number=f"VENDA-{stamp}-{secrets.token_hex(2)[:3].upper()}",
@@ -632,6 +658,7 @@ class ReturnService:
             payment_method=settlement_method,
             notes=f"Troca da venda {original.sale_number}",
             loyalty_points_earned=0,
+            loyalty_points_used=float(points_kept),
             tenant_id=tenant_id,
             is_active=True,
         )
@@ -665,6 +692,12 @@ class ReturnService:
                 subtotal=float(paid_unit * l['quantity']), discount_amount=float(unit_discount * l['quantity']),
                 sale_sources={"sources": sources}, tenant_id=tenant_id, is_active=True,
             ))
+        for method, amount in ((PaymentMethod.VOUCHER, split["voucher_used"]), (PaymentMethod.LOYALTY_POINTS, split["points_used"])):
+            if amount > 0:
+                self.db.add(Payment(
+                    sale_id=sale.id, amount=float(amount), payment_method=method, installments=1, status='confirmed',
+                    payment_reference=f"Da venda {original.sale_number}", tenant_id=tenant_id, is_active=True,
+                ))
         if net > 0:
             self.db.add(Payment(
                 sale_id=sale.id, amount=float(net), payment_method=PaymentMethod(settlement_method),
@@ -679,12 +712,13 @@ class ReturnService:
         if original.customer_id:
             customer = (await self.db.execute(select(Customer).where(Customer.id == original.customer_id))).scalar_one_or_none()
             if customer:
-                points = await LoyaltyService(self.db).earn(customer, sale.id, total_new, tenant_id, note="Troca")
+                points = await LoyaltyService(self.db).earn(
+                    customer, sale.id, total_new - split["voucher_used"] - split["points_used"], tenant_id, note="Troca")
                 sale.loyalty_points_earned = float(points)
                 # a peça nova entra no total gasto (não conta como compra nova: é a mesma compra trocada)
                 customer.total_spent = float(Decimal(str(customer.total_spent or 0)) + total_new)
         await self.db.flush()
-        return sale, net
+        return sale, net, points_kept
 
     async def _get_refunded_amounts(self, sale_id: int) -> Dict[int, Decimal]:
         """Quanto já foi estornado por linha da venda (devoluções concluídas)."""

@@ -30,6 +30,8 @@ import { checkEmailAvailability } from '@/services/authService';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import FormGrid from '@/components/layout/FormGrid';
 import { goBackOr } from '@/utils/navBack';
+import { parseApiError } from '@/utils/apiError';
+import { errorStatus } from '@/utils/friendlyError';
 
 export default function AddTeamMemberScreen() {
   const desktopContent = useDesktopContentStyle();
@@ -59,8 +61,8 @@ export default function AddTeamMemberScreen() {
       setShowSuccessDialog(true);
     },
     onError: (error: any) => {
-      const detail: string = error.response?.data?.detail || '';
-      if (error.response?.status === 400 && /e-?mail/i.test(detail)) {
+      const detail: string = parseApiError(error);
+      if (errorStatus(error) === 400 && /e-?mail/i.test(detail)) {
         setEmailError(detail);  // erro no próprio campo, sem pop-up
         return;
       }

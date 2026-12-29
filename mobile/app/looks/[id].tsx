@@ -20,6 +20,8 @@ import { useCartStore } from '@/store/cartStore';
 import { Colors, theme } from '@/constants/Colors';
 import { getThumbUrl } from '@/constants/Config';
 import { formatCurrency } from '@/utils/format';
+import { canOpen } from '@/utils/routeAccess';
+import { useAuthStore } from '@/store/authStore';
 import type { LookItemResponse } from '@/types/look';
 import type { ProductGrouped } from '@/types';
 import FeatureGate from '@/components/FeatureGate';
@@ -29,6 +31,8 @@ import ScreenLoader from '@/components/ui/ScreenLoader';
 function LookDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const role = useAuthStore((s) => s.user?.role);
+  const canEdit = canOpen(role, '/looks/builder');
   const queryClient = useQueryClient();
   const lookId = parseInt(id, 10);
 
@@ -114,9 +118,9 @@ function LookDetailScreen() {
         .join('\n');
       setDialog({
         visible: true, type: 'warning', title,
-        message: `${lista}\n\nEdite o look e troque essas peças.`,
-        confirmText: 'Editar look', cancelText: 'Fechar',
-        onConfirm: () => { setDialog(DIALOG_HIDDEN); router.push(`/looks/builder?id=${lookId}`); },
+        message: `${lista}\n\n${canEdit ? 'Edite o look e troque essas peças.' : 'Peça ao gerente para trocar essas peças no look.'}`,
+        confirmText: canEdit ? 'Editar look' : 'Entendi', cancelText: 'Fechar',
+        onConfirm: () => { setDialog(DIALOG_HIDDEN); if (canEdit) router.push(`/looks/builder?id=${lookId}`); },
         onCancel: () => setDialog(DIALOG_HIDDEN),
       });
       return false;
@@ -161,10 +165,10 @@ function LookDetailScreen() {
       <PageHeader showBackButton hideBackOnDesktop backFallback="/(tabs)/more"
         title={look.name}
         subtitle={`${look.items_count} peças`}
-        rightActions={[
+        rightActions={canEdit ? [
           { icon: 'create-outline', onPress: () => router.push(`/looks/builder?id=${lookId}`) },
           { icon: 'trash-outline', onPress: handleDelete },
-        ]}
+        ] : undefined}
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -209,7 +213,7 @@ function LookDetailScreen() {
             Vender este look
           </Button>
         )}
-        {hasItems && (
+        {hasItems && canOpen(role, '/conditional') && (
           <Button
             mode="contained"
             icon="package-variant"

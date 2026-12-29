@@ -251,7 +251,7 @@ export interface Line { label: string; amount: number; kind?: string; method?: s
 export interface MonthClosing {
   year: number; month: number; label: string; period_start: string; period_end: string;
   month_finished: boolean; partial_start: boolean; start_total: number;
-  entered: { sales: Line[]; sales_on_account: number; receivables_received: number; other: Line[]; cash_register_in: number; total: number };
+  entered: { sales: Line[]; sales_on_account: number; sales_no_money?: number; receivables_received: number; other: Line[]; cash_register_in: number; total: number };
   left: {
     expenses: Line[]; purchases_and_debts: number; refunds: number; other: Line[]; cash_register_out: number; total: number;
     expenses_without_account: { count: number; amount: number };

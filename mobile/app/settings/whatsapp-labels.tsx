@@ -5,6 +5,8 @@ import { Button, TextInput } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { useAuthStore } from '@/store/authStore';
+import { isAdminRole } from '@/utils/roles';
 import PageHeader from '@/components/layout/PageHeader';
 import BottomSheet from '@/components/ui/BottomSheet';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -20,6 +22,7 @@ import { useDesktopContentStyle } from '@/hooks/useLayout';
 export default function WhatsappLabelsScreen() {
   const desktopContent = useDesktopContentStyle();
   const router = useRouter();
+  const canChange = isAdminRole(useAuthStore((s) => s.user?.role));   // a equipe usa; quem muda é o administrador (igual ao servidor)
   const c = useChatColors();
   const qc = useQueryClient();
   const { data = [], isLoading, error } = useQuery({ queryKey: ['whatsapp-labels'], queryFn: listWhatsappLabels });
@@ -51,14 +54,15 @@ export default function WhatsappLabelsScreen() {
         {isLoading ? <Text style={{ color: c.textMuted }}>Carregando…</Text> : error ? <Text style={{ color: c.danger }}>{parseApiError(error)}</Text> : null}
         {data.map((l) => (
           <View key={l.id} style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-            <LabelChip name={l.name} colorKey={l.color_key} onPress={() => open(l)} />
+            <LabelChip name={l.name} colorKey={l.color_key} onPress={canChange ? () => open(l) : undefined} />
             <View style={{ flex: 1 }} />
-            <TouchableOpacity onPress={() => open(l)} accessibilityLabel={`Editar ${l.name}`}><Text style={{ color: c.accent, fontWeight: '600', fontSize: 13 }}>Editar</Text></TouchableOpacity>
-            <TouchableOpacity onPress={() => setRemoving(l)} accessibilityLabel={`Apagar ${l.name}`}><Text style={{ color: c.danger, fontWeight: '600', fontSize: 13 }}>Apagar</Text></TouchableOpacity>
+            {canChange && <><TouchableOpacity onPress={() => open(l)} accessibilityLabel={`Editar ${l.name}`}><Text style={{ color: c.accent, fontWeight: '600', fontSize: 13 }}>Editar</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => setRemoving(l)} accessibilityLabel={`Apagar ${l.name}`}><Text style={{ color: c.danger, fontWeight: '600', fontSize: 13 }}>Apagar</Text></TouchableOpacity></>}
           </View>
         ))}
         {!isLoading && data.length === 0 && !error && <Text style={{ color: c.textMuted }}>Nenhuma etiqueta ainda.</Text>}
-        <Button mode="contained" onPress={() => open('new')} buttonColor={c.accent} style={{ marginTop: 8 }}>Nova etiqueta</Button>
+        {canChange ? <Button mode="contained" onPress={() => open('new')} buttonColor={c.accent} style={{ marginTop: 8 }}>Nova etiqueta</Button>
+          : <Text style={[styles.note, { color: c.textMuted }]}>Só o administrador cria, muda ou apaga etiquetas.</Text>}
       </ScrollView>
 
       <BottomSheet

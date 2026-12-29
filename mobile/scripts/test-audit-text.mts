@@ -117,6 +117,29 @@ t('ajuste das parcelas de uma venda no crediário tem frase própria (não cai e
   assert.equal(describeAudit(item).text, 'Victor ajustou o valor e o vencimento das parcelas de uma venda no crediário');
   assert.ok(!describeAudit(item).text.includes('ação no sistema'));
 });
+t('gravação sem frase própria sai em português certo, sem "registrou em as etiquetas"', () => {
+  const frase = (metodo: string, rota: string, extra = {}) => describeAudit({ action: 'ROTA_X', user_name: 'Alice', detail: J({ metodo, rota, ...extra }) }).text;
+  assert.equal(frase('POST', '/labels/queue'), 'Alice colocou etiquetas na fila de impressão');
+  assert.equal(frase('POST', '/labels/prints/{job_id}/undo'), 'Alice desfez uma impressão de etiquetas');
+  assert.equal(frase('POST', '/customers'), 'Alice cadastrou uma cliente');
+  assert.equal(frase('DELETE', '/whatsapp/labels/{lid}'), 'Alice apagou uma etiqueta de conversa do WhatsApp');
+  assert.equal(frase('POST', '/categories', { corpo: { name: 'Camisetas' } }), 'Alice cadastrou a categoria “Camisetas”');
+  assert.equal(describeAudit({ action: 'FINANCE_BANK_CHANGE_JUSTIFIED', user_name: 'Ana', detail: J({ resumo: 'Acertar a gaveta' }) }).text,
+    'Ana mexeu no saldo com justificativa, por ser o único administrador: Acertar a gaveta');
+  for (const base of ['suppliers', 'whatsapp', 'labels', 'stock-entries', 'finance', 'store', 'looks']) {
+    assert.doesNotMatch(frase('POST', `/${base}/qualquer-coisa`), / em (o|a|os|as) /, base);
+  }
+});
+t('detalhes: dinheiro com R$, palavras traduzidas e sem dado interno do servidor', () => {
+  const linhas = (item: any) => Object.fromEntries(auditDetails(item).map((d) => [d.label, d.value]));
+  const a = linhas({ action: 'FINANCE_ACCOUNT_ADJUSTED', detail: J({ antes: 559.9, depois: 500, diferenca: -59.9 }) });
+  assert.deepEqual([a['Antes'], a['Depois'], a['Diferença']], ['R$ 559,90', 'R$ 500,00', '-R$ 59,90']);
+  const b = linhas({ action: 'ROTA_X', detail: J({ metodo: 'POST', rota: '/x', corpo: { payment_method: 'cash', role: 'manager', client_request_id: 'abc' } }) });
+  assert.equal(b['Dados informados · Forma de pagamento'], 'dinheiro');
+  assert.equal(b['Dados informados · Papel'], 'gerente');
+  assert.ok(!JSON.stringify(b).includes('/x') && !JSON.stringify(b).includes('abc'));
+  assert.equal(linhas({ action: 'CUSTOMER_UPDATED', detail: J({ campos: ['city'] }) })['Campos alterados · 1'], 'Cidade');
+});
 t('detalhes incluem todos os campos registrados e protegem segredos', () => {
   const details = auditDetails({ action: 'PRODUCT_UPDATED', detail: J({
     antes: { amount: 10, outro_campo: 'original' }, depois: { amount: 20, outro_campo: 'novo' },

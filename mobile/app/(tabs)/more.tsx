@@ -18,6 +18,7 @@ import PageHeader from '@/components/layout/PageHeader';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { useWhatsappUnread } from '@/hooks/useWhatsappUnread';
 import { isAdminRole, isManagerRole, normalizeRole } from '@/utils/roles';
+import { canOpen } from '@/utils/routeAccess';
 import { FEATURES, temPagamentoIntegrado } from '@/constants/features';
 
 interface MenuItemProps {
@@ -139,6 +140,8 @@ export default function MoreScreen() {
   const { user, logout } = useAuth();
   // Caixa e vendedor não têm acesso a custos, despesas e relatórios (a API devolve 403); o menu some para eles
   const isManager = isManagerRole(user?.role);
+  // o menu não oferece tela que a pessoa não pode abrir (mesmo mapa da própria tela)
+  const can = (route: string) => canOpen(user?.role, route);
   const router = useRouter();
   const brandingColors = useBrandingColors();
   const { data: unreadAlerts = 0 } = useUnreadCount();
@@ -215,7 +218,7 @@ export default function MoreScreen() {
             </TouchableOpacity>
 
             {/* Novo Produto e Nova Entrada viraram uma tela só (Receber compra): os dois atalhos levavam ao mesmo lugar */}
-            <TouchableOpacity
+            {can('/receber') && <TouchableOpacity
               style={[styles.quickActionCard, { backgroundColor: '#8B5CF6' }]}
               onPress={() => router.push('/receber' as any)}
               activeOpacity={0.8}
@@ -226,7 +229,7 @@ export default function MoreScreen() {
               </View>
               <Text style={styles.quickActionTitle}>Receber compra</Text>
               <Text style={styles.quickActionSubtitle}>Peças novas e já cadastradas</Text>
-            </TouchableOpacity>
+            </TouchableOpacity>}
 
             <TouchableOpacity
               style={[styles.quickActionCard, { backgroundColor: '#EC4899' }]}
@@ -252,16 +255,16 @@ export default function MoreScreen() {
             <MenuItem icon="receipt-outline" title="Histórico de vendas" subtitle="Todas as vendas, com filtro e detalhe" onPress={() => router.push('/(tabs)/sales' as any)} iconColor={Colors.light.success} iconBg={Colors.light.successLight} />
             <MenuItem icon="qr-code-outline" title="Consultar Peça" subtitle="Bipe a etiqueta e veja preço e estoque" onPress={() => router.push('/products/consult' as any)} iconColor="#0EA5E9" iconBg="#E0F2FE" />
             <MenuItem icon="people-outline" title="Clientes" subtitle="Gerenciar clientes e fidelidade" onPress={() => router.push('/(tabs)/customers')} iconColor={Colors.light.info} iconBg={Colors.light.infoLight} />
-            <MenuItem icon="swap-horizontal-outline" title="Condicionais" subtitle="Peças que estão com o cliente para experimentar" onPress={() => router.push('/(tabs)/conditional' as any)} iconColor={Colors.light.warning} iconBg={Colors.light.warningLight} />
+            {can('/conditional') && <MenuItem icon="swap-horizontal-outline" title="Condicionais" subtitle="Peças que estão com o cliente para experimentar" onPress={() => router.push('/(tabs)/conditional' as any)} iconColor={Colors.light.warning} iconBg={Colors.light.warningLight} />}
             {isManager && FEATURES.receberCompra && <MenuItem icon="download-outline" title="Receber compra" subtitle="Lance a mercadoria que chegou, tudo numa tela" onPress={() => router.push('/receber' as any)} iconColor={brandingColors.primary} iconBg={brandingColors.primary + '14'} />}
             {isManager && <MenuItem icon="layers-outline" title="Entradas" subtitle="Compras e controle de entradas" onPress={() => router.push('/entries')} iconColor="#9333EA" iconBg="#F3E8FF" />}
             {isManager && <MenuItem icon="print-outline" title="Fila de impressão" subtitle="Etiquetas das peças que chegaram, prontas para imprimir" onPress={() => router.push('/etiquetas/fila' as any)} iconColor="#0EA5E9" iconBg="#E0F2FE" />}
             {isManager && <MenuItem icon="cloud-upload-outline" title="Importar estoque" subtitle="Traga as peças que a loja já tem, por planilha" onPress={() => router.push('/entries/import' as any)} iconColor="#9333EA" iconBg="#F3E8FF" />}
             {isManager && <MenuItem icon="business-outline" title="Fornecedores" subtitle="Catálogo de fornecedores" onPress={() => router.push('/suppliers' as any)} iconColor="#F97316" iconBg="#FFEDD5" />}
-            <MenuItem icon="print-outline" title="Estúdio de etiquetas" subtitle="Monte e imprima os adesivos das peças" onPress={() => router.push('/products/label' as any)} iconColor="#DB2777" iconBg={Colors.light.secondaryLight} />
+            {can('/products/label') && <MenuItem icon="print-outline" title="Estúdio de etiquetas" subtitle="Monte e imprima os adesivos das peças" onPress={() => router.push('/products/label' as any)} iconColor="#DB2777" iconBg={Colors.light.secondaryLight} />}
             <MenuItem icon="pricetags-outline" title="Categorias" subtitle="Organizar produtos por categoria" onPress={() => router.push('/(tabs)/categories')} iconColor="#9333EA" iconBg="#F3E8FF" />
             {isAdminRole(user?.role) && <MenuItem icon="gift-outline" title="Brindes" subtitle="Peças dadas sem cobrança e o custo para a loja" onPress={() => router.push('/gifts' as any)} iconColor="#DB2777" iconBg={Colors.light.secondaryLight} />}
-            <MenuItem icon="layers-outline" title="Inventário" subtitle="Dashboard de estoque e alertas" onPress={() => router.push('/(tabs)/inventory')} iconColor={Colors.light.warning} iconBg={Colors.light.warningLight} />
+            {can('/inventory') && <MenuItem icon="layers-outline" title="Inventário" subtitle="Dashboard de estoque e alertas" onPress={() => router.push('/(tabs)/inventory')} iconColor={Colors.light.warning} iconBg={Colors.light.warningLight} />}
           </View>
         </View>
 
@@ -295,6 +298,7 @@ export default function MoreScreen() {
               ? <MenuItem icon="wallet-outline" title="Financeiro" subtitle="Quanto tenho, o que entra e sai, como foi o mês" onPress={() => router.push('/finance' as any)} iconColor="#0E7490" iconBg="#CFFAFE" />
               : <MenuItem icon="cash-outline" title="Caixa da gaveta" subtitle="Abrir, colocar e retirar dinheiro, fechar" onPress={() => router.push('/cash' as any)} iconColor="#16A34A" iconBg="#DCFCE7" />}
             {!isAdminRole(user?.role) && <MenuItem icon="book-outline" title="Crediário" subtitle="Quem deve, quanto e quando vence; receber" onPress={() => router.push('/finance/receivables' as any)} iconColor={Colors.light.warningDark} iconBg={Colors.light.warningLight} />}
+            {!isAdminRole(user?.role) && can('/expenses') && <MenuItem icon="receipt-outline" title="Despesas" subtitle="Lançar e ver os gastos da loja" onPress={() => router.push('/(tabs)/expenses' as any)} iconColor={Colors.light.error} iconBg={Colors.light.errorLight} />}
           </View>
         </View>
 
@@ -325,8 +329,8 @@ export default function MoreScreen() {
         </View>
         )}
 
-        {/* PDV — Pagamentos */}
-        <View style={styles.section}>
+        {/* PDV: quem não abre nenhum item não vê o título sozinho com um cartão vazio */}
+        {(isAdminRole(user?.role) || temPagamentoIntegrado() || FEATURES.maquininhas) && <View style={styles.section}>
           <Text style={styles.sectionTitle}>PDV</Text>
           <View style={styles.menuCard}>
             {temPagamentoIntegrado() && (
@@ -390,7 +394,7 @@ export default function MoreScreen() {
               />
             )}
           </View>
-        </View>
+        </View>}
 
         {/* Configurações */}
         <View style={styles.section}>
@@ -399,7 +403,7 @@ export default function MoreScreen() {
             {isAdminRole(user?.role) && (
               <MenuItem icon="color-palette-outline" title="Identidade da Loja" subtitle="Cores, logo e personalização" onPress={() => router.push('/settings/branding')} iconColor={brandingColors.primary} iconBg="#E0E7FF" />
             )}
-            {isAdminRole(user?.role) && (
+            {can('/team') && (
               <MenuItem icon="people-outline" title="Gerenciar Equipe" subtitle="Usuários e permissões da loja" onPress={() => router.push('/team')} iconColor="#8B5CF6" iconBg={Colors.light.primaryLight} />
             )}
             {isAdminRole(user?.role) && (

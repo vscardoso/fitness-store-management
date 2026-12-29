@@ -32,7 +32,8 @@ const CATEGORIES: { key: AuditCategory | null; label: string }[] = [
 
 const dayKey = (iso: string) => {
   const d = parseApiDate(iso);
-  return d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+  const text = d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+  return text.charAt(0).toUpperCase() + text.slice(1);   // só a primeira letra: "Quinta-feira, 24 de dezembro de 2026"
 };
 const hour = (iso: string) =>
   parseApiDate(iso).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
@@ -195,7 +196,7 @@ const styles = StyleSheet.create({
   error: { color: Colors.light.error, marginTop: 12 },
   count: { fontSize: 12, color: Colors.light.textSecondary, marginBottom: 8 },
   group: { marginBottom: 12, gap: 8 },
-  day: { fontSize: 13, fontWeight: '700', color: Colors.light.textSecondary, textTransform: 'capitalize', marginTop: 4 },
+  day: { fontSize: 13, fontWeight: '700', color: Colors.light.textSecondary, marginTop: 4 },
   card: { backgroundColor: Colors.light.card, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: Colors.light.border },
   text: { fontSize: 15, lineHeight: 21, color: Colors.light.text, fontWeight: '600' },
   reason: { fontSize: 13, lineHeight: 19, color: Colors.light.textSecondary, marginTop: 4 },

@@ -21,6 +21,8 @@ import { dismissKeyboardBehindModal } from '@/utils/dismissKeyboard';
 import { useKeyboardInset, useVisibleBox } from '@/hooks/useKeyboardInset';
 import type { Category } from '@/types';
 import { useDesktopSheet } from '@/hooks/useLayout';
+import { parseApiError } from '@/utils/apiError';
+import { errorStatus } from '@/utils/friendlyError';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -174,14 +176,11 @@ export default function CategoryPickerModal({
       const created = await createMutation.mutateAsync({ name });
       handleSelect(created);
     } catch (err: any) {
-      const status = err?.response?.status;
-      const detail = err?.response?.data?.detail;
+      const status = errorStatus(err);
       if (status === 403) {
         setCreateError('Você não tem permissão para criar categorias. Peça a um administrador ou gerente.');
-      } else if (typeof detail === 'string') {
-        setCreateError(detail);
       } else {
-        setCreateError('Não foi possível criar a categoria. Tente novamente.');
+        setCreateError(parseApiError(err));
       }
     }
   };

@@ -51,6 +51,30 @@ async def test_historico_rotulos_em_portugues_e_hora_do_brasil(test_client, asyn
     assert entradas and all(e["status"][0].isupper() for e in entradas), entradas
 
 
+async def test_historico_resume_o_periodo_inteiro_e_desconta_a_devolucao(test_client, async_session, test_user):
+    """A tela somava só a página que recebia (máx. 100), contava venda cancelada e não tirava a devolução."""
+    from tests.test_troca import _vender
+    _, h, p, va, _ = await _cenario(async_session, test_user)
+    vendas = [await _vender(test_client, h, p, va, 1, "100.00") for _ in range(3)]
+    r = await test_client.post(f"/api/v1/sales/{vendas[0][0]}/cancel", headers=h, params={"reason": "Lançada errada"})
+    assert r.status_code == 200, r.text
+    r = await test_client.post(f"/api/v1/returns/{vendas[1][0]}", headers=h, json={
+        "items": [{"sale_item_id": vendas[1][1], "quantity": 1}], "reason": "Não serviu na cliente"})
+    assert r.status_code in (200, 201), r.text
+
+    async def historico(**q):
+        r = await test_client.get("/api/v1/reports/history", headers=h, params={"period": "today", **q})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    todo = await historico()
+    assert todo["summary"]["revenue"] == 100.0 and todo["summary"]["refunds"] == 100.0, todo["summary"]
+    pagina = await historico(event_type="entry", limit=1)
+    assert pagina["summary"] == todo["summary"], "o resumo não muda com o filtro nem com a página"
+    vendas_pdf = (await test_client.get("/api/v1/reports/sales?period=today", headers=h)).json()
+    assert float(vendas_pdf["total_revenue"]) == todo["summary"]["revenue"], "o mesmo número do Relatório de vendas"
+
+
 async def test_produto_com_nome_repetido_e_recusado(test_client, async_session, test_user):
     """#001 e #002 com o mesmo nome e as mesmas cores (PDF do estoque, 04/11): criar ou renomear para nome existente é recusado."""
     from tests.test_lot_costs import _loja_api, _produto

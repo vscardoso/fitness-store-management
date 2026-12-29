@@ -3,7 +3,7 @@ import type { Category, CategoryCreate } from '@/types';
 
 export interface CategoryUpdate {
   name?: string;
-  description?: string;
+  description?: string | null;
   parent_id?: number | null;
 }
 

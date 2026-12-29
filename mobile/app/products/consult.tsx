@@ -20,11 +20,14 @@ import { buildCartProduct } from '@/services/scanToCart';
 import { playScan } from '@/utils/scanFeedback';
 import { variantCodeText } from '@/utils/shortCode';
 import { formatInt } from '@/utils/format';
+import { canOpen } from '@/utils/routeAccess';
+import { useAuthStore } from '@/store/authStore';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 
 export default function ConsultScreen() {
   const desktopContent = useDesktopContentStyle();
   const router = useRouter();
+  const role = useAuthStore((s) => s.user?.role);
   const cart = useCart();
   const { goBack } = useBackToList('/(tabs)');
   const [result, setResult] = useState<LookupResult | null>(null);
@@ -125,10 +128,10 @@ export default function ConsultScreen() {
                     <AppButton variant="outlined" size="md" fullWidth icon="cube-outline" label="Ver produto"
                       onPress={() => router.push('/products/' + result.product.id as any)} />
                   </View>
-                  <View style={styles.actionHalf}>
+                  {canOpen(role, '/products/label') && <View style={styles.actionHalf}>
                     <AppButton variant="outlined" size="md" fullWidth icon="pricetag-outline" label="Etiqueta"
                       onPress={() => router.push('/products/label/' + result.product.id as any)} />
-                  </View>
+                  </View>}
                 </View>
               </View>
               {added && (

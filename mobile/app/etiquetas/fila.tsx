@@ -15,12 +15,15 @@ import { Colors } from '@/constants/Colors';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import { useBrandingColors } from '@/store/brandingStore';
 import { getLabelQueue, setQueueQuantity } from '@/services/labelQueueService';
+import { useAuthStore } from '@/store/authStore';
 import { parseApiError } from '@/utils/apiError';
+import { canOpen } from '@/utils/routeAccess';
 
 export default function LabelQueueScreen() {
   const desktopColumn = useDesktopContentStyle();
   const brand = useBrandingColors();
   const router = useRouter();
+  const role = useAuthStore((s) => s.user?.role);
   const queryClient = useQueryClient();
   // outra pessoa pode pôr, tirar ou imprimir etiquetas: a tela acompanha a fila a cada 15 s e quando volta o foco
   const { data, isLoading, error } = useQuery({ queryKey: ['label-queue'], queryFn: getLabelQueue, refetchInterval: 15_000, refetchOnWindowFocus: true });
@@ -33,7 +36,7 @@ export default function LabelQueueScreen() {
       if (!byVariant.has(r.variant_id)) {
         byVariant.set(r.variant_id, {
           variantId: r.variant_id, productName: r.product_name, color: r.color, size: r.size,
-          price: r.price, code: r.code, stock: r.quantity,
+          price: r.price, code: r.code, stock: r.stock ?? 0,
         });
         qty[r.variant_id] = 0;
       }
@@ -78,9 +81,9 @@ export default function LabelQueueScreen() {
           <View style={styles.center}>
             <Text style={styles.title}>A fila está vazia</Text>
             <Text style={styles.muted}>Abra uma entrada e toque em “Colocar na fila de impressão”. As peças de várias entradas juntam aqui e aproveitam a mesma folha.</Text>
-            <TouchableOpacity style={[styles.btn, { borderColor: brand.primary }]} onPress={() => router.push('/entries' as any)} accessibilityRole="button">
+            {canOpen(role, '/entries') && <TouchableOpacity style={[styles.btn, { borderColor: brand.primary }]} onPress={() => router.push('/entries' as any)} accessibilityRole="button">
               <Text style={[styles.btnText, { color: brand.primary }]}>Ver entradas</Text>
-            </TouchableOpacity>
+            </TouchableOpacity>}
             <View style={{ alignSelf: 'stretch', marginTop: 12 }}><RecentPrints /></View>
           </View>
         ) : (

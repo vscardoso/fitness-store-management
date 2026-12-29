@@ -19,6 +19,7 @@ import type { Product } from '@/types';
 import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 import { useBrandingColors } from '@/store/brandingStore';
 import ScreenLoader from '@/components/ui/ScreenLoader';
+import { errorStatus } from '@/utils/friendlyError';
 
 interface BarcodeScannerProps {
   visible: boolean;
@@ -80,7 +81,7 @@ export default function BarcodeScanner({
 
       // Exibir erro específico
       const errorMessage =
-        error.response?.status === 404
+        errorStatus(error) === 404
           ? `Produto não encontrado para o código de barras: ${data}`
           : 'Erro ao buscar produto. Verifique sua conexão e tente novamente.';
 

@@ -30,6 +30,7 @@ interface Props {
   pieces: EntryPiece[];
   canEdit: boolean;
   onChangeSupplier: (piece: EntryPiece) => void;
+  /** gerente para cima: custo e fornecedor */
   showCost: boolean;
 }
 
@@ -49,16 +50,16 @@ export default function EntryPieces({ pieces, canEdit, onChangeSupplier, showCos
         activeOpacity={0.7}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel="Ver as peças desta entrada e o fornecedor de cada uma"
+        accessibilityLabel={showCost ? 'Ver as peças desta entrada e o fornecedor de cada uma' : 'Ver as peças desta entrada'}
       >
         <Ionicons name="layers-outline" size={16} color={brand.primary} />
         <Text style={[styles.toggleText, { color: brand.primary }]}>
-          {open ? 'Esconder as peças' : `Ver as ${pieces.length} peça${pieces.length !== 1 ? 's' : ''} e o fornecedor de cada uma`}
+          {open ? 'Esconder as peças' : pieces.length === 1 ? `Ver a peça${showCost ? ' e o fornecedor dela' : ''}` : `Ver as ${pieces.length} peças${showCost ? ' e o fornecedor de cada uma' : ''}`}
         </Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={brand.primary} />
       </TouchableOpacity>
 
-      {!open && suppliers.length > 1 ? <Text style={styles.hint}>Fornecedores: {suppliers.join(', ')}</Text> : null}
+      {showCost && !open && suppliers.length > 1 ? <Text style={styles.hint}>Fornecedores: {suppliers.join(', ')}</Text> : null}
 
       {open ? (
         <View style={styles.list}>
@@ -78,7 +79,7 @@ export default function EntryPieces({ pieces, canEdit, onChangeSupplier, showCos
                     {(p.quantity_sold ?? 0) > 0 ? ` · ${p.quantity_sold} vendida${p.quantity_sold !== 1 ? 's' : ''}` : ''}
                     {(p.quantity_removed ?? 0) > 0 ? ` · ${p.quantity_removed} saiu sem venda` : ''}
                   </Text>
-                  <Text style={styles.supplier} numberOfLines={1}>Fornecedor: {p.item_supplier_name ?? 'não informado'}</Text>
+                  {showCost && <Text style={styles.supplier} numberOfLines={1}>Fornecedor: {p.item_supplier_name ?? 'não informado'}</Text>}
                 </View>
                 {canEdit && active ? (
                   <AppButton label="Trocar fornecedor" icon="swap-horizontal" variant="outlined" size="sm" onPress={() => onChangeSupplier(p)} />

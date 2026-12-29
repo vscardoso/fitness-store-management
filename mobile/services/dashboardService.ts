@@ -289,6 +289,8 @@ export interface FifoPerformanceData {
     total_remaining: number;
     /** Peças que saíram por baixa, perda, ajuste ou exclusão (não são venda) */
     other_out?: number;
+    /** Peças em condicional, com a cliente agora: saíram do estoque, mas podem voltar */
+    with_customer?: number;
   };
   /** Peças paradas: em estoque há mais de `days` dias e sem venda nesse período */
   stagnant?: { units: number; variants: number; days: number };

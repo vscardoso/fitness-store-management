@@ -33,9 +33,11 @@ export function todaySub(
  * Atalhos fixos da Início, por papel (quatro, todos à vista). Nova venda não entra: é o cartão principal.
  * Quem gerencia vê o que muda no dia a dia da compra e do dinheiro; quem vende vê o que usa no balcão.
  */
-export type ShortcutId = 'entries' | 'finance' | 'labels' | 'consult' | 'products' | 'customers' | 'conditional';
-export function shortcutIds(manager: boolean): ShortcutId[] {
-  return manager ? ['products', 'entries', 'finance', 'consult'] : ['consult', 'products', 'customers', 'conditional'];
+export type ShortcutId = 'entries' | 'finance' | 'expenses' | 'labels' | 'consult' | 'products' | 'customers' | 'conditional' | 'cash';
+export function shortcutIds(role: 'admin' | 'manager' | 'seller' | 'cashier'): ShortcutId[] {
+  if (role === 'admin') return ['products', 'entries', 'finance', 'consult'];
+  if (role === 'manager') return ['products', 'entries', 'expenses', 'consult'];      // o Financeiro é só do administrador
+  return role === 'seller' ? ['consult', 'products', 'customers', 'conditional'] : ['consult', 'products', 'customers', 'cash'];   // condicional é do vendedor para cima
 }
 
 /**

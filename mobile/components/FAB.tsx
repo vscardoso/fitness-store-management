@@ -19,6 +19,7 @@ import { useKeyboardState } from '@/hooks/useKeyboardInset';
 import { useAuth } from '@/hooks/useAuth';
 import { FEATURES } from '@/constants/features';
 import { isManagerRole } from '@/utils/roles';
+import { canOpen } from '@/utils/routeAccess';
 import { quickActionsFor, type QuickActionDef } from '@/utils/quickActions';
 
 type QuickAction = QuickActionDef & { colors: [string, string] };
@@ -137,6 +138,9 @@ export default function FAB({ bottom = 20, directRoute, onPress, label }: FABPro
       openModal();
     }
   };
+
+  // quem não pode abrir a tela de destino não vê o botão (o vendedor abria "Novo produto" e recebia recusa)
+  if (!onPress && directRoute && !canOpen(user?.role, directRoute)) return null;
 
   return (
     <>

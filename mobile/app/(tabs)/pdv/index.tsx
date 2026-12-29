@@ -518,7 +518,7 @@ const styles = StyleSheet.create({
     backgroundColor: C.card,
     borderWidth: 1,
     borderColor: C.border,
-    flex: 0,
+    flexGrow: 0, flexShrink: 0, flexBasis: 'auto',   // `flex: 0` na web deixa o botão com largura 0
     paddingHorizontal: 14,
   },
   btnOutlinedText: {

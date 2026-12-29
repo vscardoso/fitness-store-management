@@ -101,6 +101,7 @@ export interface CartState {
   // Actions - Payments
   addPayment: (method: PaymentMethod, amount: number, installments?: number) => void;
   removePayment: (index: number) => void;
+  setPaymentInstallments: (method: PaymentMethod, installments: number) => void;
   clearPayments: () => void;
 
   // Actions - Global
@@ -321,6 +322,11 @@ const createCartState: StateCreator<CartState> = (set, get) => ({
       /**
        * Remover pagamento
        */
+      /** Troca só o número de parcelas de um pagamento já adicionado (crediário em "2 métodos"). */
+      setPaymentInstallments: (method: PaymentMethod, installments: number) => {
+        set({ payments: get().payments.map((p) => (p.method === method ? { ...p, installments } : p)) });
+      },
+
       removePayment: (index: number) => {
         set({
           payments: get().payments.filter((_, i) => i !== index),

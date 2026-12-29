@@ -125,7 +125,7 @@ function LookBuilderScreen() {
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (isEdit && original) {
-        await updateLook(original.id, { name: lookName.trim(), description: description.trim() || undefined });
+        await updateLook(original.id, { name: lookName.trim(), description: description.trim() });
         for (const itemId of removedItemIds) await removeItemFromLook(original.id, itemId);
         for (const [idx, item] of selectedItems.entries()) {
           if (item.itemId) {

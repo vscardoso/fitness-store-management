@@ -10,8 +10,10 @@ import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors, useBrandingStore } from '@/store/brandingStore';
 import { useUIStore } from '@/store/uiStore';
 import { useIsDesktop } from '@/hooks/useLayout';
+import { useNavReady } from '@/hooks/useNavReady';
 import { useKeyboardState } from '@/hooks/useKeyboardInset';
 import ScreenLoader from '@/components/ui/ScreenLoader';
+import { roleScreenLayout } from '@/components/layout/RoleGate';
 
 export default function TabsLayout() {
   const { bottom: safeBottom } = useSafeAreaInsets();
@@ -60,13 +62,14 @@ export default function TabsLayout() {
 
   // Se não autenticado, redirecionar para login. Abriu direto nesta aba sem sessão (aviso, atalho): guarda a aba para voltar a
   // ela depois de entrar. Sair pelo botão Sair não guarda (a sessão estava ativa quando esta tela abriu).
+  // navReady: no link aberto direto, navegar antes de o layout raiz montar dava "Ops! Algo deu errado" no lugar do login.
+  const navReady = useNavReady();
   const startedSignedOut = useRef(!isAuthenticated);
   useEffect(() => {
-    if (!isAuthenticated) {
-      if (startedSignedOut.current) rememberReturnTo(pathname);
-      router.replace('/(auth)/login');
-    }
-  }, [isAuthenticated]);
+    if (isAuthenticated || !navReady) return;
+    if (startedSignedOut.current) rememberReturnTo(pathname);
+    router.replace('/(auth)/login');
+  }, [isAuthenticated, navReady]);
 
   // Gatilho agressivo: antes da primeira render das tabs, garante tentativa inicial de hidratação.
   useEffect(() => {
@@ -86,6 +89,7 @@ export default function TabsLayout() {
       // Voltar (botão, gesto do iPhone ou Voltar do navegador) leva à ÚLTIMA aba visitada, não à primeira:
       // Menu > Produtos > voltar = Menu (antes caía no Início)
       backBehavior="history"
+      screenLayout={roleScreenLayout}
       screenOptions={{
         tabBarActiveTintColor: brandingColors.primary,
         tabBarInactiveTintColor: Colors.light.tabIconDefault,

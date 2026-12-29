@@ -91,6 +91,24 @@ const ACAO_ESPECIAL: Record<string, string> = {
   rotate: 'gerou outro link', 'whatsapp-visible': 'mudou a visibilidade no WhatsApp', stock: 'fez uma ação no estoque',
 };
 
+/** Gravação sem frase própria no servidor: a frase por método e caminho, para não sair "registrou em as etiquetas". */
+const ROTA_FRASE: Record<string, string> = {
+  'POST /customers': 'cadastrou uma cliente', 'POST /payment-discounts': 'criou um desconto por forma de pagamento',
+  'PUT /payment-discounts/{}': 'alterou um desconto por forma de pagamento', 'DELETE /payment-discounts/{}': 'apagou um desconto por forma de pagamento',
+  'POST /conditional-shipments': 'criou um envio condicional', 'DELETE /conditional-shipments/{}': 'cancelou um envio condicional',
+  'PUT /conditional-shipments/{}/mark-as-sent': 'marcou um envio condicional como enviado',
+  'POST /stock-entries': 'lançou uma entrada de estoque', 'POST /stock-entries/receive': 'lançou uma compra no estoque',
+  'POST /stock-entries/with-new-product': 'lançou uma entrada de estoque com produto novo',
+  'POST /reports/stock-counts': 'salvou uma conferência de estoque', 'PUT /reports/stock-counts/{}': 'atualizou uma conferência de estoque',
+  'DELETE /reports/stock-counts/{}': 'descartou uma conferência de estoque',
+  'POST /labels/queue': 'colocou etiquetas na fila de impressão', 'PUT /labels/queue/{}': 'mudou a fila de impressão de etiquetas',
+  'DELETE /labels/queue/{}': 'tirou etiquetas da fila de impressão', 'POST /labels/prints/pdf': 'gerou o PDF das etiquetas',
+  'POST /labels/prints/{}/undo': 'desfez uma impressão de etiquetas',
+  'POST /whatsapp/labels': 'criou uma etiqueta de conversa no WhatsApp', 'DELETE /whatsapp/labels/{}': 'apagou uma etiqueta de conversa do WhatsApp',
+  'POST /whatsapp/quick-replies': 'criou uma resposta rápida do WhatsApp', 'PUT /whatsapp/quick-replies/{}': 'alterou uma resposta rápida do WhatsApp',
+  'DELETE /whatsapp/quick-replies/{}': 'apagou uma resposta rápida do WhatsApp',
+};
+
 const PAPEL: Record<string, string> = { admin: 'administrador', manager: 'gerente', seller: 'vendedor', cashier: 'caixa' };
 const papel = (v: unknown) => PAPEL[String(v).toLowerCase().replace(/^userrole\./, '')] ?? String(v);
 const ENTRY_KIND: Record<string, string> = {
@@ -115,8 +133,28 @@ const DETAIL_LABEL: Record<string, string> = {
   quantity: 'Quantidade', size: 'Tamanho', color: 'Cor', method: 'Forma de pagamento',
   payment_method: 'Forma de pagamento', rota: 'Operação', metodo: 'Método', texto: 'Informação registrada',
   conta: 'Conta', items: 'Itens', year: 'Ano', month: 'Mês',
+  phone: 'Telefone', email: 'E-mail', role: 'Papel', title: 'Título', text: 'Texto', shortcut: 'Atalho', supplier: 'Fornecedor',
+  carrier: 'Transportadora', tracking: 'Código de rastreio', tracking_code: 'Código de rastreio', sent_notes: 'Observação do envio',
+  campos: 'Campos alterados', diferenca: 'Diferença', operacao: 'Operação', resumo: 'Resumo', numero: 'Número', para: 'Para',
+  observacao: 'Observação', custo: 'Custo', valor_de_vitrine: 'Valor de vitrine', pecas: 'Peças', etiquetas: 'Etiquetas',
+  papel: 'Papel usado', medida: 'Medida', da_fila: 'Da fila', cliente_id: 'Código da cliente', venda_id: 'Código da venda',
+  lancamento_id: 'Código do lançamento', shipment_id: 'Código do envio', discount_id: 'Código do desconto', job_id: 'Código da impressão',
+  card_balance: 'Saldo da maquininha', quantity_sent: 'Quantidade enviada', quantity_kept: 'Ficou com a cliente',
+  quantity_returned: 'Voltou', quantity_damaged: 'Danificada', quantity_lost: 'Perdida', counted_quantity: 'Quantidade contada',
+  unit_price: 'Preço de cada', sale_item_id: 'Código do item da venda', restock: 'Volta ao estoque',
+  replacement_variant_id: 'Código da variação nova', product_name: 'Produto', product_sku: 'Código da peça',
+  product_category_id: 'Código da categoria', product_price: 'Preço de venda', product_cost_price: 'Custo', category_id: 'Código da categoria',
+  entry_code: 'Código da entrada', entry_type: 'Tipo da entrada', supplier_name: 'Fornecedor', new_product: 'Produto novo',
+  allocations: 'Crediários pagos', counts_as_expense: 'Conta como gasto', discount_percentage: 'Desconto (%)', finish: 'Finalizar',
+  align_drawer: 'Acertar a gaveta', return_number: 'Número da devolução', total_refund: 'Valor devolvido', address: 'Endereço',
+  address_number: 'Número do endereço', neighborhood: 'Bairro', city: 'Cidade', state: 'Estado', zip_code: 'CEP', birth_date: 'Nascimento',
 };
-const DETAIL_MONEY = new Set([...MONEY, 'total', 'total_amount', 'opening_amount', 'counted_amount', 'cash_balance', 'balance', 'received', 'gross']);
+/** Valor que é um nome de campo ("campos": ["city"]) ou uma palavra do sistema */
+const CAMPO_CLIENTE = new Set(['city', 'state', 'phone', 'email', 'address', 'address_number', 'neighborhood', 'zip_code', 'birth_date', 'full_name', 'notes']);
+const FORMA: Record<string, string> = { cash: 'dinheiro', pix: 'Pix', debit: 'débito', debit_card: 'débito', credit: 'crédito', credit_card: 'crédito', installments: 'crediário', fiado: 'crediário' };
+const ENVELOPE = new Set(['rota', 'metodo', 'client_request_id']);   // dado interno do servidor, não diz nada a quem lê
+const DETAIL_MONEY = new Set([...MONEY, 'custo', 'valor_de_vitrine', 'diferenca', 'card_balance', 'unit_price', 'product_price', 'product_cost_price',
+  'total_refund', 'total', 'total_amount', 'opening_amount', 'counted_amount', 'cash_balance', 'balance', 'received', 'gross']);
 const PRIVATE_FIELD = /pass|senha|token|secret|cpf|cnpj|document|hash|key/i;
 
 export interface AuditDetailLine {
@@ -129,7 +167,7 @@ export function auditDetails(item: AuditItem): AuditDetailLine[] {
   const d = parse(item.detail);
   const lines: AuditDetailLine[] = [];
   const visit = (value: unknown, key: string, prefix: string) => {
-    if (PRIVATE_FIELD.test(key)) return;
+    if (PRIVATE_FIELD.test(key) || ENVELOPE.has(key)) return;
     const label = DETAIL_LABEL[key] ?? FIELD[key]?.replace(/^(o |a )/, '') ?? key.replace(/_/g, ' ');
     const path = prefix ? `${prefix} · ${label}` : label;
     if (Array.isArray(value)) {
@@ -141,7 +179,11 @@ export function auditDetails(item: AuditItem): AuditDetailLine[] {
       if (value === null || value === '') shown = 'não informado';
       else if (typeof value === 'boolean') shown = value ? 'sim' : 'não';
       else if (key === 'kind' && ENTRY_KIND[String(value)]) shown = ENTRY_KIND[String(value)];
-      else if (DETAIL_MONEY.has(key) && value !== undefined) shown = money(value);
+      else if (key === 'kind' && (value === 'supply' || value === 'withdrawal')) shown = value === 'supply' ? 'reforço do caixa' : 'retirada do caixa';
+      else if (key === 'role') shown = papel(value);
+      else if ((key === 'method' || key === 'payment_method') && FORMA[String(value).toLowerCase()]) shown = FORMA[String(value).toLowerCase()];
+      else if (CAMPO_CLIENTE.has(String(value)) && DETAIL_LABEL[String(value)]) shown = DETAIL_LABEL[String(value)];
+      else if ((DETAIL_MONEY.has(key) || (item.action === 'FINANCE_ACCOUNT_ADJUSTED' && (key === 'antes' || key === 'depois'))) && value !== undefined) shown = money(value);
       else if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) shown = value.split('-').reverse().join('/');
       else shown = String(value);
       lines.push({ label: path, value: shown });
@@ -159,7 +201,10 @@ function describeRoute(who: string, d: Record<string, any>, nome: unknown, ch: s
   const partes = rota.split('/').filter((x) => x && !x.startsWith('{'));
   const base = partes[0] ?? '';
   const objeto = ENTIDADE[base] ?? (base ? `o registro de ${base.replace(/-/g, ' ')}` : 'um registro');
-  const nomeTxt = nome ? ` “${String(nome)}”` : '';
+  const oNome = nome ?? (metodo === 'POST' && base !== 'customers' ? d.corpo?.name : undefined);
+  const nomeTxt = oNome ? ` “${String(oNome)}”` : '';
+  const frase = ROTA_FRASE[`${metodo} ${rota.replace(/\{[^}]+\}/g, '{}').replace(/\/$/, '')}`];
+  if (frase) return `${who} ${frase}${ch ? `: ${ch}` : ''}`;
   const ultima = partes[partes.length - 1];
   let verbo: string;
   if (rota === '/finance/entries' && metodo === 'POST') {
@@ -171,7 +216,7 @@ function describeRoute(who: string, d: Record<string, any>, nome: unknown, ch: s
   if (partes.length > 1 && ACAO_ESPECIAL[ultima]) {
     return `${who} ${ACAO_ESPECIAL[ultima]}${nomeTxt}${ch ? `: ${ch}` : ''}`;
   }
-  if (metodo === 'POST') verbo = partes.length > 1 ? 'registrou em' : objeto.startsWith('uma ') ? 'registrou' : 'cadastrou';
+  if (metodo === 'POST') verbo = objeto.startsWith('uma ') ? 'registrou' : partes.length > 1 ? 'alterou' : 'cadastrou';
   else if (metodo === 'DELETE') verbo = 'apagou';
   else verbo = 'alterou';
   return `${who} ${verbo} ${objeto}${nomeTxt}${ch ? `: ${ch}` : ''}`;
@@ -222,6 +267,9 @@ export function describeAudit(item: AuditItem): AuditSentence {
       break;
     case 'FINANCE_ACCOUNT_ADJUSTED':
       text = `${who} corrigiu o saldo da ${d.conta ?? 'conta'} de ${money(d.antes)} para ${money(d.depois)}`;
+      break;
+    case 'FINANCE_BANK_CHANGE_JUSTIFIED':
+      text = `${who} mexeu no saldo com justificativa, por ser o único administrador${d.resumo ? `: ${d.resumo}` : ''}`;
       break;
     case 'FINANCE_ACCOUNT_UPDATED':
       text = `${who} mudou a conta${q(d.depois?.name)}: saldo de partida de ${money(d.antes?.opening_balance)} para ${money(d.depois?.opening_balance)}`;

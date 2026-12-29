@@ -45,6 +45,7 @@ import { Money } from '@/components/ui/PriceDisplay';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import { dateToIso } from '@/utils/dateBr';
 import ScreenLoader from '@/components/ui/ScreenLoader';
+import { parseApiDate } from '@/utils/format';
 /** Texto do usuário dentro do HTML do PDF. */
 const escapeHtml = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -98,6 +99,7 @@ export default function SalesReportScreen() {
     'on_account': 'Crediário',
     'loyalty_points': 'Pontos',
     'voucher': 'Vale-compras',
+    'exchange_credit': 'Peça devolvida na troca',
   };
 
   const getVariantLabel = (product: TopProduct): string | null => {
@@ -190,7 +192,7 @@ export default function SalesReportScreen() {
               : ''
           }</td>
           <td style="padding: 12px; border-bottom: 1px solid #e5e7eb; text-align: center;">${
-            item.count
+            item.count || ''
           }</td>
           <td style="padding: 12px; border-bottom: 1px solid #e5e7eb; text-align: right; font-weight: 600;">${formatCurrency(
             item.total
@@ -537,7 +539,7 @@ export default function SalesReportScreen() {
         .join(';');
 
       const rows = sales.map((sale) => {
-        const date = new Date(sale.created_at).toLocaleString('pt-BR');
+        const date = parseApiDate(sale.created_at).toLocaleString('pt-BR');
         return [
           date,
           sale.sale_number,
@@ -869,7 +871,7 @@ export default function SalesReportScreen() {
                         <Text style={styles.paymentMethod} numberOfLines={1}>
                           {paymentLabels[item.method] || item.method}
                         </Text>
-                        <Text style={styles.paymentCount}>{plural(item.count, 'venda', 'vendas')}</Text>
+                        <Text style={styles.paymentCount}>{item.method === 'exchange_credit' ? 'não entrou dinheiro: a peça que voltou pagou a nova' : plural(item.count, 'venda', 'vendas')}</Text>
                         {!!fiadoSituationText(item.fiado, formatCurrency) && (
                           <Text style={styles.paymentFiado} testID="relatorio-fiado-situacao">{fiadoSituationText(item.fiado, formatCurrency)}</Text>
                         )}

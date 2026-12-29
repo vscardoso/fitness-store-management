@@ -18,7 +18,7 @@ import { Colors, VALUE_COLORS } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import { getStockEntryAnalytics, getStockEntryCosts } from '@/services/stockEntryService';
 import { createExpense, deleteExpense, getExpense } from '@/services/expenseService';
-import { getFinanceOverview } from '@/services/financeService';
+import { useFinanceAccounts } from '@/hooks/useFinanceAccounts';
 import LotEffectCard from '@/components/expenses/LotEffectCard';
 import { updateStockEntry } from '@/services/stockEntryService';
 import type { StockEntryCreate } from '@/types';
@@ -57,7 +57,7 @@ export default function LotMoneyCard({ entryId, canEdit }: Props) {
   const [discountSupplierId, setDiscountSupplierId] = useState<number | null>(null);
   const [discountText, setDiscountText] = useState('');
 
-  const { data: finance } = useQuery({ queryKey: ['finance'], queryFn: getFinanceOverview });
+  const { data: finance } = useFinanceAccounts();
   const financeStarted = !!finance?.started;
   const payAccounts = (finance?.accounts ?? []).filter((a) => a.kind !== 'card');
   const pickedAccount = payAccounts.find((a) => a.id === accountId)?.name ?? null;
@@ -141,6 +141,7 @@ export default function LotMoneyCard({ entryId, canEdit }: Props) {
   const supplierName = (id?: number | null) => supplierList.find((s) => s.supplier_id === id)?.name || 'fornecedor';
   const hasExtra = c.extra_costs_total !== 0;
   const hasSales = a.total_quantity_sold > 0;
+  const gone = (a.total_quantity_without_sale ?? 0) + (a.total_quantity_gifted ?? 0);   // não podem mais ser vendidas
   const recovered = Math.max(0, Math.min(100, a.recovered_pct));
   const paidOff = a.recovered_pct >= 100;
   const profitColor = a.gross_profit >= 0 ? VALUE_COLORS.positive : VALUE_COLORS.negative;
@@ -261,7 +262,7 @@ export default function LotMoneyCard({ entryId, canEdit }: Props) {
       {/* Antes de vender: o que esta entrada rende se tudo for vendido pelos preços de hoje */}
       <Text style={styles.blockTitle}>Se você vender tudo desta entrada</Text>
       <Row label="Gasto (mercadoria e despesas)" value={a.total_investment} />
-      <Row label="Venda prevista (pelos preços de hoje)" value={a.potential_revenue_total} valueColor={VALUE_COLORS.positive} />
+      <Row label={hasSales ? 'Venda prevista (o que já vendeu mais o resto, pelos preços de hoje)' : 'Venda prevista (pelos preços de hoje)'} value={a.potential_revenue_total} valueColor={VALUE_COLORS.positive} />
       <View style={[styles.row, styles.totalRow]}>
         <Text style={[styles.rowLabel, styles.bold, { flex: 1 }]}>Lucro previsto</Text>
         <Text style={[styles.rowValue, styles.bold, { color: a.potential_profit_total >= 0 ? VALUE_COLORS.positive : VALUE_COLORS.negative }]}>
@@ -273,6 +274,14 @@ export default function LotMoneyCard({ entryId, canEdit }: Props) {
         {a.markup_pct_total.toFixed(0)} de lucro por cima. Olhando pelo valor vendido, de cada R$ 100 vendidos, R${' '}
         {a.potential_margin_pct.toFixed(0)} são lucro.
       </Text>
+
+      {gone > 0 && (
+        <Text style={styles.note} testID="lot-gone">
+          {gone === 1
+            ? '1 peça saiu sem venda (devolvida ao fornecedor, perdida ou dada de brinde): não entra na venda prevista, e o custo dela continua no gasto.'
+            : `${gone} peças saíram sem venda (devolvidas ao fornecedor, perdidas ou dadas de brinde): não entram na venda prevista, e o custo delas continua no gasto.`}
+        </Text>
+      )}
 
       {/* 2. Quanto voltou */}
       <Text style={styles.blockTitle}>2. Quanto já voltou em vendas</Text>
@@ -310,9 +319,8 @@ export default function LotMoneyCard({ entryId, canEdit }: Props) {
         <View style={styles.forecast}>
           <Ionicons name="information-circle-outline" size={18} color={Colors.light.textSecondary} />
           <Text style={styles.forecastText}>
-            Ainda restam {a.total_quantity_remaining} peças (custaram {formatCurrency(a.stock_value_remaining)} para você). Se vender tudo pelos
-            preços de hoje, o lucro final do lote seria de uns{' '}
-            <Text style={styles.bold}>{formatCurrency(a.projected_profit_if_all_sold)}</Text>. É uma estimativa.
+            {a.total_quantity_remaining === 1 ? 'Ainda resta 1 peça (custou' : `Ainda restam ${a.total_quantity_remaining} peças (custaram`}{' '}
+            {formatCurrency(a.stock_value_remaining)} para você). O lucro previsto acima conta com a venda {a.total_quantity_remaining === 1 ? 'dela' : 'delas'} pelos preços de hoje: é uma estimativa.
           </Text>
         </View>
       )}

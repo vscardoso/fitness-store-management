@@ -198,14 +198,14 @@ export interface ProductUpdate {
   name?: string;
   sku?: string;
   barcode?: string;
-  description?: string;
-  brand?: string;
+  description?: string | null;
+  brand?: string | null;
   cost_price?: number;
   price?: number;
   category_id?: number;
   batch_id?: number;
-  color?: string;
-  size?: string;
+  color?: string | null;
+  size?: string | null;
   gender?: string;
   material?: string;
   is_digital?: boolean;

@@ -115,3 +115,28 @@ async def test_despesa_com_pedido_em_andamento_fica_travada(test_client, async_s
     r = await test_client.post(f"/api/v1/finance/approvals/{ap_id}/cancel", headers=h)
     assert r.status_code == 200, r.text
     assert (await test_client.put(f"/api/v1/expenses/{eid}", headers=h, json={"description": "Material 3"})).status_code == 200
+
+
+async def test_para_onde_foram_os_gastos_soma_o_total_com_sem_categoria_e_categoria_desativada(test_client, async_session, test_user):
+    """O cartão "Para onde foram os gastos" do Resultado e do relatório mensal partia das categorias: despesa sem categoria (ou de
+    categoria desativada) entrava no total de cima e sumia das linhas."""
+    from app.models.expense import ExpenseCategory
+    t_id, h, *_ = await _cenario(async_session, test_user)
+    hoje = date.today()
+    aluguel = await _cat(test_client, h, "Aluguel")
+    velha = ExpenseCategory(name="Categoria Velha", color="#112233", icon="cube-outline", tenant_id=t_id)
+    async_session.add(velha)
+    await async_session.commit()
+    velha_id = velha.id
+    for desc, valor, cat in (("Aluguel", "1500.00", aluguel), ("Sem categoria", "77.77", None), ("Da velha", "22.23", velha_id)):
+        r = await test_client.post("/api/v1/expenses", headers=h, json={
+            "amount": valor, "description": desc, "expense_date": hoje.isoformat(), "category_id": cat})
+        assert r.status_code in (200, 201), r.text
+    (await async_session.get(ExpenseCategory, velha_id)).is_active = False
+    await async_session.commit()
+
+    res = (await test_client.get("/api/v1/expenses/resultado-mes", headers=h)).json()
+    linhas = {c["category"]: D(str(c["total"])) for c in res["expenses_by_category"]}
+    assert linhas["Sem categoria"] == D("77.77") and linhas["Categoria Velha"] == D("22.23") and linhas["Aluguel"] == D("1500.00")
+    assert sum(linhas.values(), D("0")) == D(str(res["total_expenses"]))
+    assert all(c["color"] and c["icon"] for c in res["expenses_by_category"])      # o app desenha a bolinha e o ícone de cada linha

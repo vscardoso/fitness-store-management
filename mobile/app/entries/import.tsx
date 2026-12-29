@@ -237,7 +237,7 @@ export default function ImportStockScreen() {
             {s.categories_new.length > 0 && <Text style={styles.note}>Categorias novas: {s.categories_new.join(', ')}.</Text>}
             {s.variants_added_to_existing > 0 && (
               <Text style={styles.warn}>
-                {plural(s.variants_added_to_existing, 'peça', 'peças')} já existem no estoque: as unidades da planilha serão SOMADAS a elas.
+                {plural(s.variants_added_to_existing, 'variação da planilha já existe', 'variações da planilha já existem')} no estoque: as peças serão SOMADAS às que você já tem.
               </Text>
             )}
             {s.ignored > 0 && <Text style={styles.note}>{plural(s.ignored, 'linha', 'linhas')} sem quantidade serão ignoradas.</Text>}

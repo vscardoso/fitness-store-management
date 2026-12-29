@@ -1,7 +1,7 @@
 # 24/12/2026: crediário e ficha da cliente
 
 Pedido do Victor: o próximo grupo de erros da varredura de telas, depois da venda.
-Situação: liberado pelo Victor para publicar em 24/12/2026. App e servidor; nada mudou no banco.
+Situação: em produção desde 24/12/2026, à noite (commit 8953fdae). App e servidor; nada mudou no banco.
 
 ## O que mudou
 

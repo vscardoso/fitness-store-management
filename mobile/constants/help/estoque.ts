@@ -480,7 +480,7 @@ const FORNECEDORES: HelpEntry[] = [
     steps: [
       'Busque pelo nome, CPF, CNPJ ou telefone.',
       'Toque no fornecedor para ver o contato e os produtos comprados dele.',
-      'Para cadastrar, toque no “+” (no computador, “Novo fornecedor”) e depois em “+ Cadastrar novo fornecedor”.',
+      'Para cadastrar, toque no “+” (no computador, “Novo fornecedor”), escreva o nome e toque em “Salvar fornecedor”. Só o nome é obrigatório, e nome repetido não entra.',
       'Preencha o nome (CPF, CNPJ e telefone são opcionais) e toque em “Salvar fornecedor”.',
       'Use as abas “Ranking”, “Custos”, “Reposição” e “Devoluções” para as análises.',
     ],

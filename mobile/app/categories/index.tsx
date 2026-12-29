@@ -25,6 +25,10 @@ import FAB from '@/components/FAB';
 import PageHeader from '@/components/layout/PageHeader';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { useDesktopContentStyle, useListGrid } from '@/hooks/useLayout';
+import { parseApiError } from '@/utils/apiError';
+import { useAuthStore } from '@/store/authStore';
+import { canOpen } from '@/utils/routeAccess';
+import { isAdminRole } from '@/utils/roles';
 
 // ── Ícone por palavra-chave no nome da categoria ──
 const getCategoryIcon = (name: string): keyof typeof Ionicons.glyphMap => {
@@ -54,6 +58,10 @@ export default function CategoriesScreen() {
   const listGrid = useListGrid(340, 12, 16);
   const desktopColumn = useDesktopContentStyle();
   const router = useRouter();
+  // criar e editar categoria é de gerente para cima; excluir, só do administrador (o servidor recusa os outros)
+  const role = useAuthStore((s) => s.user?.role);
+  const canEdit = canOpen(role, '/categories/add');
+  const isAdmin = isAdminRole(role);
   const brandingColors = useBrandingColors();
   const [search, setSearch] = useState('');
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
@@ -112,7 +120,7 @@ export default function CategoriesScreen() {
       setShowSuccessDialog(true);
     } catch (err: any) {
       setCategoryToDelete(null);
-      setDeleteError(err?.response?.data?.detail || 'Não foi possível excluir a categoria.');
+      setDeleteError(parseApiError(err));
       setShowErrorDialog(true);
     }
   };
@@ -144,6 +152,7 @@ export default function CategoriesScreen() {
       <TouchableOpacity
         style={styles.card}
         onPress={() => router.push(`/categories/edit/${item.id}`)}
+        disabled={!canEdit}
         activeOpacity={0.75}
       >
         <View style={[styles.cardIcon, { backgroundColor: color + '20' }]}>
@@ -153,7 +162,7 @@ export default function CategoriesScreen() {
           <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
           {meta ? <Text style={styles.cardMeta} numberOfLines={1}>{meta}</Text> : null}
         </View>
-        <TouchableOpacity
+        {isAdmin && <TouchableOpacity
           onPress={(e) => {
             e.stopPropagation();
             handleDelete(item);
@@ -163,8 +172,8 @@ export default function CategoriesScreen() {
           style={styles.deleteBtn}
         >
           <Ionicons name="trash-outline" size={18} color={Colors.light.error} />
-        </TouchableOpacity>
-        <Ionicons name="chevron-forward" size={16} color={Colors.light.textTertiary} />
+        </TouchableOpacity>}
+        {canEdit && <Ionicons name="chevron-forward" size={16} color={Colors.light.textTertiary} />}
       </TouchableOpacity>
     );
   };

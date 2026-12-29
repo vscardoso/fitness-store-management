@@ -25,6 +25,12 @@ t('com a cliente, vence hoje e atrasado', () => {
   assert.equal(heroCopy(fora, NOW).title, 'Com a cliente');
   assert.match(heroCopy(fora, NOW).detail, /amanhã às 15:00/);
 });
+t('saída marcada para "agora": 30 minutos de folga antes de virar "Não saiu na hora"', () => {
+  const s = (min: number) => ({ id: 1, status: 'PENDING', departure_datetime: new Date(NOW.getTime() - min * 60000).toISOString() });
+  assert.equal(urgency(s(0), NOW), 'pending');
+  assert.equal(urgency(s(29), NOW), 'pending');
+  assert.equal(urgency(s(30), NOW), 'notsent');
+});
 t('pendente: não saiu ainda e não saiu na hora', () => {
   const p = { id: 1, status: 'PENDING', departure_datetime: utc('2026-12-04T17:00:00Z') };
   assert.equal(urgency(p, NOW), 'pending');

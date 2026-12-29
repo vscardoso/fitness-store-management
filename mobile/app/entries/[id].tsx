@@ -453,7 +453,7 @@ export default function StockEntryDetailsScreen() {
       unit_cost: cost,
       sell_price: price,
       list_unit_cost: listPrice,
-      notes: editNotes.trim() || undefined,
+      notes: editNotes.trim(),   // vazio apaga a observação
       supplier_id: editSupplier?.id,
     });
   };

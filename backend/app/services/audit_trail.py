@@ -224,6 +224,9 @@ async def finish_trail(request, db, user, ctx: Optional[dict]) -> None:
         if nome:
             detail["nome"] = nome
         if isinstance(body, dict):
+            if ctx["entity"] == "customers":
+                from app.services.audit_privacy import strip_customer_body
+                body = strip_customer_body(body)    # telefone, CPF e endereço de cliente não ficam no Histórico
             detail["corpo"] = _clean(body)
             motivo = body.get("reason") or body.get("motivo") or body.get("notes")
             if motivo:

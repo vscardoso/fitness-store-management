@@ -18,12 +18,13 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
-import { formatCurrency } from '@/utils/format';
+import { formatCurrency, parseApiDate } from '@/utils/format';
 import { Colors, theme, VALUE_COLORS } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import PageHeader from '@/components/layout/PageHeader';
 import useBackToList from '@/hooks/useBackToList';
 import { saleRefundView } from '@/utils/saleRefund';
+import { plural } from '@/utils/plural';
 
 import { FitText } from '@/components/ui/PriceDisplay';
 // ─── Tipos ────────────────────────────────────────────────────────────────────
@@ -47,6 +48,8 @@ interface SalesByPeriodResponse {
     period: string;
     total_sales: number;
     total_count: number;
+    /** Trocas do mês: não contam como venda nova */
+    exchange_count?: number;
     average_ticket: number;
     estorno_count: number;
     estorno_amount: number;
@@ -160,7 +163,7 @@ export default function SalesPeriodScreen() {
           <View style={styles.saleInfo}>
             <Text style={styles.saleNumber} numberOfLines={1}>{item.sale_number}</Text>
             <Text style={styles.saleDate}>
-              {new Date(item.created_at).toLocaleDateString('pt-BR', {
+              {parseApiDate(item.created_at).toLocaleDateString('pt-BR', {
                 day: '2-digit', month: '2-digit', year: 'numeric',
                 hour: '2-digit', minute: '2-digit',
               })}
@@ -209,7 +212,7 @@ export default function SalesPeriodScreen() {
             <Text style={styles.monthText}>{MONTHS[selectedMonth - 1]} {selectedYear}</Text>
             {s && (
               <Text style={styles.monthSubtext}>
-                {s.total_count} venda{s.total_count !== 1 ? 's' : ''} efetivada{s.total_count !== 1 ? 's' : ''}
+                {plural(s.total_count, 'venda', 'vendas')}{s.exchange_count ? ` e ${plural(s.exchange_count, 'troca', 'trocas')}` : ''}
               </Text>
             )}
           </View>
@@ -260,14 +263,15 @@ export default function SalesPeriodScreen() {
               label="Vendas"
               value={String(s.total_count)}
               valueColor={VALUE_COLORS.positive}
+              note={s.exchange_count ? `mais ${plural(s.exchange_count, 'troca', 'trocas')}` : undefined}
             />
 
-            {/* Estornos */}
+            {/* Devoluções (a da troca também conta: a peça voltou) */}
             <SummaryCard
               icon="arrow-undo"
               iconBg={VALUE_COLORS.negative + '18'}
               iconColor={VALUE_COLORS.negative}
-              label="Estornos"
+              label="Devoluções"
               value={String(s.estorno_count)}
               valueColor={s.estorno_count > 0 ? VALUE_COLORS.negative : Colors.light.textSecondary}
               note={s.estorno_count > 0 ? `−${formatCurrency(s.estorno_amount)}` : undefined}

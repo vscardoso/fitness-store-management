@@ -44,6 +44,7 @@ import { startHistoryTrail, trailRoute } from '@/utils/navTrail';
 import { startQueryPersist } from '@/utils/queryPersist';
 import { LegalGate } from '@/components/legal/LegalGate';
 import DesktopShell from '@/components/layout/DesktopShell';
+import { roleScreenLayout } from '@/components/layout/RoleGate';
 import ProdutoVitrine from '@/components/vitrine/ProdutoVitrine';
 import { vitrineFromLocation } from '@/utils/vitrineUrl';
 import { registerQueryClient } from '@/utils/queryCache';
@@ -282,6 +283,7 @@ function AppLayout() {
                   {/* App web em notebook: barra lateral à esquerda (no celular não muda nada) */}
                   <DesktopShell>
                     <Stack
+                      screenLayout={roleScreenLayout}
                       screenOptions={{
                         headerShown: false,
                         gestureEnabled: true,

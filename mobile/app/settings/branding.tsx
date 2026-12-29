@@ -89,7 +89,7 @@ export default function BrandingScreen() {
 
       await saveToServer({
         name: name.trim(),
-        tagline: tagline.trim() || undefined,
+        tagline: tagline.trim(),   // vazio apaga o slogan
         primary_color: branding.primaryColor,
         secondary_color: branding.secondaryColor,
         accent_color: branding.accentColor,
@@ -188,9 +188,9 @@ export default function BrandingScreen() {
           </View>
         </View>
 
-        {/* Preview */}
+        {/* Como fica */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Preview</Text>
+          <Text style={styles.sectionTitle}>Como fica</Text>
           <View style={[styles.preview, { backgroundColor: branding.primaryColor }]}>
             {logoUri
               ? <LoadedImage source={{ uri: logoUri }} style={styles.previewLogo} resizeMode="contain" />

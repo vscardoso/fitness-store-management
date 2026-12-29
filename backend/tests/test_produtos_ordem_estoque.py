@@ -1,7 +1,7 @@
 """Lista de Produtos (Victor, 08/12/2026): produto zerado vai SEMPRE para o fim, não por acaso de ordem alfabética.
 Ordem de `GET /products/grouped?sort=stock`: com estoque (A a Z), depois esgotado (vendeu e zerou), depois só catálogo
-(zerado que nunca vendeu). A ordem vale na lista inteira e na paginação (zerado da página 1 não aparece antes de um com
-estoque da página 2). Sem `sort` continua A a Z, como os seletores de produto esperam."""
+(zerado que nunca vendeu), cada grupo do mais novo para o mais antigo. A ordem vale na lista inteira e na paginação (zerado da página 1 não aparece antes de um com
+estoque da página 2). Sem `sort` a lista vem do mais novo para o mais antigo (regra de todas as listas do app, 21/12/2026); `sort=name` é A a Z."""
 import pytest
 
 from tests.test_lot_costs import _limpa_loja_1, _loja_api, _lote, _produto  # noqa: F401  (fixture autouse)
@@ -47,12 +47,14 @@ def _grupo(p):
 async def test_sort_stock_poe_zerados_no_fim(test_client, async_session, test_user):
     h, ids = await _cenario(async_session, test_user, test_client)
 
-    por_nome = [p["id"] for p in await _todos(test_client, h) if p["id"] in ids.values()]
-    assert por_nome == [ids["catalogo"], ids["esgotado"], ids["com"], ids["com2"]]       # padrão: A a Z, como antes
+    padrao = [p["id"] for p in await _todos(test_client, h) if p["id"] in ids.values()]
+    assert padrao == [ids["com2"], ids["com"], ids["esgotado"], ids["catalogo"]]         # padrão: o cadastrado por último vem primeiro
+    por_nome = [p["id"] for p in await _todos(test_client, h, sort="name") if p["id"] in ids.values()]
+    assert por_nome == [ids["catalogo"], ids["esgotado"], ids["com"], ids["com2"]]       # A a Z só quando pedido
 
     lista = await _todos(test_client, h, sort="stock")
     meus = [p["id"] for p in lista if p["id"] in ids.values()]
-    assert meus == [ids["com"], ids["com2"], ids["esgotado"], ids["catalogo"]]          # estoque, esgotado, só catálogo
+    assert meus == [ids["com2"], ids["com"], ids["esgotado"], ids["catalogo"]]          # estoque (mais novo primeiro), esgotado, só catálogo
     # na loja inteira (não só nos quatro): nunca um grupo "melhor" depois de um "pior"
     grupos = [_grupo(p) for p in lista]
     assert grupos == sorted(grupos)

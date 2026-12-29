@@ -117,3 +117,30 @@ async def test_lote_vendido_abaixo_do_custo_aparece_como_prejuizo(test_client, a
     invalidate_dashboard_cache(t_id)
     painel = (await test_client.get(f"{API}/dashboard/stats", headers=h)).json()["sales"]["realized_margin_percent"]
     assert abs(f["roi"]["avg_margin"] - painel) < 0.15, (f["roi"], painel)
+
+
+async def test_peca_em_condicional_nao_conta_como_saida_sem_venda(test_client, async_session, test_user):
+    """Peça com a cliente (condicional) saiu do estoque, mas pode voltar: antes aparecia em "saíram por baixa, perda ou ajuste"."""
+    from tests.test_fiado import _cliente
+    t_id, h, p, va, vb = await _cenario(async_session, test_user)      # 20 peças
+    cid = await _cliente(async_session, t_id)
+    r = await test_client.post(f"{API}/conditional-shipments/", headers=h, json={
+        "customer_id": cid, "shipping_address": "Rua das Flores, 100, Uberlândia",
+        "items": [{"product_id": p.id, "variant_id": va.id, "quantity_sent": 3, "unit_price": "100.00"}]})
+    assert r.status_code in (200, 201), r.text
+    sid = r.json()["id"]
+
+    st = (await _saude(test_client, h, t_id))["sell_through"]
+    assert (st["total_remaining"], st["with_customer"], st["other_out"], st["total_sold"]) == (17, 3, 0, 0)
+    assert st["total_received"] == st["total_sold"] + st["total_remaining"] + st["with_customer"] + st["other_out"] + st["gifts"]
+
+    # o relatório mensal lê a mesma conta e não acusa perda
+    hoje = date.today()
+    m = (await test_client.get(f"{API}/reports/monthly", headers=h, params={"year": hoje.year, "month": hoje.month})).json()
+    assert (m["stock"]["other_out"], m["stock"]["with_customer"]) == (0, 3)
+
+    # cancelado o envio, as peças voltam e ninguém está mais com elas
+    r = await test_client.request("DELETE", f"{API}/conditional-shipments/{sid}", headers=h, params={"reason": "teste de saúde"})
+    assert r.status_code in (200, 204), r.text
+    st = (await _saude(test_client, h, t_id))["sell_through"]
+    assert (st["total_remaining"], st["with_customer"], st["other_out"]) == (20, 0, 0)

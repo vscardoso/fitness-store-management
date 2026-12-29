@@ -33,6 +33,7 @@ from app.models.sale_return import ReturnItem, SaleReturn
 BR = ZoneInfo("America/Sao_Paulo")
 VALID_STATUS = (SaleStatus.COMPLETED, SaleStatus.PARTIALLY_REFUNDED, SaleStatus.REFUNDED)
 D0 = Decimal("0")
+EXCHANGE_CREDIT = "exchange_credit"   # forma de pagamento da venda de troca: a peça devolvida pagou (não entrou dinheiro)
 
 
 def _d(v) -> Decimal:
@@ -188,7 +189,13 @@ async def period_totals(
         for sale_id, pm, amt in rows:
             paid[sale_id][getattr(pm, "value", pm) or "outro"] += _d(amt)
         for sale_id, (main_method, amount, is_exchange) in fallback_method.items():
-            parts = paid.get(sale_id) or {main_method: amount}
+            parts = dict(paid.get(sale_id) or ({} if is_exchange else {main_method: amount}))
+            if is_exchange:
+                # Troca: o que não foi pago agora é o valor da peça devolvida. Antes uma troca sem diferença entrava inteira como
+                # "Dinheiro", sem ter entrado dinheiro nenhum.
+                credit = amount - sum(parts.values(), D0)
+                if credit > 0:
+                    parts[EXCHANGE_CREDIT] = credit
             for key, part in parts.items():
                 t.by_payment[key]["total"] += part
                 t.by_payment[key]["count"] += 0 if is_exchange else 1

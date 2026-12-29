@@ -9,6 +9,8 @@
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import api from './api';
+import { useAuthStore } from '@/store/authStore';
+import { canOpen } from '@/utils/routeAccess';
 
 export interface ApprovalVote { user_id: number; name: string | null; vote: 'approve' | 'reject'; comment: string | null; at: string | null }
 export interface FinanceApproval {
@@ -29,7 +31,8 @@ export const setApprovers = async (userIds: number[]): Promise<Approver[]> =>
 
 export const getApprovals = async (): Promise<ApprovalList> =>
   (await api.get<ApprovalList>('/finance/approvals', { headers: { 'X-Skip-Loading': 'true' } })).data;
-export const getApprovalsSummary = async (): Promise<{ pending: number; waiting_for_me: number }> =>
+/** `others`: quantos administradores além de mim aprovam (0 = a mudança vale na hora, com o motivo guardado). */
+export const getApprovalsSummary = async (): Promise<{ pending: number; waiting_for_me: number; others?: number }> =>
   (await api.get('/finance/approvals/summary', { headers: { 'X-Skip-Loading': 'true' } })).data;
 export const approveApproval = async (id: number, comment?: string): Promise<FinanceApproval> =>
   (await api.post<FinanceApproval>(`/finance/approvals/${id}/approve`, { comment })).data;
@@ -86,7 +89,8 @@ export function announceHeld(held: ApprovalHeld): void {
   const waiting = held.approval.waiting_for.map((w) => w.name).filter(Boolean);
   const who = waiting.length ? `Falta aprovar: ${waiting.join(', ')}.` : '';
   Alert.alert('Pedido enviado', `${held.message}\n\n${held.approval.summary}\n\n${who}`.trim(), [
-    { text: 'Ver pedidos', onPress: () => router.push('/finance/approvals' as any) },
+    // a lista de pedidos é do administrador: o gerente só fica sabendo quem precisa aprovar
+    ...(canOpen(useAuthStore.getState().user?.role, '/finance/approvals') ? [{ text: 'Ver pedidos', onPress: () => router.push('/finance/approvals' as any) }] : []),
     { text: 'Ok', style: 'cancel' },
   ]);
 }

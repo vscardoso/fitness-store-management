@@ -38,6 +38,7 @@ export function ClosedSummary({ s, title }: { s: CashSession; title?: string }) 
       <Text style={[styles.eyebrow, styles.eyebrowGap]}>COMO CHEGOU AO ESPERADO</Text>
       <Line label="Dinheiro ao abrir" value={s.opening_amount} />
       <Line label="Vendas em dinheiro" value={s.cash_sales} plus />
+      {(s.receivables_cash ?? 0) >= 0.005 && <Line label="Crediário recebido em dinheiro" value={s.receivables_cash ?? 0} plus />}
       <Line label="Devoluções em dinheiro" value={s.cash_refunds} minus />
       <Line label="Dinheiro colocado" value={s.supplies} plus />
       <Line label="Dinheiro retirado" value={s.withdrawals} minus />

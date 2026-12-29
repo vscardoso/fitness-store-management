@@ -34,6 +34,8 @@ import {
 import { UserRole, type TeamMemberUpdate } from '@/types';
 import { phoneMask } from '@/utils/masks';
 import { useBrandingColors } from '@/store/brandingStore';
+import { parseApiError } from '@/utils/apiError';
+import { parseApiDate } from '@/utils/format';
 
 export default function TeamMemberDetailScreen() {
   const brandingColors = useBrandingColors();
@@ -103,7 +105,7 @@ export default function TeamMemberDetailScreen() {
       setShowSuccessDialog(true);
     },
     onError: (error: any) => {
-      setErrorMessage(error.response?.data?.detail || 'Erro ao atualizar dados');
+      setErrorMessage(parseApiError(error));
       setShowErrorDialog(true);
     },
   });
@@ -127,7 +129,7 @@ export default function TeamMemberDetailScreen() {
       // Em caso de erro, NÃO atualiza selectedRole, mantém o antigo
       setPendingRole(null);
       setShowChangeRoleDialog(false);
-      setErrorMessage(error.response?.data?.detail || 'Erro ao alterar função');
+      setErrorMessage(parseApiError(error));
       setShowErrorDialog(true);
     },
   });
@@ -145,7 +147,7 @@ export default function TeamMemberDetailScreen() {
     },
     onError: (error: any) => {
       setShowPasswordDialog(false);
-      setErrorMessage(error.response?.data?.detail || 'Erro ao alterar senha');
+      setErrorMessage(parseApiError(error));
       setShowErrorDialog(true);
     },
   });
@@ -162,7 +164,7 @@ export default function TeamMemberDetailScreen() {
     },
     onError: (error: any) => {
       setShowDeactivateDialog(false);
-      setErrorMessage(error.response?.data?.detail || 'Erro ao desativar membro');
+      setErrorMessage(parseApiError(error));
       setShowErrorDialog(true);
     },
   });
@@ -179,7 +181,7 @@ export default function TeamMemberDetailScreen() {
     },
     onError: (error: any) => {
       setShowActivateDialog(false);
-      setErrorMessage(error.response?.data?.detail || 'Erro ao reativar membro');
+      setErrorMessage(parseApiError(error));
       setShowErrorDialog(true);
     },
   });
@@ -372,7 +374,7 @@ export default function TeamMemberDetailScreen() {
                 <Ionicons name="calendar" size={20} color={Colors.light.textSecondary} />
                 <Text style={styles.infoLabel}>Cadastro:</Text>
                 <Text style={styles.infoValue}>
-                  {new Date(member.created_at).toLocaleDateString('pt-BR')}
+                  {parseApiDate(member.created_at).toLocaleDateString('pt-BR')}
                 </Text>
               </View>
             </>

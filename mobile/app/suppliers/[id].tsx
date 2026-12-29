@@ -15,6 +15,8 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useAuthStore } from '@/store/authStore';
+import { isAdminRole } from '@/utils/roles';
 import PageHeader from '@/components/layout/PageHeader';
 import InfoRow from '@/components/ui/InfoRow';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -32,6 +34,7 @@ export default function SupplierDetailScreen() {
   const desktopContent = useDesktopContentStyle();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const role = useAuthStore((s) => s.user?.role);
   const brandingColors = useBrandingColors();
   const styles = useMemo(() => createStyles(brandingColors.primary), [brandingColors.primary]);
   const supplierId = id ? parseInt(id) : NaN;
@@ -247,7 +250,7 @@ export default function SupplierDetailScreen() {
                   <View style={styles.productMetricCol}>
                     <Text style={styles.productMetricLabel}>Última compra</Text>
                     <Text style={styles.productMetricValue}>
-                      {new Date(sp.last_purchase_date).toLocaleDateString('pt-BR')}
+                      {formatDate(sp.last_purchase_date)}
                     </Text>
                   </View>
                 </View>
@@ -260,14 +263,14 @@ export default function SupplierDetailScreen() {
 
         {/* ── Botões de ação ── */}
         <View style={styles.actions}>
-          <TouchableOpacity
+          {isAdminRole(role) && <TouchableOpacity
             style={[styles.actionButton, styles.dangerActionButton]}
             onPress={handleDelete}
             activeOpacity={0.75}
           >
             <Ionicons name="trash-outline" size={18} color={Colors.light.error} />
             <Text style={styles.dangerActionButtonText}>Excluir fornecedor</Text>
-          </TouchableOpacity>
+          </TouchableOpacity>}
 
           <TouchableOpacity
             style={[styles.actionButton, styles.primaryActionButton]}

@@ -46,6 +46,21 @@ def legacy_returns_by_source(sources, return_items) -> list:
     return out
 
 
+def _open_shipments(tenant_id: int):
+    """Itens de condicional que ainda estão com a cliente (enviado e sem resposta)."""
+    return (select(ConditionalShipmentItem)
+            .join(ConditionalShipment, ConditionalShipment.id == ConditionalShipmentItem.shipment_id)
+            .where(ConditionalShipment.tenant_id == tenant_id, ConditionalShipment.is_active == True,  # noqa: E712
+                   ConditionalShipment.status.in_(["SENT", "OVERDUE", "PENDING"]),
+                   ConditionalShipmentItem.fifo_sources.is_not(None)))
+
+
+async def pieces_with_customers(db: AsyncSession, tenant_id: int) -> int:
+    """Quantas peças da loja estão com clientes agora: saíram do estoque, mas podem voltar (não é baixa nem perda)."""
+    rows = (await db.execute(_open_shipments(tenant_id))).scalars().all()
+    return sum(max(int(ci.quantity_pending or 0), 0) for ci in rows)
+
+
 async def item_flows(db: AsyncSession, tenant_id: int, items: Iterable[EntryItem]) -> Dict[int, Dict[str, int]]:
     items = list(items)
     ids = {i.id for i in items}
@@ -81,12 +96,7 @@ async def item_flows(db: AsyncSession, tenant_id: int, items: Iterable[EntryItem
 
     # peças que estão com a cliente agora (condicional enviado e ainda sem resposta)
     with_customer: Dict[int, int] = {i: 0 for i in ids}
-    cq = (select(ConditionalShipmentItem)
-          .join(ConditionalShipment, ConditionalShipment.id == ConditionalShipmentItem.shipment_id)
-          .where(ConditionalShipment.tenant_id == tenant_id, ConditionalShipment.is_active == True,  # noqa: E712
-                 ConditionalShipment.status.in_(["SENT", "OVERDUE", "PENDING"]),
-                 ConditionalShipmentItem.fifo_sources.is_not(None)))
-    for ci in (await db.execute(cq)).scalars().all():
+    for ci in (await db.execute(_open_shipments(tenant_id))).scalars().all():
         pending = max(int(ci.quantity_pending or 0), 0)
         for s in (ci.fifo_sources or {}).get("sources", []):
             eid = s.get("entry_item_id")

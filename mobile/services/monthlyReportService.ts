@@ -23,6 +23,8 @@ export interface MonthlyReport {
   };
   new_customers: number;
   finance: {
+    /** gerente: o servidor não manda o dinheiro das contas */
+    admin_only?: boolean;
     started: boolean; unavailable?: string; start_total?: number; expected_total?: number; check_ok?: boolean;
     entered?: { sales: { label: string; amount: number }[]; receivables_received: number; other: { label: string; amount: number }[]; cash_register_in: number; total: number };
     left?: { expenses: { label: string; amount: number }[]; purchases_and_debts: number; refunds: number; other: { label: string; amount: number }[]; cash_register_out: number; total: number };
@@ -30,8 +32,8 @@ export interface MonthlyReport {
     closed?: { closed_at: string; counted_total: number; difference: number } | null;
   };
   to_receive: { fiado_open: number; fiado_overdue: number; due_this_week: number; launched_in_month: number; launched_count: number; received_in_month: number };
-  to_pay: { open_total: number; overdue_total: number; overdue_count: number };
-  stock: { pieces: number; sale_value: number; cost_value: number; turnover_pct: number; stagnant_units: number; other_out: number };
+  to_pay: { open_total: number; overdue_total: number; overdue_count: number; admin_only?: boolean };
+  stock: { pieces: number; sale_value: number; cost_value: number; turnover_pct: number; stagnant_units: number; other_out: number; with_customer?: number };
   attention: { level: 'bad' | 'warn' | 'good'; text: string }[];
 }
 

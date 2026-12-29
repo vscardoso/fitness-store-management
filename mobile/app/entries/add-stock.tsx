@@ -114,12 +114,13 @@ export default function AddStockScreen() {
   const displayName  = product?.name        ?? params.productName  ?? '—';
   const displaySku   = product?.sku         ?? params.productSku   ?? '';
   const displayStock = product?.current_stock ?? (params.currentStock ? parseInt(params.currentStock) : undefined);
-  const displayCost  = product?.cost_price  ?? (params.costPrice ? parseFloat(params.costPrice) : 0);
+  const displayCost  = product?.cost_price != null ? Number(product.cost_price) : (params.costPrice ? parseFloat(params.costPrice) : 0);
 
   // Pre-preencher custo quando produto carrega (se não digitado ainda)
   React.useEffect(() => {
-    if (product && !costInput && (product.cost_price ?? 0) > 0) {
-      setCostInput((product.cost_price ?? 0).toFixed(2).replace('.', ','));
+    const cost = Number(product?.cost_price ?? 0);      // o servidor manda o valor como texto
+    if (product && !costInput && cost > 0) {
+      setCostInput(cost.toFixed(2).replace('.', ','));
     }
   }, [product]);
 

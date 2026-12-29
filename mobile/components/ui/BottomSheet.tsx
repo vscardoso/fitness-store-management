@@ -33,6 +33,7 @@ import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 import { useIsDesktop } from '@/hooks/useLayout';
 import { useVisibleBox } from '@/hooks/useKeyboardInset';
 import { dismissKeyboardBehindModal } from '@/utils/dismissKeyboard';
+import { useMountedWhileOpen } from '@/hooks/useMountedWhileOpen';
 
 interface BottomSheetAction {
   label: string;
@@ -52,6 +53,10 @@ interface BottomSheetProps {
   icon?: keyof typeof Ionicons.glyphMap;
   /** Ações exibidas na barra fixa de rodapé */
   actions?: BottomSheetAction[];
+  /** Frase fixa logo acima dos botões: o que falta para o botão acender, ou o que ele vai fazer */
+  actionsNote?: string;
+  /** A frase é um impedimento (fica em vermelho) */
+  actionsNoteError?: boolean;
   children: React.ReactNode;
   /** Fechar ao tocar no backdrop (padrão: true) */
   dismissOnBackdrop?: boolean;
@@ -120,6 +125,8 @@ export default function BottomSheet({
   subtitle,
   icon,
   actions = [],
+  actionsNote,
+  actionsNoteError,
   children,
   dismissOnBackdrop = true,
   tall = false,
@@ -134,6 +141,8 @@ export default function BottomSheet({
   useEffect(() => {
     if (visible) dismissKeyboardBehindModal();
   }, [visible]);
+
+  const mounted = useMountedWhileOpen(visible);   // aberta por último = por cima das outras (web)
 
   const getActionStyle = (variant: BottomSheetAction['variant'] = 'primary') => {
     switch (variant) {
@@ -154,6 +163,8 @@ export default function BottomSheet({
       default:          return null;
     }
   };
+
+  if (!mounted) return null;
 
   return (
     <Modal
@@ -221,6 +232,8 @@ export default function BottomSheet({
           >
             {children}
           </ScrollView>
+
+          {actions.length > 0 && !!actionsNote && <Text style={[styles.actionsNote, actionsNoteError && { color: Colors.light.error }]}>{actionsNote}</Text>}
 
           {/* Barra de ações fixa */}
           {actions.length > 0 && (
@@ -402,6 +415,10 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.light.border,
     backgroundColor: Colors.light.card,
   },
+  actionsNote: {
+    fontSize: 13, fontWeight: '600', color: Colors.light.textSecondary, textAlign: 'center',
+    paddingHorizontal: 20, paddingTop: 10, backgroundColor: Colors.light.card,
+  },
   actionsBarStacked: {
     flexDirection: 'column',
     gap: 8,
@@ -417,7 +434,7 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.xl,
   },
   actionBtnStacked: {
-    flex: 0,
+    flexGrow: 0, flexShrink: 0, flexBasis: 'auto',
     alignSelf: 'stretch',
   },
   actionFull: {

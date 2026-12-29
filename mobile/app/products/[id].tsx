@@ -27,6 +27,7 @@ import AddProductToEntryModal from '@/components/entries/AddProductToEntryModal'
 import { FEATURES } from '@/constants/features';
 import { variantCodeText } from '@/utils/shortCode';
 import { useAuth } from '@/hooks/useAuth';
+import { canOpen } from '@/utils/routeAccess';
 import { isAdminRole, isManagerRole } from '@/utils/roles';
 import VariantKeepModal from '@/components/products/VariantKeepModal';
 import { VariantStockMatrix } from '@/components/products/VariantStockMatrix';
@@ -45,6 +46,7 @@ import { PriceRange } from '@/components/ui/PriceDisplay';
 import VariantPricesSheet, { distinctPrices } from '@/components/products/VariantPricesSheet';
 import { useIsDesktop, DESKTOP_CONTENT_MAX } from '@/hooks/useLayout';
 import LoadedImage from '@/components/ui/LoadedImage';
+import EmptyState from '@/components/ui/EmptyState';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { goBackOr } from '@/utils/navBack';
 import { encodeLaunched } from '@/utils/labelFocus';
@@ -91,7 +93,7 @@ export default function ProductDetailsScreen() {
   /**
    * Query: Buscar produto por ID (funciona para produtos ativos e do catálogo)
    */
-  const { data: product, isLoading, refetch: refetchProduct } = useQuery({
+  const { data: product, isLoading, isError, refetch: refetchProduct } = useQuery({
     queryKey: ['product', productId],
     queryFn: () => getProductById(productId),
     enabled: isValidId,
@@ -101,10 +103,12 @@ export default function ProductDetailsScreen() {
   /**
    * Query: Buscar estoque
    */
+  const { user } = useAuth();
+  const canSeeInventory = canOpen(user?.role, '/products/label');   // vendedor para cima, como no servidor; o caixa usa o estoque que vem no produto
   const { data: inventory, refetch: refetchInventory } = useQuery({
     queryKey: ['inventory', productId],
     queryFn: () => getProductStock(productId),
-    enabled: isValidId,
+    enabled: isValidId && canSeeInventory,
   });
 
   /**
@@ -154,7 +158,8 @@ export default function ProductDetailsScreen() {
   /**
    * Query: Fornecedores do produto
    */
-  const { data: productSuppliers = [] } = useProductSuppliers(productId);
+  // fornecedor e custo: só gerente para cima (o servidor recusa os outros)
+  const { data: productSuppliers = [] } = useProductSuppliers(productId, isManagerRole(user?.role));
 
   /**
    * Estado de refresh
@@ -165,11 +170,11 @@ export default function ProductDetailsScreen() {
   useFocusEffect(
     useCallback(() => {
       refetchProduct();
-      refetchInventory();
+      if (canSeeInventory) refetchInventory();
       refetchVariants();
       refetchVariantGrid();
       refetchMedia();
-    }, [refetchInventory, refetchProduct, refetchVariants, refetchVariantGrid, refetchMedia])
+    }, [canSeeInventory, refetchInventory, refetchProduct, refetchVariants, refetchVariantGrid, refetchMedia])
   );
 
   /**
@@ -201,7 +206,7 @@ export default function ProductDetailsScreen() {
       }, 100);
     },
     onError: (error: any) => {
-      const detail = error.detail ?? error.response?.data?.detail;
+      const detail = error.detail;   // o objeto {code, entries...} que o servidor mandou; a frase vem em error.message
       // produto com entrada: a exclusão é feita pela entrada (fica registrada), não pela lixeira
       if (detail && typeof detail === 'object' && detail.code === 'product_has_entries' && Array.isArray(detail.entries) && detail.entries.length) {
         const entries = detail.entries as { id: number; code: string }[];
@@ -264,7 +269,6 @@ export default function ProductDetailsScreen() {
   // Usar só algumas variações: desativa as desmarcadas (só variação sem estoque)
   const [keepModalVisible, setKeepModalVisible] = useState(false);
   const [newVariantOpen, setNewVariantOpen] = useState(false);   // antes do retorno antecipado (regra dos hooks)
-  const { user } = useAuth();
   const isAdmin = isAdminRole(user?.role);
 
   // Custo do produto (só gerente e admin; caixa e vendedor nunca recebem custo do servidor)
@@ -367,7 +371,7 @@ export default function ProductDetailsScreen() {
         visible: true,
         type: 'danger',
         title: 'Não foi possível remover',
-        message: error?.response?.data?.detail || 'Erro ao remover as variações. Tente novamente.',
+        message: parseApiError(error),
         confirmText: 'OK',
         onConfirm: () => setDialog((d) => ({ ...d, visible: false })),
       });
@@ -386,6 +390,18 @@ export default function ProductDetailsScreen() {
         >
           Voltar para produtos
         </Text>
+      </View>
+    );
+  }
+
+  // produto que não existe (ou de outra loja) e servidor fora: antes ficava "Carregando produto..." para sempre
+  if (isError && !product) {
+    return (
+      <View style={styles.centerContainer}>
+        <EmptyState type="error" icon="alert-circle-outline" title="Não consegui abrir este produto"
+          description="Ele pode ter sido excluído, ou a conexão falhou."
+          actionLabel="Tentar de novo" actionIcon="refresh" onAction={() => { refetchProduct(); }} />
+        <Text style={styles.errorLink} onPress={goBack}>Voltar para produtos</Text>
       </View>
     );
   }
@@ -409,7 +425,7 @@ export default function ProductDetailsScreen() {
   const variantStockSum = displayVariants.reduce((sum, v) => sum + (v.current_stock ?? 0), 0);
   // Para produtos com variações ativas, a UI deve refletir o mesmo critério da lista (soma das ativas).
   // Para produto sem variações, mantém inventory.quantity como fonte principal.
-  const currentStock = hasVariants ? variantStockSum : (inventory?.quantity ?? 0);
+  const currentStock = hasVariants ? variantStockSum : (inventory?.quantity ?? product.current_stock ?? 0);
   const variantPrices = hasVariants ? displayVariants.map(v => v.price) : [];
   const minVariantPrice = variantPrices.length > 0 ? Math.min(...variantPrices) : product.price;
   const maxVariantPrice = variantPrices.length > 0 ? Math.max(...variantPrices) : product.price;
@@ -442,7 +458,7 @@ export default function ProductDetailsScreen() {
     </TouchableOpacity>
   ) : null;
 
-  const newVariantButton = (
+  const newVariantButton = !canSeeCost ? null : (
     <TouchableOpacity style={[styles.newVariantBtn, { borderColor: brandingColors.primary }]} onPress={openNewVariant} activeOpacity={0.8}
       accessibilityRole="button" accessibilityLabel="Nova cor ou tamanho">
       <Ionicons name="add-circle-outline" size={20} color={brandingColors.primary} />
@@ -644,7 +660,7 @@ export default function ProductDetailsScreen() {
               </View>
             )}
 
-            <TouchableOpacity
+            {canSeeCost && <TouchableOpacity
               style={[styles.actionCard, { marginTop: theme.spacing.sm }]}
               onPress={() => router.push(`/products/photos/${productId}` as any)}
               activeOpacity={0.75}
@@ -659,7 +675,7 @@ export default function ProductDetailsScreen() {
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={Colors.light.textTertiary} />
-            </TouchableOpacity>
+            </TouchableOpacity>}
           </View>
         </View>
 
@@ -730,7 +746,7 @@ export default function ProductDetailsScreen() {
                         <Text style={styles.variantCardLabel} numberOfLines={2}>
                           {formatVariantLabel(variant)}
                         </Text>
-                        {variant.is_active && (
+                        {variant.is_active && canSeeCost && (
                           <TouchableOpacity
                             onPress={() => askRemoveVariant(variant.id, formatVariantLabel(variant), displayStock)}
                             hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
@@ -774,7 +790,7 @@ export default function ProductDetailsScreen() {
             </View>
           </View>
         )}
-        {!hasVariants && (
+        {!hasVariants && !!newVariantButton && (
           <View style={styles.card}>
             <View style={styles.cardInner}>{newVariantButton}{adjustButton}</View>
           </View>
@@ -826,7 +842,7 @@ export default function ProductDetailsScreen() {
             <TouchableOpacity
               style={styles.catalogToggleRow}
               activeOpacity={0.7}
-              disabled={toggleCatalogMutation.isPending}
+              disabled={!canSeeCost || toggleCatalogMutation.isPending}
               onPress={() => toggleCatalogMutation.mutate(!product.is_catalog)}
             >
               <View style={styles.catalogToggleInfo}>
@@ -846,16 +862,17 @@ export default function ProductDetailsScreen() {
                   </Text>
                 </View>
               </View>
-              <Switch
+              {/* publicar é editar o produto: gerente para cima */}
+              {canSeeCost && <Switch
                 value={!!product.is_catalog}
                 onValueChange={(v) => toggleCatalogMutation.mutate(v)}
                 trackColor={{ false: Colors.light.border, true: brandingColors.primary + '60' }}
                 thumbColor={product.is_catalog ? brandingColors.primary : Colors.light.textTertiary}
                 disabled={toggleCatalogMutation.isPending}
-              />
+              />}
             </TouchableOpacity>
 
-            {product.description && (
+            {!!product.description && (
               <View style={styles.descriptionBox}>
                 <Ionicons name="document-text-outline" size={14} color={Colors.light.textSecondary} />
                 <Text style={styles.descriptionText}>{product.description}</Text>
@@ -989,6 +1006,7 @@ export default function ProductDetailsScreen() {
                       <TouchableOpacity
                         style={[styles.entryCard, isExausted && styles.entryCardExausted]}
                         onPress={() => router.push({ pathname: `/entries/${entry.entry_id}` as any, params: { from: `/products/${id}` } })}
+                        disabled={!canSeeCost}
                         activeOpacity={0.7}
                       >
                         {/* Ícone do tipo */}
@@ -1015,11 +1033,11 @@ export default function ProductDetailsScreen() {
                             <Text style={[styles.entryCode, isExausted && { color: Colors.light.textSecondary }]}>
                               {entry.entry_code}
                             </Text>
-                            {entry.supplier_name ? (
-                              <Text style={styles.entrySupplier} numberOfLines={1}> · {entry.supplier_name}</Text>
+                            {canSeeCost && entry.supplier_name ? (
+                              <Text style={styles.entrySupplier} numberOfLines={1}>· {entry.supplier_name}</Text>
                             ) : null}
                             {variantLabel ? (
-                              <Text style={styles.entryVariantTag} numberOfLines={1}> · {variantLabel}</Text>
+                              <Text style={styles.entryVariantTag} numberOfLines={1}>· {variantLabel}</Text>
                             ) : null}
                           </View>
 
@@ -1051,7 +1069,7 @@ export default function ProductDetailsScreen() {
                           )}
                         </View>
 
-                        <Ionicons name="chevron-forward" size={16} color={Colors.light.textTertiary} />
+                        {canSeeCost && <Ionicons name="chevron-forward" size={16} color={Colors.light.textTertiary} />}
                       </TouchableOpacity>
                       <EntryPieces
                         pieces={entry.items as EntryPiece[]}
@@ -1085,7 +1103,7 @@ export default function ProductDetailsScreen() {
         />
 
         {/* ── FORNECEDORES ── */}
-        {(() => {
+        {canSeeCost && (() => {
           const minCost = productSuppliers.length > 0
             ? Math.min(...productSuppliers.map((ps) => ps.last_unit_cost))
             : null;
@@ -1179,7 +1197,7 @@ export default function ProductDetailsScreen() {
                         <View style={styles.supplierMetricCol}>
                           <Text style={styles.supplierMetricLabel}>Última compra</Text>
                           <Text style={styles.supplierMetricValue}>
-                            {new Date(ps.last_purchase_date).toLocaleDateString('pt-BR')}
+                            {formatDate(ps.last_purchase_date)}
                           </Text>
                         </View>
                       </View>
@@ -1191,8 +1209,8 @@ export default function ProductDetailsScreen() {
           );
         })()}
 
-        {/* ── ETIQUETAS & QR CODE ── */}
-        <View style={styles.card}>
+        {/* ── ETIQUETAS & QR CODE: vendedor para cima ── */}
+        {canOpen(user?.role, '/products/label') && <View style={styles.card}>
           <View style={styles.cardInner}>
             <View style={styles.cardHeader}>
               <View style={[styles.cardHeaderIcon, { backgroundColor: brandingColors.primary + '15' }]}>
@@ -1233,10 +1251,10 @@ export default function ProductDetailsScreen() {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </View>}
 
-        {/* Botões de ação */}
-        <View style={styles.actions}>
+        {/* Botões de ação: entrada e edição são de gerente para cima; excluir, só do administrador */}
+        {canSeeCost && <View style={styles.actions}>
           {/* Linha 1: ações secundárias */}
           <View style={styles.actionsRow}>
             <AppButton
@@ -1247,7 +1265,7 @@ export default function ProductDetailsScreen() {
               onPress={goToEntry}
               style={{ flex: 1 }}
             />
-            {!hasSales && (
+            {!hasSales && isAdmin && (
               <AppButton
                 variant="danger-outline"
                 size="md"
@@ -1274,7 +1292,7 @@ export default function ProductDetailsScreen() {
             }
             fullWidth
           />
-        </View>
+        </View>}
 
         <View style={{ height: theme.spacing.md }} />
       </ScrollView>
@@ -1820,7 +1838,7 @@ const createStyles = (brand: string) => StyleSheet.create({
     letterSpacing: 0.4,
   },
   entryDate: { fontSize: 12, color: Colors.light.textSecondary, marginLeft: 'auto' as any },
-  entryCodeRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+  entryCodeRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 4 },
   entryCode: { fontSize: 13, fontWeight: '700', color: Colors.light.text },
   entrySupplier: { fontSize: 12, color: Colors.light.textSecondary },
   entryVariantTag: { fontSize: 12, color: brand, fontWeight: '500' },

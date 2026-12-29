@@ -544,7 +544,7 @@ export default function InventoryDashboard() {
             <AlertCard
               type="warning"
               title="Estoque Baixo"
-              message={`${plural(metrics.lowStockCount, 'produto', 'produtos')} com menos de 3 unidades em estoque. Toque para ver quais.`}
+              message={`${plural(metrics.lowStockCount, 'produto', 'produtos')} com estoque no mínimo ou abaixo dele. Toque para ver quais.`}
               onPress={() => router.push('/(tabs)/products?filter=low_stock' as any)}
             />
           )}

@@ -62,6 +62,20 @@ async def _variants(db: AsyncSession, tenant_id: int, ids) -> Dict[int, ProductV
     return {v.id: v for v in rows}
 
 
+async def _stock(db: AsyncSession, tenant_id: int, ids) -> Dict[int, int]:
+    """Peças em estoque hoje de cada variação (soma do que resta nas entradas)."""
+    if not ids:
+        return {}
+    rows = (await db.execute(
+        select(EntryItem.variant_id, func.coalesce(func.sum(EntryItem.quantity_remaining), 0))
+        .join(StockEntry, StockEntry.id == EntryItem.entry_id)
+        .where(EntryItem.tenant_id == tenant_id, EntryItem.variant_id.in_(set(ids)), EntryItem.is_active == True,  # noqa: E712
+               StockEntry.is_active == True)  # noqa: E712
+        .group_by(EntryItem.variant_id)
+    )).all()
+    return {vid: int(q or 0) for vid, q in rows}
+
+
 async def _pending(db: AsyncSession, tenant_id: int, lock: bool = False) -> List[LabelQueueItem]:
     q = (select(LabelQueueItem).where(LabelQueueItem.tenant_id == tenant_id, LabelQueueItem.is_active == True)  # noqa: E712
          .order_by(LabelQueueItem.id))
@@ -111,6 +125,7 @@ def _printed_by_entry(jobs: List[LabelPrintJob], entry_id: int) -> Dict[int, int
 async def list_queue(db: AsyncSession, tenant_id: int) -> Dict[str, Any]:
     rows = await _pending(db, tenant_id)
     variants = await _variants(db, tenant_id, [r.variant_id for r in rows])
+    stock = await _stock(db, tenant_id, [r.variant_id for r in rows])
     entry_ids = {r.entry_id for r in rows if r.entry_id}
     codes: Dict[int, str] = {}
     if entry_ids:
@@ -123,7 +138,7 @@ async def list_queue(db: AsyncSession, tenant_id: int) -> Dict[str, Any]:
         items.append({
             "id": r.id, "variant_id": r.variant_id, "quantity": r.quantity, "entry_id": r.entry_id, "entry_code": codes.get(r.entry_id),
             "product_name": v.product.name if v.product else "", "color": v.color, "size": v.size,
-            "price": float(v.price or 0),
+            "price": float(v.price or 0), "stock": stock.get(r.variant_id, 0),
             "code": format_variant_code(v.product_code, v.variant_number) or format_short_code(v.short_code),
             "added_by_name": r.added_by_name,
         })

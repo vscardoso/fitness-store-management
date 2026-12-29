@@ -29,6 +29,7 @@ import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 
 import { Money } from '@/components/ui/PriceDisplay';
 import FeatureGate from '@/components/FeatureGate';
+import { parseApiError } from '@/utils/apiError';
 const C = Colors.light;
 
 function TerminalCheckoutScreen() {
@@ -181,9 +182,7 @@ function TerminalCheckoutScreen() {
     } catch (err: any) {
       haptics.error();
       const msg =
-        err?.response?.data?.detail ??
-        err?.message ??
-        'Erro ao confirmar pagamento. Tente novamente.';
+        parseApiError(err);
       setErrorDialog({ visible: true, title: 'Erro ao confirmar', message: msg });
     } finally {
       setConfirming(false);
@@ -204,9 +203,7 @@ function TerminalCheckoutScreen() {
     } catch (err: any) {
       haptics.error();
       const msg =
-        err?.response?.data?.detail ??
-        err?.message ??
-        'Erro ao cancelar venda. Tente novamente.';
+        parseApiError(err);
       setErrorDialog({ visible: true, title: 'Erro ao cancelar', message: msg });
     } finally {
       setCancelling(false);

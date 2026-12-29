@@ -899,7 +899,10 @@ export default function CreateConditionalShipmentScreen() {
                 />
 
                 {/* Indicador de prazo calculado */}
-                {departureDateTime && returnDateTime && (
+                {departureDateTime && returnDateTime && returnDateTime <= departureDateTime && (
+                  <Text style={{ fontSize: 13, color: Colors.light.error, marginTop: 4 }}>A devolução precisa ser depois da ida. Escolha outra data.</Text>
+                )}
+                {departureDateTime && returnDateTime && returnDateTime > departureDateTime && (
                   <View style={styles.calculatedDeadlineCard}>
                     <View style={styles.calculatedDeadlineContent}>
                       <Ionicons name="time-outline" size={24} color={brandingColors.primary} />
@@ -908,7 +911,7 @@ export default function CreateConditionalShipmentScreen() {
                           Prazo Calculado
                         </Text>
                         <Text style={{ fontSize: 18, fontWeight: 'bold', color: brandingColors.primary }}>
-                          {Math.ceil((returnDateTime.getTime() - departureDateTime.getTime()) / (1000 * 60 * 60 * 24))} dias
+                          {calculateDeadline(departureDateTime, returnDateTime).formatted}
                         </Text>
                         <Text style={{ fontSize: 12, color: Colors.light.textSecondary, marginTop: 2 }}>
                           Baseado nas datas de ida e volta

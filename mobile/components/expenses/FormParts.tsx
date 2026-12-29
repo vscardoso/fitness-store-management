@@ -89,7 +89,7 @@ export function FormFooter({ summary, hint, primaryLabel, primaryIcon = 'checkma
         {!!hint && <Text style={styles.footerHint}>{hint}</Text>}
         <View style={styles.footerActions}>
           {!!onSecondary && (
-            <AppButton variant="ghost" size="md" label={secondaryLabel} onPress={onSecondary} disabled={loading} style={{ flex: 0 }} />
+            <AppButton variant="ghost" size="md" label={secondaryLabel} onPress={onSecondary} disabled={loading} style={styles.footerSecondary} />
           )}
           <AppButton
             variant="primary" size="md" icon={primaryIcon} label={primaryLabel} onPress={onPrimary}
@@ -115,6 +115,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, backgroundColor: Colors.light.white,
   },
   chipText: { fontSize: 13, fontWeight: theme.fontWeight.semibold },
+  // na web `flex: 0` vira base 0% e o botão some (largura 0): aqui ele fica do tamanho do texto
+  footerSecondary: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   more: {
     backgroundColor: Colors.light.card, borderRadius: theme.borderRadius.xl, borderWidth: 1, borderColor: Colors.light.border,
     marginBottom: theme.spacing.md, overflow: 'hidden',

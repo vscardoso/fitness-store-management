@@ -688,27 +688,27 @@ class StockEntryService:
         )
         potential_remaining_revenue = Decimal('0.00')
         for i in entry.entry_items:
-            if i.is_active and i.quantity_remaining > 0:
+            can_sell = i.quantity_remaining + flows[i.id]["with_customer"] if i.is_active else 0   # condicional ainda pode vender
+            if can_sell > 0:
                 # preço de venda atual da variante (ou do produto); estimativa do que ainda falta vender
                 price = (i.variant.price if i.variant and i.variant.price else None) or (
                     i.product.base_price if i.product else Decimal('0'))
-                potential_remaining_revenue += Decimal(str(i.quantity_remaining)) * Decimal(str(price or 0))
+                potential_remaining_revenue += Decimal(str(can_sell)) * Decimal(str(price or 0))
         recovered_pct = float(real_revenue / total_investment * 100) if total_investment > 0 else 0.0
-        projected_profit = real_revenue + potential_remaining_revenue - total_investment
 
-        # Antes de vender: o que a entrada inteira rende pelos preços de hoje, e por peça (custo posto x preço)
+        # O que a entrada inteira rende: o que já vendeu de verdade mais o que ainda dá para vender pelos preços de hoje. Peça que
+        # saiu sem venda (devolvida ao fornecedor, perda, brinde) não entra. Uma conta só: a tela mostrava dois lucros diferentes
+        potential_revenue_total = real_revenue + potential_remaining_revenue
         items_view = []
         # Conta de cada peça (frete, desconto): calculada sem gravar, igual ao rateio que grava o custo
         _calc = await lot_cost_service.recompute_entries(self.db, [entry.id], tenant_id=tenant_id, dry_run=True)
         breakdown = (_calc.get(entry.id) or {}).get("items", {})
-        potential_revenue_total = Decimal('0.00')
         for i in entry.entry_items:
             if not i.is_active:
                 continue
             price = Decimal(str((i.variant.price if i.variant and i.variant.price else None) or
                                 (i.product.base_price if i.product else 0) or 0))
             landed = i.landed_unit_cost
-            potential_revenue_total += Decimal(str(i.quantity_received)) * price
             profit_unit = price - landed
             items_view.append({
                 "item_id": i.id,
@@ -759,14 +759,14 @@ class StockEntryService:
             "margin_pct": round(margin_pct, 2),               # lucro / receita
             "roi": round(roi, 2),                             # lucro / custo do vendido
             "recovered_pct": round(recovered_pct, 2),         # quanto do investido já voltou em receita
-            "potential_revenue_total": float(potential_revenue_total),      # se vender tudo, pelos preços de hoje
+            "potential_revenue_total": float(potential_revenue_total),      # vendido + o que falta, pelos preços de hoje
             "potential_profit_total": float(potential_profit_total),
             "markup_pct_total": round(markup_pct_total, 2),                  # lucro / custo
             "potential_margin_pct": round(potential_margin_pct, 2),          # lucro / venda
             "items": items_view,
             "stock_value_remaining": float(stock_value_remaining),
             "potential_remaining_revenue": float(potential_remaining_revenue),
-            "projected_profit_if_all_sold": float(projected_profit),  # estimativa, pelos preços atuais
+            "projected_profit_if_all_sold": float(potential_profit_total),  # estimativa, pelos preços atuais
 
             "sell_through_rate": round(sell_through_rate, 2),
             "depletion_rate": round(

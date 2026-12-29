@@ -372,7 +372,7 @@ async def get_history(
     if period == "today":
         start_date = today
     elif period == "last_7_days":
-        start_date = today - timedelta(days=7)
+        start_date = today - timedelta(days=6)      # 7 dias corridos contando hoje, como nos outros relatórios
     elif period == "last_30_days":
         start_date = today - timedelta(days=30)
     elif period == "last_3_months":
@@ -461,6 +461,7 @@ async def get_history(
             entries = result.scalars().all()
 
             entry_type_labels = {
+                "TRIP": "Viagem",
                 "ONLINE": "Online",
                 "LOCAL": "Local",
                 "INITIAL_INVENTORY": "Inventário Inicial",
@@ -562,6 +563,18 @@ async def get_history(
         total_count = len(events)
         events = events[offset:offset + limit]
 
+        # Resumo do período INTEIRO, seja qual for o filtro ou a página: a tela somava só os eventos que tinha recebido (no máximo
+        # 100), contava venda cancelada e troca como venda e não descontava as devoluções. Dinheiro só do money_ledger.
+        from app.services.money_ledger import period_totals
+        totals = await period_totals(db, tenant_id, start_date, end_date)
+        entries_count = (await db.execute(select(func.count(StockEntry.id)).where(
+            StockEntry.is_active == True, StockEntry.tenant_id == tenant_id,  # noqa: E712
+            func.date(StockEntry.entry_date) >= start_date, func.date(StockEntry.entry_date) <= end_date))).scalar_one()
+        conditionals_count = (await db.execute(select(func.count(ConditionalShipment.id)).where(
+            ConditionalShipment.is_active == True, ConditionalShipment.tenant_id == tenant_id,  # noqa: E712
+            ConditionalShipment.created_at >= br_day_start_utc(start_date),
+            ConditionalShipment.created_at < br_day_end_utc(end_date)))).scalar_one()
+
         # Agrupar por data para exibição
         grouped = {}
         for event in events:
@@ -585,6 +598,13 @@ async def get_history(
             "offset": offset,
             "limit": limit,
             "has_more": (offset + limit) < total_count,
+            "summary": {
+                "sales": totals.sales_count,
+                "entries": entries_count,
+                "conditionals": conditionals_count,
+                "revenue": float(totals.revenue),      # vendas menos devoluções, o mesmo número do Relatório de vendas
+                "refunds": float(totals.refunds),
+            },
             "timeline": timeline,
             "events": events,  # Lista flat para facilidade
         }

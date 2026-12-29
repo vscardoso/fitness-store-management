@@ -14,10 +14,12 @@ import {
 } from '@/services/supplierService';
 import type { SupplierCreate, SupplierUpdate } from '@/types';
 
-export const useSuppliers = () =>
+/** `enabled` falso enquanto a janela está fechada: ela fica montada em telas de quem não pode ver fornecedor. */
+export const useSuppliers = (enabled = true) =>
   useQuery({
     queryKey: ['suppliers'],
     queryFn: getSuppliers,
+    enabled,
   });
 
 export const useSupplier = (id: number) =>
@@ -34,11 +36,12 @@ export const useSupplierProducts = (id: number) =>
     enabled: !!id && id > 0,
   });
 
-export const useProductSuppliers = (productId: number) =>
+/** `enabled` falso para quem não vê fornecedor nem custo (caixa e vendedor): o servidor recusa. */
+export const useProductSuppliers = (productId: number, enabled = true) =>
   useQuery({
     queryKey: ['product-suppliers', productId],
     queryFn: () => getProductSuppliers(productId),
-    enabled: !!productId && productId > 0,
+    enabled: enabled && !!productId && productId > 0,
   });
 
 export const useCreateSupplier = () => {

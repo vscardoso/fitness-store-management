@@ -416,3 +416,13 @@ async def test_pôr_na_fila_pelo_produto_vai_para_a_entrada_e_a_entrada_toda_nao
     q = (await test_client.get(f"{API}/queue", headers=h)).json()
     assert q["total"] == 11 and any(i["entry_id"] is None and i["quantity"] == 2 for i in q["items"])
     assert (await test_client.get(f"{API}/entry/{entry_id}/progress", headers=h)).json()["missing"] == 0
+
+
+async def test_fila_traz_o_estoque_de_hoje_e_nao_a_quantidade_da_fila(test_client, async_session):
+    """A tela da fila escrevia "estoque N" com a quantidade de etiquetas."""
+    _sem_override()
+    t, h, entry_id, (va, vb) = await _cenario(async_session)          # 5 e 4 peças em estoque
+    r = await test_client.post(f"{API}/queue", json={"items": [{"variant_id": va, "quantity": 2}]}, headers=h)
+    assert r.status_code == 201, r.text
+    q = (await test_client.get(f"{API}/queue", headers=h)).json()
+    assert [(i["variant_id"], i["quantity"], i["stock"]) for i in q["items"]] == [(va, 2, 5)]

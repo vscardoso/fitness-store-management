@@ -11,12 +11,12 @@ export const CLIENTES: HelpEntry[] = [
     purpose: 'Lista as clientes da loja para achar, abrir a ficha ou cadastrar uma nova.',
     steps: [
       'Busque pelo nome, telefone, e-mail ou CPF.',
-      'Use os filtros “Ativos”, “Inativos” e “Todos” para separar a lista.',
+      'Ao buscar, o topo mostra quantas clientes foram achadas do total. Cliente excluída não aparece na lista.',
       'Toque na cliente para abrir a ficha com compras, pontos e contato.',
       'Para cadastrar, toque no “+” (no computador, em “Novo cliente”).',
     ],
     parts: [
-      { label: 'Resumo de Clientes', text: 'quantas clientes estão ativas, inativas e o total.' },
+      { label: 'Topo da tela', text: 'quantas clientes a loja tem; durante a busca, quantas foram achadas.' },
     ],
     related: ['cliente-novo', 'cliente-ficha'],
     sources: ['app/(tabs)/customers.tsx', 'components/FAB.tsx'],

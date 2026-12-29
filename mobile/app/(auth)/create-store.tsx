@@ -121,6 +121,7 @@ export default function CreateStoreScreen() {
       return;
     }
 
+    const asked = form;   // como o endereço estava quando a busca começou
     setSearchingCEP(true);
     try {
       const response = await fetch(`https://viacep.com.br/ws/${input}/json/`);
@@ -135,14 +136,15 @@ export default function CreateStoreScreen() {
         return;
       }
 
+      // A resposta pode chegar depois que a pessoa já digitou: só preenche o que continua como estava ao buscar.
+      // O "complemento" dos Correios é a faixa de números da rua ("até 557/558"), não é o complemento da loja: não entra.
+      const fill = (now: string, before: string, found: string) => (now === before ? found || now : now);
       setForm((prev) => ({
         ...prev,
-        cep: input,
-        street: data.logradouro || prev.street,
-        neighborhood: data.bairro || prev.neighborhood,
-        city: data.localidade || prev.city,
-        state: data.uf || prev.state,
-        complement: data.complemento || prev.complement,
+        street: fill(prev.street, asked.street, data.logradouro),
+        neighborhood: fill(prev.neighborhood, asked.neighborhood, data.bairro),
+        city: fill(prev.city, asked.city, data.localidade),
+        state: fill(prev.state, asked.state, data.uf),
       }));
 
       setErrors((prev) => ({

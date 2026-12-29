@@ -114,7 +114,8 @@ function DayCard({ day, expanded, toggle }: { day: StatementDay; expanded: Set<s
           <Text style={styles.balanceValue}>{formatCurrency(day.closing)}</Text>
         </View>
       </View>
-      {(day.accounts ?? []).some((a) => a.kind === 'card') && (
+      {/* só na visão de todas as contas: com uma conta escolhida, a outra metade daria R$ 0,00 */}
+      {(day.accounts ?? []).some((a) => a.kind === 'card') && (day.accounts ?? []).some((a) => a.kind !== 'card') && (
         <Text style={styles.balanceLabel}>
           {`No fim do dia: disponível (gaveta e bancos) ${formatCurrency((day.accounts ?? []).filter((a) => a.kind !== 'card').reduce((t, a) => t + a.closing, 0))}, a receber da maquininha ${formatCurrency((day.accounts ?? []).filter((a) => a.kind === 'card').reduce((t, a) => t + a.closing, 0))}. O total soma os dois.`}
         </Text>

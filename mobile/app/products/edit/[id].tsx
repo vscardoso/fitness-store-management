@@ -26,7 +26,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCategories, useUpdateProduct } from '@/hooks';
 import { checkProductName, getProductById } from '@/services/productService';
 import { parseApiError } from '@/utils/apiError';
-import { capitalizeWords } from '@/utils/format';
+import { capitalizeWords, formatPercent } from '@/utils/format';
 import { getProductStock } from '@/services/inventoryService';
 import { getProductVariants, updateVariantsBulk, formatVariantLabel, type VariantBulkItem } from '@/services/productVariantService';
 import { uploadProductImageWithFallback } from '@/services/uploadService';
@@ -151,7 +151,7 @@ export default function EditProductScreen() {
       ]);
     },
     onError: (error: any) => {
-      setErrorMessage(error?.response?.data?.detail || 'Falha ao salvar foto do produto.');
+      setErrorMessage(parseApiError(error));
       setShowErrorDialog(true);
     },
   });
@@ -381,12 +381,13 @@ export default function EditProductScreen() {
     const productData: ProductUpdate = {
       name: name.trim(),
       sku: hasVariants ? undefined : sku.trim().toUpperCase(),
-      description: description.trim() || undefined,
-      brand: brand.trim() || undefined,
+      // null apaga: campo ausente faz o servidor manter o texto antigo
+      description: description.trim() || null,
+      brand: brand.trim() || null,
       // '' limpa o gênero no servidor; é um campo do produto (vale com ou sem variantes)
       gender,
-      color: hasVariants ? undefined : (color.trim() || undefined),
-      size: hasVariants ? undefined : (size.trim() || undefined),
+      color: hasVariants ? undefined : (color.trim() || null),
+      size: hasVariants ? undefined : (size.trim() || null),
       category_id: categoryId!,
       cost_price: hasVariants ? undefined : parseFloat(costPrice),
       price: hasVariants ? undefined : parseFloat(salePrice),
@@ -876,7 +877,7 @@ export default function EditProductScreen() {
                           {margin !== null && (
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
                               <Ionicons name="trending-up" size={12} color={Colors.light.success} />
-                              <Text style={styles.variantMargin}>{margin}% margem</Text>
+                              <Text style={styles.variantMargin}>{formatPercent(Number(margin), 1)} de margem</Text>
                             </View>
                           )}
                         </View>
@@ -1022,6 +1023,13 @@ export default function EditProductScreen() {
               <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.7)" />
             </LinearGradient>
           </TouchableOpacity>
+        )}
+
+        {/* o campo com erro fica lá em cima: aqui, perto do botão, diz o que falta */}
+        {Object.values(errors).some(Boolean) && (
+          <Text style={[styles.errorHelperText, styles.errorSummary]} accessibilityRole="alert" testID="edit-errors">
+            {`Para salvar, corrija: ${Object.values(errors).filter(Boolean).map((e) => e.charAt(0).toLowerCase() + e.slice(1)).join('; ')}.`}
+          </Text>
         )}
 
         {/* Botões de ação */}
@@ -1262,6 +1270,7 @@ const createStyles = (brand: string) => StyleSheet.create({
     borderColor: Colors.light.error,
     borderWidth: 1.5,
   },
+  errorSummary: { fontSize: theme.fontSize.sm, marginTop: theme.spacing.md, marginBottom: 0 },
   errorHelperText: {
     marginTop: 4,
     marginBottom: 8,
@@ -1291,6 +1300,7 @@ const createStyles = (brand: string) => StyleSheet.create({
   },
   currencyInput: {
     flex: 1,
+    minWidth: 0,   // no navegador o campo tem largura mínima própria e estourava a caixa no celular
     fontSize: theme.fontSize.base,
     color: Colors.light.text,
     paddingVertical: 0,

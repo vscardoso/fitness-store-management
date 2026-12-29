@@ -41,7 +41,8 @@ import ItemDiscountEditor from '@/components/sale/ItemDiscountEditor';
 import { percentLabel, percentOf, unitNet } from '@/utils/itemDiscount';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { plural } from '@/utils/plural';
-import { previewExchange } from '@/utils/exchangeView';
+import { exchangeLeftSentences, howPaid, moneyParts, previewExchange, refundParts, refundSentences, splitExchange } from '@/utils/exchangeView';
+import { parseApiError } from '@/utils/apiError';
 
 /** Preço de cada peça nova já com o desconto que quem vende digitou. */
 const netUnit = (c: ReplacementChoice): number => unitNet(c.price, c.unitDiscount ?? 0);
@@ -57,6 +58,10 @@ interface ReturnModalProps {
   /** A venda tem cliente: só assim a diferença da troca pode ir para o crediário */
   hasCustomer?: boolean;
 }
+
+type Settlement = 'cash' | 'pix' | 'debit_card' | 'credit_card' | 'on_account';
+const SETTLEMENTS: Settlement[] = ['cash', 'pix', 'debit_card', 'credit_card', 'on_account'];
+const isSettlement = (m: string): m is Settlement => (SETTLEMENTS as string[]).includes(m);
 
 export default function ReturnModal({
   visible,
@@ -81,7 +86,7 @@ export default function ReturnModal({
   // Troca: peças a mais que o cliente leva para completar o valor (a primeira escolhida pode valer menos que a devolvida)
   const [extras, setExtras] = useState<ReplacementChoice[]>([]);
   const [pickerExtra, setPickerExtra] = useState(false);
-  const [settlement, setSettlement] = useState<'cash' | 'pix' | 'debit_card' | 'credit_card' | 'on_account'>('cash');
+  const [settlement, setSettlement] = useState<Settlement | null>(null);   // nulo = a forma sugerida (`suggested`)
   const [dialog, setDialog] = useState<{
     visible: boolean;
     type: 'danger' | 'warning' | 'info' | 'success';
@@ -113,7 +118,8 @@ export default function ReturnModal({
       setReplacements(new Map());
       setDefects(new Set());
       setPickerItemId(null);
-      setSettlement('cash');
+      setSettlement(null);
+      setExtras([]);
     }
   }, [visible]);
 
@@ -130,7 +136,7 @@ export default function ReturnModal({
         visible: true,
         type: 'danger',
         title: 'Erro',
-        message: error.response?.data?.detail || error.message || 'Erro ao verificar elegibilidade',
+        message: parseApiError(error),
         confirmText: 'OK',
         cancelText: '',
         onConfirm: closeDialog,
@@ -209,11 +215,25 @@ export default function ReturnModal({
   const preview = previewExchange(totalRefund, hasExchange ? totalNew : 0, eligibility?.receivable_outstanding);
   const receivableAbate = hasExchange ? preview.abate : 0;
   const creditForNew = hasExchange ? preview.credit : 0;
-  const netToPay = hasExchange ? preview.netToPay : 0;
+  // Valor das peças novas menos o crédito: negativo = a peça nova vale menos (a loja que só troca pede para completar)
+  const priceGap = hasExchange ? preview.netToPay : 0;
+  // De que é feito o que volta: vale-compras e pontos nunca saem em dinheiro (mesma conta do servidor)
+  const backParts = refundParts(eligibility?.paid_parts, eligibility?.sale_total, totalRefund, preview.abate);
+  const split = splitExchange(backParts, hasExchange ? totalNew : 0);
+  // O que troca de mãos agora: > 0 a cliente paga, < 0 a loja devolve
+  const netToPay = hasExchange ? split.net : 0;
+  const givesBack = netToPay < -0.005;
+  const refundLines = refundSentences(backParts, preview.abate, formatCurrency);
+  const leftLines = hasExchange ? exchangeLeftSentences(split, formatCurrency) : [];
   // Fração do valor devolvido que sobra como crédito (1 = venda sem crediário em aberto): usada nas dicas da escolha da peça nova
   const creditShare = totalRefund > 0.005 ? 1 - previewExchange(totalRefund, 0, eligibility?.receivable_outstanding).abate / totalRefund : 1;
   // Crediário só vale com diferença a pagar e cliente na venda; fora disso volta para dinheiro (o servidor recusa crediário sem diferença)
-  const effectiveSettlement = settlement === 'on_account' && !(hasCustomer && netToPay > 0.005) ? 'cash' : settlement;
+  // Diferença a devolver: sugere a forma em que a cliente pagou (venda no PIX devolve no PIX), não sempre dinheiro
+  const paidMoney = moneyParts(backParts);
+  const suggested: Settlement = givesBack && paidMoney.length === 1 && isSettlement(paidMoney[0].method) ? paidMoney[0].method : 'cash';
+  const chosen = settlement ?? suggested;
+  const effectiveSettlement: Settlement = chosen === 'on_account' && !(hasCustomer && netToPay > 0.005) ? suggested : chosen;
+  const mustComplete = hasExchange && priceGap < -0.005 && !allowRefund;
   const missingReplacement = !allowRefund && !hasExchange;
   // Loja que não devolve dinheiro: com peça marcada e nenhuma peça nova, o próximo passo é escolher a peça
   const needsPick = missingReplacement && selectedItems.size > 0 && !correction;
@@ -241,9 +261,9 @@ export default function ReturnModal({
       setDialog({ visible: true, type: 'warning', title: 'Escolha a peça nova', message: 'Esta loja não devolve dinheiro: escolha a peça que o cliente leva no lugar.', confirmText: 'OK', cancelText: '', onConfirm: closeDialog });
       return;
     }
-    if (hasExchange && netToPay < -0.005 && !allowRefund) {
+    if (hasExchange && priceGap < -0.005 && !allowRefund) {
       haptics.warning();
-      setDialog({ visible: true, type: 'warning', title: 'Falta completar o valor', message: `As peças novas valem ${formatCurrency(-netToPay)} a menos que as devolvidas e a loja não devolve dinheiro. Adicione outra peça para completar (se passar do valor, o cliente paga a diferença).`, confirmText: 'OK', cancelText: '', onConfirm: closeDialog });
+      setDialog({ visible: true, type: 'warning', title: 'Falta completar o valor', message: `As peças novas valem ${formatCurrency(-priceGap)} a menos que as devolvidas e a loja não devolve dinheiro. Adicione outra peça para completar (se passar do valor, o cliente paga a diferença).`, confirmText: 'OK', cancelText: '', onConfirm: closeDialog });
       return;
     }
 
@@ -253,7 +273,9 @@ export default function ReturnModal({
 
     const abateText = receivableAbate > 0.005
       ? `O valor devolvido abate ${formatCurrency(receivableAbate)} das parcelas que a cliente ainda deve desta venda.\n` : '';
-    const diffText = netToPay <= 0.005 ? `${abateText}Sem diferença a pagar.`
+    const leftText = leftLines.length ? `\n${leftLines.join('\n')}` : '';
+    const diffText = givesBack ? `${abateText}Você devolve ${formatCurrency(-netToPay)} à cliente ${howPaid(effectiveSettlement)}.${leftText}`
+      : netToPay <= 0.005 ? `${abateText}Sem diferença a pagar.${leftText}`
       : effectiveSettlement === 'on_account'
         ? `${abateText}${receivableAbate > 0.005 ? 'As peças novas' : 'A diferença'} de ${formatCurrency(netToPay)} vai para o crediário da cliente (1 parcela, vence em 30 dias), somada ao que ela já deve.`
         : `${abateText}O cliente paga agora ${formatCurrency(netToPay)}${receivableAbate > 0.005 ? '' : ' de diferença'} (${settlementLabel(effectiveSettlement)}).`;
@@ -267,7 +289,7 @@ export default function ReturnModal({
 
 ${diffText}
 O estoque será atualizado.`
-        : `Devolver ${isFullReturn ? 'todas as peças' : plural(selectedCount, 'peça', 'peças')} e reembolsar ${formatCurrency(totalRefund)}?\n\nO estoque será atualizado.`,
+        : `Devolver ${isFullReturn ? 'todas as peças' : plural(selectedCount, 'peça', 'peças')} no valor de ${formatCurrency(totalRefund)}?\n\n${refundLines.join('\n')}\n\nO estoque será atualizado.`,
       confirmText: hasExchange ? 'Trocar' : 'Devolver',
       cancelText: 'Cancelar',
       onConfirm: executeReturn,
@@ -332,7 +354,7 @@ O estoque será atualizado.`
         } catch (e: any) {
           setDialog({
             visible: true, type: 'warning', title: 'Não consegui avisar o cliente',
-            message: `${e?.response?.data?.detail || e?.message || 'Tente de novo pelo botão de comprovante da venda.'}
+            message: `${parseApiError(e)}
 
 A devolução já está registrada.`,
             confirmText: 'OK', cancelText: '', onConfirm: finish,
@@ -344,8 +366,8 @@ A devolução já está registrada.`,
         type: 'success',
         title: hasExchange ? 'Troca Concluída' : 'Devolução Concluída',
         message: hasExchange
-          ? `Troca concluída.${receivableAbate > 0.005 ? ` Abatido das parcelas da venda: ${formatCurrency(receivableAbate)}.` : ''}${netToPay > 0.005 ? ` ${receivableAbate > 0.005 ? (effectiveSettlement === 'on_account' ? 'Peças novas no crediário' : 'Peças novas recebidas') : (effectiveSettlement === 'on_account' ? 'Diferença no crediário' : 'Diferença recebida')}: ${formatCurrency(netToPay)}${effectiveSettlement === 'on_account' ? '' : ` (${settlementLabel(effectiveSettlement)})`}.` : ''}\n\nO estoque foi atualizado. Os detalhes da troca e o comprovante estão na tela da venda.`
-          : `A devolução de ${formatCurrency(totalRefund)} foi processada com sucesso.\n\nO estoque foi atualizado automaticamente.`,
+          ? `Troca concluída.${receivableAbate > 0.005 ? ` Abatido das parcelas da venda: ${formatCurrency(receivableAbate)}.` : ''}${netToPay > 0.005 ? ` ${receivableAbate > 0.005 ? (effectiveSettlement === 'on_account' ? 'Peças novas no crediário' : 'Peças novas recebidas') : (effectiveSettlement === 'on_account' ? 'Diferença no crediário' : 'Diferença recebida')}: ${formatCurrency(netToPay)}${effectiveSettlement === 'on_account' ? '' : ` (${settlementLabel(effectiveSettlement)})`}.` : ''}${givesBack ? ` Devolva à cliente ${formatCurrency(-netToPay)} ${howPaid(effectiveSettlement)}.` : ''}${leftLines.length ? ` ${leftLines.join(' ')}` : ''}\n\nO estoque foi atualizado. Os detalhes da troca e o comprovante estão na tela da venda.`
+          : `Devolução de ${formatCurrency(totalRefund)} registrada.\n\n${refundLines.join('\n')}\n\nO estoque foi atualizado.`,
         confirmText: 'OK',
         cancelText: canNotify ? 'Avisar o cliente' : '',
         onConfirm: finish,
@@ -357,7 +379,7 @@ A devolução já está registrada.`,
         visible: true,
         type: 'danger',
         title: 'Erro na Devolução',
-        message: error.response?.data?.detail || error.message || 'Erro ao processar devolução. Tente novamente.',
+        message: parseApiError(error),
         confirmText: 'OK',
         cancelText: '',
         onConfirm: closeDialog,
@@ -531,9 +553,9 @@ A devolução já está registrada.`,
                           onPress={() => setPickerItemId(item.sale_item_id)}
                         />
                       )}
-                      {rep && netToPay < -0.005 && !allowRefund && (
+                      {rep && priceGap < -0.005 && !allowRefund && (
                         <View style={styles.missingBox}>
-                          <Text style={styles.missingText}>Falta {formatCurrency(-netToPay)} para completar o valor</Text>
+                          <Text style={styles.missingText}>Falta {formatCurrency(-priceGap)} para completar o valor</Text>
                           <AppButton label="Adicionar peça" variant="outlined" size="sm" icon="add-circle-outline" onPress={() => setPickerExtra(true)} />
                         </View>
                       )}
@@ -612,14 +634,15 @@ A devolução já está registrada.`,
                   </View>
                 )}
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>{netToPay >= 0 ? (effectiveSettlement === 'on_account' ? 'Vai para o crediário' : 'Cliente paga agora') : allowRefund ? 'Diferença a devolver' : 'Falta completar'}</Text>
-                  <Text style={[styles.summaryValue, styles.summaryTotal, { color: brandingColors.primary }]}>
-                    {formatCurrency(Math.abs(netToPay))}
+                  <Text style={styles.summaryLabel}>{mustComplete ? 'Falta completar' : givesBack ? 'Você devolve à cliente' : effectiveSettlement === 'on_account' ? 'Vai para o crediário' : 'Cliente paga agora'}</Text>
+                  <Text style={[styles.summaryValue, styles.summaryTotal, { color: brandingColors.primary }]} testID="troca-diferenca">
+                    {formatCurrency(Math.abs(mustComplete ? priceGap : netToPay))}
                   </Text>
                 </View>
-                {netToPay > 0.005 && (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                    {((hasCustomer ? ['cash', 'pix', 'debit_card', 'credit_card', 'on_account'] : ['cash', 'pix', 'debit_card', 'credit_card']) as ('cash' | 'pix' | 'debit_card' | 'credit_card' | 'on_account')[]).map((m) => (
+                {!mustComplete && leftLines.map((line) => <Text key={line} style={styles.summaryNote}>{line}</Text>)}
+                {!mustComplete && Math.abs(netToPay) > 0.005 && (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }} testID="troca-formas">
+                    {SETTLEMENTS.filter((m) => m !== 'on_account' || (hasCustomer && !givesBack)).map((m) => (
                       <Chip key={m} selected={effectiveSettlement === m} onPress={() => setSettlement(m)} mode={effectiveSettlement === m ? 'flat' : 'outlined'}>
                         {settlementLabel(m).charAt(0).toUpperCase() + settlementLabel(m).slice(1)}
                       </Chip>
@@ -651,11 +674,12 @@ A devolução já está registrada.`,
                   <Text style={styles.summaryValue}>{selectedCount}</Text>
                 </View>
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Total do Reembolso</Text>
+                  <Text style={styles.summaryLabel}>Valor das peças</Text>
                   <Text style={[styles.summaryValue, styles.summaryTotal, { color: brandingColors.primary }]}>
                     {formatCurrency(totalRefund)}
                   </Text>
                 </View>
+                {refundLines.map((line) => <Text key={line} style={styles.summaryNote}>{line}</Text>)}
               </View>
             )}
 
@@ -671,7 +695,7 @@ A devolução já está registrada.`,
               const it = eligibility?.items.find((i) => i.sale_item_id === pickerItemId);
               return it ? [it.product_name, it.variant_label].filter(Boolean).join(' · ') : undefined;
             })()}
-            returnedUnitValue={pickerExtra ? Math.max(0, -netToPay) : (() => {
+            returnedUnitValue={pickerExtra ? Math.max(0, -priceGap) : (() => {
               const it = eligibility?.items.find((i) => i.sale_item_id === pickerItemId);
               return it && it.quantity_available_for_return > 0 ? it.max_refund_amount / it.quantity_available_for_return : undefined;
             })()}
@@ -889,6 +913,12 @@ const styles = StyleSheet.create({
   summaryLabel: {
     fontSize: 14,
     color: Colors.light.textSecondary,
+  },
+  summaryNote: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.light.textSecondary,
+    marginTop: 4,
   },
   summaryValue: {
     fontSize: 15,

@@ -12,11 +12,14 @@ import { Colors } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import { useAuthStore } from '@/store/authStore';
 import { parseApiError } from '@/utils/apiError';
+import { parseNumberBr } from '@/utils/cashMoney';
 import { formatCurrency, formatDate } from '@/utils/format';
+import { formatPoints } from '@/utils/loyaltyText';
 import { adjustCustomerLoyalty, getCustomerLoyalty } from '@/services/loyaltyService';
+import { FitText } from '@/components/ui/PriceDisplay';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 
-const pts = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(n % 1 === 0 ? 0 : 2).replace('.', ',')}`;
+const pts = (n: number) => `${n > 0 ? '+' : ''}${formatPoints(n)}`;
 
 export default function CustomerLoyaltyCard({ customerId }: { customerId: number }) {
   const brand = useBrandingColors();
@@ -29,7 +32,7 @@ export default function CustomerLoyaltyCard({ customerId }: { customerId: number
 
   const { data, isLoading } = useQuery({ queryKey: ['customer-loyalty', customerId], queryFn: () => getCustomerLoyalty(customerId) });
   const adjust = useMutation({
-    mutationFn: () => adjustCustomerLoyalty(customerId, parseFloat(points.replace(',', '.')), note.trim()),
+    mutationFn: () => adjustCustomerLoyalty(customerId, parseNumberBr(points), note.trim()),
     onSuccess: () => {
       setAdjusting(false); setPoints(''); setNote(''); setError('');
       qc.invalidateQueries({ queryKey: ['customer-loyalty', customerId] });
@@ -41,7 +44,7 @@ export default function CustomerLoyaltyCard({ customerId }: { customerId: number
   if (isLoading) return <View style={styles.card}><ScreenLoader compact /></View>;
   // loja sem programa e cliente sem histórico: nada para mostrar
   if (!data || (!data.enabled && data.entries.length === 0)) return null;
-  const n = parseFloat(points.replace(',', '.'));
+  const n = parseNumberBr(points);
 
   return (
     <View style={styles.card}>
@@ -53,15 +56,15 @@ export default function CustomerLoyaltyCard({ customerId }: { customerId: number
       <View style={styles.row}>
         <View style={styles.cell}>
           <Text style={styles.label}>Saldo de pontos</Text>
-          <Text style={[styles.value, { color: brand.primary }]}>{data.balance.toFixed(0)}</Text>
+          <Text style={[styles.value, { color: brand.primary }]}>{formatPoints(data.balance)}</Text>
         </View>
         <View style={styles.cell}>
           <Text style={styles.label}>Vale em desconto</Text>
-          <Text style={styles.value}>{formatCurrency(data.value)}</Text>
+          <FitText style={styles.value} minSize={12}>{formatCurrency(data.value)}</FitText>
         </View>
         <View style={styles.cell}>
           <Text style={styles.label}>Vencem em 30 dias</Text>
-          <Text style={[styles.value, data.expiring_soon > 0 && { color: Colors.light.warning }]}>{data.expiring_soon.toFixed(0)}</Text>
+          <Text style={[styles.value, data.expiring_soon > 0 && { color: Colors.light.warning }]}>{formatPoints(data.expiring_soon)}</Text>
         </View>
       </View>
       {!!data.next_expiry && <Text style={styles.note}>Próximo vencimento: {formatDate(data.next_expiry)}</Text>}

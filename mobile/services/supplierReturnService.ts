@@ -18,6 +18,11 @@ export interface SupplierReturn {
   credit_amount?: number | null;
   resolution_note?: string | null;
   created_at: string;
+  product_name?: string | null;
+  variant_label?: string | null;
+  variant_code?: string | null;
+  supplier_name?: string | null;
+  entry_code?: string | null;
 }
 
 export interface DefectivePending {
@@ -26,6 +31,12 @@ export interface DefectivePending {
   variant_id?: number | null;
   quantity_pending: number;
   unit_cost: number;
+  returned_at?: string | null;
+  product_name?: string | null;
+  variant_label?: string | null;
+  variant_code?: string | null;
+  supplier_name?: string | null;
+  entry_code?: string | null;
 }
 
 export const listSupplierReturns = async (status?: string): Promise<SupplierReturn[]> => {

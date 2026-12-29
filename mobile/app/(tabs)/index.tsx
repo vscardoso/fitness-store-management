@@ -36,7 +36,7 @@ import type { DailySalesData } from '@/services/dashboardService';
 import { getSales } from '@/services/saleService';
 import { getLowStockProducts } from '@/services/productService';
 import type { Sale } from '@/types';
-import { formatCurrency, formatInt, formatPercent, formatSignedPercent } from '@/utils/format';
+import { formatCurrency, formatInt, formatPercent, formatSignedPercent, parseApiDate } from '@/utils/format';
 import { Colors, theme, VALUE_COLORS } from '@/constants/Colors';
 import { valueColor } from '@/utils/format';
 import FAB from '@/components/FAB';
@@ -45,7 +45,8 @@ import { usePeriodFilter } from '@/hooks/usePeriodFilter';
 import { periodPhrase } from '@/utils/periodRange';
 import PageHeader from '@/components/layout/PageHeader';
 import { FitFlowLogo } from '@/components/branding/FitFlowLogo';
-import { isManagerRole } from '@/utils/roles';
+import { isAdminRole, isManagerRole } from '@/utils/roles';
+import { canOpen } from '@/utils/routeAccess';
 import SellCard from '@/components/home/SellCard';
 import ShortcutGrid, { type Shortcut } from '@/components/home/ShortcutGrid';
 import MonthCard from '@/components/home/MonthCard';
@@ -316,13 +317,15 @@ export default function DashboardScreen() {
   const shortcutDefs: Record<ShortcutId, Shortcut> = {
     entries: { id: 'entries', title: 'Entradas', icon: 'albums', color: VALUE_COLORS.warning, onPress: () => router.push('/entries') },
     finance: { id: 'finance', title: 'Financeiro', icon: 'wallet', color: brandingColors.primary, onPress: () => router.push('/finance' as any) },
+    expenses: { id: 'expenses', title: 'Despesas', icon: 'receipt', color: Colors.light.error, onPress: () => router.push('/(tabs)/expenses' as any) },
+    cash: { id: 'cash', title: 'Caixa', icon: 'cash', color: VALUE_COLORS.positive, onPress: () => router.push('/cash' as any) },
     labels: { id: 'labels', title: 'Fila de etiquetas', icon: 'print', color: Colors.light.info, onPress: () => router.push('/etiquetas/fila' as any) },
     consult: { id: 'consult', title: 'Consultar', icon: 'qr-code', color: Colors.light.info, onPress: () => router.push('/products/consult' as any) },
     products: { id: 'products', title: 'Produtos', icon: 'cube', color: brandingColors.primary, onPress: () => router.push('/(tabs)/products') },
     customers: { id: 'customers', title: 'Clientes', icon: 'people', color: Colors.light.info, onPress: () => router.push('/(tabs)/customers') },
     conditional: { id: 'conditional', title: 'Condicionais', icon: 'swap-horizontal', color: VALUE_COLORS.warning, onPress: () => router.push('/(tabs)/conditional') },
   };
-  const shortcuts = shortcutIds(canSeeDashboard).map((id) => shortcutDefs[id]);
+  const shortcuts = shortcutIds(isAdminRole(user?.role) ? 'admin' : canSeeDashboard ? 'manager' : canOpen(user?.role, '/conditional') ? 'seller' : 'cashier').map((id) => shortcutDefs[id]);
 
   const deskGrid = isDesktop && canSeeDashboard;
   const sellBlock = (
@@ -595,6 +598,11 @@ export default function DashboardScreen() {
               <Text style={styles.fifoMetricSub}>
                 {formatInt(fifoPerf.sell_through.total_sold)} de {formatInt(fifoPerf.sell_through.total_received)} itens vendidos
               </Text>
+              {(fifoPerf.sell_through.with_customer ?? 0) > 0 && (
+                <Text style={styles.fifoMetricSub}>
+                  {formatInt(fifoPerf.sell_through.with_customer ?? 0)} com clientes, em condicional
+                </Text>
+              )}
               {(fifoPerf.sell_through.other_out ?? 0) > 0 && (
                 canSeeDashboard ? (
                   <TouchableOpacity
@@ -1200,7 +1208,7 @@ Este número é lucro, não o dinheiro das contas. O dinheiro está em Financeir
                       )}
                     </View>
                     <Text style={styles.recentItemDate}>
-                      {new Date(sale.created_at).toLocaleDateString('pt-BR', {
+                      {parseApiDate(sale.created_at).toLocaleDateString('pt-BR', {
                         day: '2-digit',
                         month: '2-digit',
                         hour: '2-digit',

@@ -13,6 +13,7 @@ import { useUnreadCount } from '@/hooks/useNotificationInbox';
 import { useBrandingColors } from '@/store/brandingStore';
 import { useWhatsappUnread } from '@/hooks/useWhatsappUnread';
 import { isAdminRole, isManagerRole, normalizeRole } from '@/utils/roles';
+import { canOpen } from '@/utils/routeAccess';
 import { ProvadorLogo } from '@/components/branding/ProvadorLogo';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { BRAND } from '@/constants/Brand';
@@ -115,6 +116,8 @@ export default function DesktopSidebar() {
       g.push({ key: 'dinheiro', title: 'Dinheiro', items: [
         { label: 'Caixa da gaveta', icon: 'cash-outline' as Icon, href: '/cash', match: ['/cash'] },
         { label: 'Crediário', icon: 'book-outline' as Icon, href: '/finance/receivables', match: ['/finance/receivables'] },
+        // o administrador chega nelas pelo Financeiro; o gerente também lança despesa e não tem o Financeiro
+        { label: 'Despesas', icon: 'receipt-outline' as Icon, href: '/(tabs)/expenses', match: ['/expenses'] },
       ] });
     }
     if (manager) {
@@ -151,7 +154,8 @@ export default function DesktopSidebar() {
         { label: 'Ajuda e tutoriais', icon: 'help-circle-outline', href: '/(tabs)/help', match: ['/help'] },
       ],
     });
-    return g;
+    // o menu não oferece tela que a pessoa não pode abrir (mesmo mapa da própria tela)
+    return g.map((group) => ({ ...group, items: group.items.filter((it) => canOpen(user?.role, it.href)) })).filter((group) => group.items.length > 0);
   }, [manager, admin, user?.role, waUnread]);
 
   const isGroupOpen = (group: NavGroup) => {

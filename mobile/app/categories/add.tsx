@@ -29,6 +29,7 @@ import CategoryPickerModal from '@/components/ui/CategoryPickerModal';
 import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 import { titleCaseInput } from '@/utils/format';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
+import { parseApiError } from '@/utils/apiError';
 
 export default function AddCategoryScreen() {
   const desktopContent = useDesktopContentStyle();
@@ -97,11 +98,7 @@ export default function AddCategoryScreen() {
   };
 
   const handleSubmit = () => {
-    if (!validate()) {
-      setErrorMessage('Preencha todos os campos obrigatórios corretamente');
-      setShowErrorDialog(true);
-      return;
-    }
+    if (!validate()) return;   // o motivo já aparece embaixo do campo
 
     createMutation.mutate(
       {
@@ -112,7 +109,7 @@ export default function AddCategoryScreen() {
       {
         onSuccess: () => setShowSuccessDialog(true),
         onError: (err: any) => {
-          const msg = err?.response?.data?.detail || 'Não foi possível criar a categoria. Tente novamente.';
+          const msg = parseApiError(err);
           setErrorMessage(msg);
           setShowErrorDialog(true);
         },

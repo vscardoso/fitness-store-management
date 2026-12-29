@@ -15,10 +15,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import PageHeader from '@/components/layout/PageHeader';
 import AppButton from '@/components/ui/AppButton';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import EmptyState from '@/components/ui/EmptyState';
 import DateTimeInput from '@/components/ui/DateTimeInput';
 import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
+import { useFinanceAccounts } from '@/hooks/useFinanceAccounts';
 import { formatCurrency } from '@/utils/format';
 import { parseApiError } from '@/utils/apiError';
 import { moneyInput, parseMoneyBr } from '@/utils/cashMoney';
@@ -46,6 +48,8 @@ export default function FinanceSetupScreen() {
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const { data: current } = useFinanceAccounts();
 
   const num = (s: string) => parseMoneyBr(s) ?? 0;
   const bankValue = (b: BankRow) => (b.negative ? -1 : 1) * num(b.balance);
@@ -106,6 +110,7 @@ export default function FinanceSetupScreen() {
         banks: usedBanks.map((b) => ({ name: b.name.trim(), balance: bankValue(b), receives_pix: b.pix })),
         payables: usedPays.map((p) => ({ description: p.description.trim(), amount: num(p.amount), due_date: isoDay(p.due!) })),
       });
+      setDone(true);
       await queryClient.invalidateQueries();
       router.replace('/finance' as any);
     } catch (e) {
@@ -134,6 +139,18 @@ export default function FinanceSetupScreen() {
       </View>
     </View>
   );
+
+  // só se faz uma vez: quem volta aqui não preenche tudo para ser recusado no último passo
+  if (current?.started && !busy && !done) {
+    return (
+      <View style={styles.container}>
+        <PageHeader title="Começar a controlar o dinheiro" showBackButton backFallback="/finance" />
+        <EmptyState icon="checkmark-circle-outline" title="O Financeiro desta loja já está em uso"
+          description="Os saldos de começo já foram gravados. Para acertar o saldo de uma conta, abra Contas e saldos."
+          actionLabel="Abrir Contas e saldos" onAction={() => router.replace('/finance/accounts')} />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>

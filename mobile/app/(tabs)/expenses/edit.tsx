@@ -32,13 +32,14 @@ import {
   deleteExpense,
   getExpenseCategories,
 } from '@/services/expenseService';
-import { getFinanceOverview } from '@/services/financeService';
+import { useFinanceAccounts } from '@/hooks/useFinanceAccounts';
 import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import { maskCurrencyBR, unmaskCurrency, toBRNumber } from '@/utils/priceFormatter';
 import { formatCurrency } from '@/utils/format';
 import type { ExpenseCategory, ExpenseUpdate } from '@/types/expense';
 import { parseApiError } from '@/utils/apiError';
+import EmptyState from '@/components/ui/EmptyState';
 import { dateToIso } from '@/utils/dateBr';
 import { useAuth } from '@/hooks/useAuth';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
@@ -76,7 +77,7 @@ export default function EditExpenseScreen() {
   const [errorMessage, setErrorMessage] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState(false);
 
-  const { data: expense, isLoading } = useQuery({
+  const { data: expense, isLoading, error: loadError, refetch: reload } = useQuery({
     queryKey: ['expense', expenseId],
     queryFn: () => getExpense(expenseId),
     enabled: !isNaN(expenseId),
@@ -88,7 +89,7 @@ export default function EditExpenseScreen() {
   });
 
   // só para dizer, por extenso, de qual conta saiu o dinheiro (leitura)
-  const { data: finance } = useQuery({ queryKey: ['finance'], queryFn: getFinanceOverview });
+  const { data: finance } = useFinanceAccounts();
   const paidWith = finance?.accounts.find((a) => a.id === expense?.account_id)?.name;
   const paidByBank = !!expense?.account_id && finance?.accounts.find((a) => a.id === expense.account_id)?.kind === 'bank';
   const acc = expense ? accountLine(expense, paidWith, !!finance?.started) : null;
@@ -185,6 +186,22 @@ export default function EditExpenseScreen() {
     );
   }
 
+  // endereço errado, despesa excluída ou sem internet: antes abria o formulário vazio, com o botão Salvar funcionando
+  if (!expense) {
+    return (
+      <View style={styles.container}>
+        <PageHeader title="Despesa" showBackButton />
+        <EmptyState
+          icon="receipt-outline"
+          title="Não consegui abrir esta despesa"
+          description={loadError ? parseApiError(loadError) : 'Ela pode ter sido excluída. Volte para a lista e abra de novo.'}
+          actionLabel={loadError ? 'Tentar de novo' : 'Ver as despesas'}
+          onAction={() => (loadError ? reload() : router.replace('/(tabs)/expenses'))}
+        />
+      </View>
+    );
+  }
+
   const moreFilled = [notes.trim() ? 'observação' : null, isRecurring ? 'gasto fixo' : null].filter(Boolean).join(', ');
   // Pedido de aprovação em andamento: a despesa fica só para leitura até os administradores decidirem (o servidor também recusa)
   const locked = !!expense?.pending_approval;
@@ -243,9 +260,9 @@ export default function EditExpenseScreen() {
             <LotEffectCard entryId={expense.stock_entry_id} amount={Number(expense.amount)} mode="add" accountName={paidWith ?? null}
               financeStarted={!!finance?.started} title="O que esta despesa faz no custo das peças" />
           )}
-          {!!expense?.pending_approval && <ApprovalNotice pending={expense.pending_approval} onOpen={() => router.push('/finance/approvals' as any)} />}
+          {!!expense?.pending_approval && <ApprovalNotice pending={expense.pending_approval} onOpen={isAdminRole(user?.role) ? () => router.push('/finance/approvals' as any) : undefined} />}
           {!expense?.stock_entry_id && (
-            <OwnerDrawNotice text={`${description} ${expense?.description ?? ''}`} onOpenDraws={() => router.push('/finance/entries' as any)} />
+            <OwnerDrawNotice text={`${description} ${expense?.description ?? ''}`} onOpenDraws={isAdminRole(user?.role) ? () => router.push('/finance/entries' as any) : undefined} />
           )}
 
           {/* 2. Corrigir */}

@@ -105,49 +105,32 @@ class ExpenseRepository(
         end_date: date,
         tenant_id: Optional[int] = None,
     ) -> List[dict]:
-        """Retorna soma agrupada por categoria."""
+        """Soma por categoria. Parte da DESPESA, não da categoria: a sem categoria e a de categoria desativada também
+        aparecem, senão a soma das linhas não chega no total de gastos (`sum_by_period`) que a tela mostra em cima."""
+        total = func.coalesce(func.sum(Expense.amount), 0)
         stmt = (
-            select(
-                ExpenseCategory.id,
-                ExpenseCategory.name,
-                ExpenseCategory.color,
-                ExpenseCategory.icon,
-                func.coalesce(func.sum(Expense.amount), 0).label("total"),
+            select(ExpenseCategory.id, ExpenseCategory.name, ExpenseCategory.color, ExpenseCategory.icon, total.label("total"))
+            .select_from(Expense)
+            .outerjoin(ExpenseCategory, ExpenseCategory.id == Expense.category_id)
+            .where(
+                Expense.is_active == True,
+                Expense.stock_entry_id.is_(None),
+                Expense.expense_date >= start_date,
+                Expense.expense_date <= end_date,
             )
-            .outerjoin(Expense, (
-                (Expense.category_id == ExpenseCategory.id)
-                & (Expense.is_active == True)
-                & Expense.stock_entry_id.is_(None)
-                & (Expense.expense_date >= start_date)
-                & (Expense.expense_date <= end_date)
-                & (
-                    (Expense.tenant_id == tenant_id)
-                    if tenant_id is not None
-                    else True
-                )
-            ))
-            .where(ExpenseCategory.is_active == True)
-            .group_by(
-                ExpenseCategory.id,
-                ExpenseCategory.name,
-                ExpenseCategory.color,
-                ExpenseCategory.icon,
-            )
-            .having(func.coalesce(func.sum(Expense.amount), 0) > 0)
-            .order_by(func.coalesce(func.sum(Expense.amount), 0).desc())
+            .group_by(ExpenseCategory.id, ExpenseCategory.name, ExpenseCategory.color, ExpenseCategory.icon)
+            .having(total > 0)
+            .order_by(total.desc())
         )
         if tenant_id is not None:
-            stmt = stmt.where(
-                (ExpenseCategory.tenant_id == tenant_id) | ExpenseCategory.tenant_id.is_(None)
-            )
-        result = await db.execute(stmt)
-        rows = result.all()
+            stmt = stmt.where(Expense.tenant_id == tenant_id)
+        rows = (await db.execute(stmt)).all()
         return [
             {
                 "category_id": row.id,
-                "category": row.name,
-                "color": row.color,
-                "icon": row.icon,
+                "category": row.name or "Sem categoria",
+                "color": row.color or "#64748b",
+                "icon": row.icon or "pricetag-outline",
                 "total": Decimal(str(row.total)),
             }
             for row in rows

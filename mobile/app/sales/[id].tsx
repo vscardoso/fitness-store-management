@@ -32,6 +32,7 @@ import type { SaleReturn } from '@/services/returnService';
 import { Colors, REFUNDED_COLOR, VALUE_COLORS, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import { useAuthStore } from '@/store/authStore';
+import { normalizeRole } from '@/utils/roles';
 import { haptics } from '@/utils/haptics';
 import SaleReceipt from '@/components/receipt/SaleReceipt';
 import ReceiptActions from '@/components/receipt/ReceiptActions';
@@ -44,17 +45,19 @@ import { Money } from '@/components/ui/PriceDisplay';
 import { useDesktopContentStyle, useDesktopFooterStyle } from '@/hooks/useLayout';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { exchangeAccount, exchangeCreditOnSale, legacyExchangeCredit } from '@/utils/exchangeView';
+import { parseApiError } from '@/utils/apiError';
 /**
  * Aviso "Troca da venda X" da venda criada pela troca: fechado mostra a linha; aberto mostra o que voltou, o que a cliente levou,
  * a diferença e o link da venda original (mesmo bloco da tela da venda original).
  */
 function ExchangeOriginCard({ sale, number, onOpenSale }: { sale: SaleWithDetails; number: string; onOpenSale: (id: number) => void }) {
   const [open, setOpen] = useState(false);
+  const canReturn = useAuthStore((s) => normalizeRole(s.user?.role) !== 'cashier');
   const { data: origin, isLoading: loadingOrigin, isError } = useQuery<SaleWithDetails>({
     queryKey: ['sale-by-number', number], queryFn: () => getSaleBySaleNumber(number), enabled: open,
   });
   const { data: rets = [], isLoading: loadingRets } = useQuery<SaleReturn[]>({
-    queryKey: ['sale-returns', origin?.id], queryFn: () => getReturnHistory(origin!.id), enabled: open && !!origin?.id,
+    queryKey: ['sale-returns', origin?.id], queryFn: () => getReturnHistory(origin!.id), enabled: open && !!origin?.id && canReturn,
   });
   const ret = rets.find((r) => r.exchange_sale_id === sale.id);
   return (
@@ -220,6 +223,7 @@ export default function SaleDetailsScreen() {
   const receiptRef = useRef<View>(null);
   const { user } = useAuthStore();
   const isAdmin = String(user?.role ?? '').toLowerCase() === 'admin';
+  const canReturn = normalizeRole(user?.role) !== 'cashier';      // troca e devolução: vendedor para cima (o servidor recusa o caixa)
   const brandingColors = useBrandingColors();
   const [returnModalVisible, setReturnModalVisible] = useState(false);
   const [correctionMode, setCorrectionMode] = useState(false);
@@ -246,14 +250,14 @@ export default function SaleDetailsScreen() {
   const { data: returns = [], refetch: refetchReturns } = useQuery<SaleReturn[]>({
     queryKey: ['returns', saleId],
     queryFn: () => getReturnHistory(saleId),
-    enabled: !!saleId,
+    enabled: !!saleId && canReturn,
   });
 
   // Prazo de troca é o da loja (Mais > Prazo de troca e devolução), não 7 dias fixos
   const { data: eligibility, refetch: refetchEligibility } = useQuery({
     queryKey: ['return-eligibility', saleId],
     queryFn: () => checkReturnEligibility(saleId),
-    enabled: !!saleId,
+    enabled: !!saleId && canReturn,
     retry: false,
   });
 
@@ -334,7 +338,7 @@ export default function SaleDetailsScreen() {
       });
     } catch (err: any) {
       haptics.error();
-      setActionError(err?.response?.data?.detail ?? err?.message ?? 'Erro ao confirmar pagamento.');
+      setActionError(parseApiError(err));
     } finally {
       setConfirming(false);
     }
@@ -350,13 +354,14 @@ export default function SaleDetailsScreen() {
       await assignSaleCustomer(saleId, customerId);
       haptics.success();
       queryClient.invalidateQueries({ queryKey: ['sale', saleId] });
+      queryClient.invalidateQueries({ queryKey: ['sale-receipt', saleId] });   // o cartão do comprovante dizia "Venda sem cliente" até recarregar
       queryClient.invalidateQueries({ queryKey: ['sales'] });
       queryClient.invalidateQueries({ queryKey: ['customers'] });
       queryClient.invalidateQueries({ queryKey: ['customer'] });
       refetch();
     } catch (err: any) {
       haptics.error();
-      setActionError(err?.response?.data?.detail ?? err?.message ?? 'Não consegui atribuir o cliente.');
+      setActionError(parseApiError(err));
     } finally {
       setAssigning(false);
     }
@@ -375,7 +380,7 @@ export default function SaleDetailsScreen() {
       refetch();
     } catch (err: any) {
       haptics.error();
-      setActionError(err?.response?.data?.detail ?? err?.message ?? 'Erro ao cancelar venda.');
+      setActionError(parseApiError(err));
     } finally {
       setCancelling(false);
     }
@@ -817,7 +822,7 @@ export default function SaleDetailsScreen() {
         )}
 
         {/* ── BOTÃO DEVOLUÇÃO ───────────────────────────────────── */}
-        {(sale.status === 'completed' || sale.status === 'partially_refunded') && isWithinReturnWindow && (
+        {canReturn && (sale.status === 'completed' || sale.status === 'partially_refunded') && isWithinReturnWindow && (
           <View style={styles.returnSection}>
             <AppButton
               variant="danger-outline"

@@ -3,7 +3,7 @@
  * Timeline com vendas, entradas e condicionais
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -21,7 +21,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Colors, theme, VALUE_COLORS } from '@/constants/Colors';
 import { formatCurrency } from '@/utils/format';
 import { useBrandingColors } from '@/store/brandingStore';
@@ -34,9 +34,15 @@ import {
   HistoryEventType,
   HistoryEvent,
   HistoryGroup,
+  HistoryResponse,
 } from '@/services/reportService';
 import HScroll from '@/components/ui/HScroll';
+import AppButton from '@/components/ui/AppButton';
+import { parseApiError } from '@/utils/apiError';
+import { plural, pluralWord } from '@/utils/plural';
 import { useDesktopContentStyle, useScrollBleed } from '@/hooks/useLayout';
+
+const PAGE = 100;
 
 const periodOptions: { value: HistoryPeriod; label: string }[] = [
   { value: 'today', label: 'Hoje' },
@@ -130,36 +136,33 @@ function DateGroup({ group, onEventPress }: { group: HistoryGroup; onEventPress:
   );
 }
 
-function QuickStats({ events, brandingPrimary }: { events: HistoryEvent[]; brandingPrimary: string }) {
-  const sales = events.filter((e) => e.type === 'sale');
-  const entries = events.filter((e) => e.type === 'entry');
-  const conditionals = events.filter((e) => e.type === 'conditional');
-  const totalSales = sales.reduce((sum, e) => sum + (e.value || 0), 0);
+/** Números do período inteiro, do servidor: a tela só tem uma página da lista e não pode somar por ela. */
+function QuickStats({ summary, brandingPrimary }: { summary: HistoryResponse['summary']; brandingPrimary: string }) {
 
   return (
     <View style={styles.statsGrid}>
       <View style={styles.statCard}>
         <Ionicons name="cart-outline" size={18} color={VALUE_COLORS.positive} />
-        <Text style={styles.statValue}>{sales.length}</Text>
-        <Text style={styles.statLabel}>Vendas</Text>
+        <Text style={styles.statValue}>{summary.sales}</Text>
+        <Text style={styles.statLabel}>{pluralWord(summary.sales, 'Venda', 'Vendas')}</Text>
       </View>
 
       <View style={styles.statCard}>
         <Ionicons name="cube-outline" size={18} color={Colors.light.info} />
-        <Text style={styles.statValue}>{entries.length}</Text>
-        <Text style={styles.statLabel}>Entradas</Text>
+        <Text style={styles.statValue}>{summary.entries}</Text>
+        <Text style={styles.statLabel}>{pluralWord(summary.entries, 'Entrada', 'Entradas')}</Text>
       </View>
 
       <View style={styles.statCard}>
         <Ionicons name="airplane-outline" size={18} color={VALUE_COLORS.warning} />
-        <Text style={styles.statValue}>{conditionals.length}</Text>
-        <Text style={styles.statLabel}>Condicionais</Text>
+        <Text style={styles.statValue}>{summary.conditionals}</Text>
+        <Text style={styles.statLabel}>{pluralWord(summary.conditionals, 'Condicional', 'Condicionais')}</Text>
       </View>
 
       <View style={styles.statCard}>
         <Ionicons name="cash-outline" size={18} color={brandingPrimary} />
-        <FitText style={styles.statValueSmall}>{formatCurrency(totalSales)}</FitText>
-        <Text style={styles.statLabel}>Vendido</Text>
+        <FitText style={styles.statValueSmall}>{formatCurrency(summary.revenue)}</FitText>
+        <Text style={styles.statLabel}>{summary.refunds > 0 ? 'Vendido, já sem as devoluções' : 'Vendido'}</Text>
       </View>
     </View>
   );
@@ -191,10 +194,24 @@ export default function HistoryScreen() {
     transform: [{ translateY: contentTransY.value }],
   }));
 
-  const { data, isLoading, error, refetch } = useQuery({
+  // 100 por vez, com "Ver mais": antes a lista parava nas 100 primeiras sem avisar
+  const { data: pages, isLoading, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: ['history', selectedPeriod, selectedType],
-    queryFn: () => getHistory(selectedPeriod, selectedType, 100, 0),
+    queryFn: ({ pageParam }) => getHistory(selectedPeriod, selectedType, PAGE, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.has_more ? last.offset + last.limit : undefined),
   });
+  const data = pages?.pages[0];
+  // o mesmo dia pode começar numa página e terminar na outra: junta pelo dia
+  const timeline = useMemo(() => {
+    const groups: HistoryGroup[] = [];
+    for (const event of (pages?.pages ?? []).flatMap((p) => p.events)) {
+      const last = groups[groups.length - 1];
+      if (last?.date === event.date) last.events.push(event); else groups.push({ date: event.date, events: [event] });
+    }
+    return groups;
+  }, [pages]);
+  const shown = timeline.reduce((n, g) => n + g.events.length, 0);
 
   useFocusEffect(
     useCallback(() => {
@@ -242,7 +259,7 @@ export default function HistoryScreen() {
       <Animated.View style={headerAnimStyle}>
         <PageHeader
           title="Histórico"
-          subtitle={`${totalCount} atividades no período`}
+          subtitle={isLoading ? undefined : `${plural(totalCount, 'atividade', 'atividades')} no período`}
           showBackButton
           onBack={goBack}
         />
@@ -310,7 +327,8 @@ export default function HistoryScreen() {
         ) : error ? (
           <View style={styles.stateCard}>
             <Ionicons name="alert-circle-outline" size={38} color={VALUE_COLORS.negative} />
-            <Text style={styles.stateTitle}>Erro ao carregar histórico</Text>
+            <Text style={styles.stateTitle}>Não consegui carregar o histórico</Text>
+            <Text style={styles.emptyText}>{parseApiError(error)}</Text>
             <TouchableOpacity style={[styles.retryButton, { backgroundColor: brandingColors.primary }]} onPress={() => refetch()}>
               <Text style={styles.retryText}>Tentar novamente</Text>
             </TouchableOpacity>
@@ -329,13 +347,17 @@ export default function HistoryScreen() {
               />
             }
           >
-            <QuickStats events={data.events} brandingPrimary={brandingColors.primary} />
+            <QuickStats summary={data.summary} brandingPrimary={brandingColors.primary} />
 
             <View style={styles.timelineSection}>
-              {data.timeline.map((group) => (
+              {timeline.map((group) => (
                 <DateGroup key={group.date} group={group} onEventPress={handleEventPress} />
               ))}
             </View>
+            {hasNextPage && (
+              <AppButton variant="secondary" size="lg" fullWidth icon="chevron-down" loading={isFetchingNextPage}
+                label={`Ver mais (${shown} de ${totalCount})`} onPress={() => fetchNextPage()} />
+            )}
           </ScrollView>
         ) : (
           <View style={styles.emptyStateCard}>

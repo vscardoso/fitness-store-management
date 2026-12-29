@@ -86,3 +86,12 @@ export function safeMessage(text?: string | null, fallback: string = GENERIC_ERR
   if (!text || !text.trim()) return fallback;
   return isTechnical(text) ? friendlyFromText(text) : text;
 }
+
+/**
+ * Código HTTP do erro. services/api.ts entrega um Error com `status` e SEM `response`: comparar `error.response.status` nunca dava
+ * certo (a conferência com duas pessoas, por exemplo, não reconhecia o 409 de "outra pessoa já abriu").
+ */
+export function errorStatus(error: unknown): number | undefined {
+  const e = error as { status?: number; response?: { status?: number } } | null | undefined;
+  return e?.status ?? e?.response?.status;
+}

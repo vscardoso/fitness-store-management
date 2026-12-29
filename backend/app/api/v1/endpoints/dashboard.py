@@ -1059,7 +1059,7 @@ async def get_fifo_performance(
     preço de tabela de hoje, o que inventava giro e lucro: baixa, perda e ajuste viravam "vendidos").
 
     - sell_through: peças líquidas vendidas (vendas válidas - devolvidas) / peças recebidas; `other_out` = peças que saíram
-      do estoque por baixa, perda, ajuste ou exclusão (não são venda)
+      do estoque por baixa, perda, ajuste ou exclusão (não são venda); `with_customer` = peças em condicional com a cliente
     - roi.avg_margin: margem real = lucro / valor vendido (a mesma conta do resto do app); `avg_roi` repete o valor
     - roi.negative_*: lotes vendidos com prejuízo (receita real menor que o custo das peças vendidas)
     - stagnant: peças paradas (em estoque há mais de 30 dias e sem venda nos últimos 30 dias)
@@ -1069,6 +1069,7 @@ async def get_fifo_performance(
         return _fifo_view_for(_cv, current_user)
     from datetime import datetime, timezone
     from app.services.money_ledger import period_totals
+    from app.services.stock_flow_service import pieces_with_customers
 
     # 1. Estoque comprado e o que sobrou (entradas e itens ativos)
     row = (await db.execute(
@@ -1093,7 +1094,8 @@ async def get_fifo_performance(
     )).scalar() or 0)
     net_sold = max(0, int(ledger.pieces_sold) - max(int(ledger.pieces_returned) - defective, 0))
     gifts_out = max(0, int(ledger.gift_pieces))      # peças dadas de brinde (líquidas): coluna própria, não é perda
-    other_out = max(0, total_received - total_remaining - net_sold - gifts_out)
+    with_customer = await pieces_with_customers(db, tenant_id)   # condicional em aberto: a peça pode voltar, não é baixa nem perda
+    other_out = max(0, total_received - total_remaining - net_sold - gifts_out - with_customer)
     sell_through_rate = round((net_sold / total_received * 100) if total_received > 0 else 0.0, 1)
 
     # 3. Margem real e lotes com prejuízo, a partir do que foi vendido de cada entrada
@@ -1155,6 +1157,7 @@ async def get_fifo_performance(
             "total_sold": net_sold,
             "total_remaining": total_remaining,
             "other_out": other_out,
+            "with_customer": with_customer,
             "gifts": gifts_out,
         },
         "roi": {
@@ -1285,7 +1288,7 @@ async def get_period_purchases(
 
     prev_start, prev_end = get_previous_period_dates(start_date, end_date)
 
-    # Compras do periodo atual
+    # Compras do periodo atual. Peça que o fornecedor mandou em troca (EntryType.RETURN) já foi paga na compra original
     _extra = _entry_extra_costs_subquery()
     purchases_query = select(
         func.coalesce(func.sum(StockEntry.total_cost + func.coalesce(_extra.c.extra, 0)), 0).label("total_invested"),
@@ -1295,6 +1298,7 @@ async def get_period_purchases(
         StockEntry.entry_date >= start_date,
         StockEntry.entry_date <= end_date,
         StockEntry.is_active == True,
+        StockEntry.entry_type != EntryType.RETURN,
     )
 
     result = await db.execute(purchases_query)
@@ -1310,6 +1314,7 @@ async def get_period_purchases(
         StockEntry.entry_date >= start_date,
         StockEntry.entry_date <= end_date,
         StockEntry.is_active == True,
+        StockEntry.entry_type != EntryType.RETURN,
         EntryItem.is_active == True,
     )
 
@@ -1326,6 +1331,7 @@ async def get_period_purchases(
         StockEntry.entry_date >= start_date,
         StockEntry.entry_date <= end_date,
         StockEntry.is_active == True,
+        StockEntry.entry_type != EntryType.RETURN,
     ).group_by(StockEntry.entry_type)
 
     result = await db.execute(by_type_query)
@@ -1348,6 +1354,7 @@ async def get_period_purchases(
         StockEntry.entry_date >= prev_start,
         StockEntry.entry_date <= prev_end,
         StockEntry.is_active == True,
+        StockEntry.entry_type != EntryType.RETURN,
     )
 
     result = await db.execute(prev_purchases_query)

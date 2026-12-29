@@ -68,6 +68,9 @@ export interface LotAnalytics {
   /** Quanto do dinheiro gasto já voltou em vendas (%). */
   recovered_pct: number;
   stock_value_remaining: number;
+  /** saíram sem virar venda: devolvidas ao fornecedor, perdidas ou baixadas (brinde fica à parte) */
+  total_quantity_without_sale?: number;
+  total_quantity_gifted?: number;
   projected_profit_if_all_sold: number;
   sell_through_rate: number;
   /** Se vender tudo desta entrada pelos preços de hoje. */

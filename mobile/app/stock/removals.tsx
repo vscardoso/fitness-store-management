@@ -17,6 +17,7 @@ import { getStockRemovals, type StockRemoval } from '@/services/stockEntryServic
 import { dateToIso } from '@/utils/dateBr';
 import { formatCurrency, formatDate, formatInt } from '@/utils/format';
 import { isManagerRole } from '@/utils/roles';
+import { FitText } from '@/components/ui/PriceDisplay';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 import { useBrandingColors } from '@/store/brandingStore';
 
@@ -97,7 +98,7 @@ export default function RemovalsScreen() {
         </View>
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Prejuízo em custo</Text>
-          <Text style={[styles.cardValue, { color: Colors.light.error }]}>{formatCurrency(num(totals?.cost))}</Text>
+          <FitText style={[styles.cardValue, { color: Colors.light.error }]} minSize={12}>{formatCurrency(num(totals?.cost))}</FitText>
         </View>
       </View>
 

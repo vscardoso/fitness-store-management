@@ -236,6 +236,8 @@ export interface HistoryResponse {
   offset: number;
   limit: number;
   has_more: boolean;
+  /** Do período inteiro, somado pelo servidor (não muda com o filtro nem com a página). */
+  summary: { sales: number; entries: number; conditionals: number; revenue: number; refunds: number };
   timeline: HistoryGroup[];
   events: HistoryEvent[];
 }

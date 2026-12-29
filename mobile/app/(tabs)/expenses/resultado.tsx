@@ -12,6 +12,8 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-nati
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { useAuthStore } from '@/store/authStore';
+import { canOpen } from '@/utils/routeAccess';
 import PageHeader from '@/components/layout/PageHeader';
 import AppButton from '@/components/ui/AppButton';
 import AppCard from '@/components/ui/AppCard';
@@ -87,7 +89,8 @@ export default function MonthlyResultScreen() {
   const isCurrent = isMonth && year === now.getFullYear() && month === now.getMonth() + 1;
   const canGoNext = !isCurrent;
   const isEmpty = !!data && data.sales_count === 0 && Number(data.total_expenses) === 0 && Number(data.gifts_total ?? 0) === 0 && Number(data.vouchers_total ?? 0) === 0;
-  const goFinance = () => router.push('/finance');
+  const role = useAuthStore((s) => s.user?.role);
+  const goFinance = canOpen(role, '/finance') ? () => router.push('/finance') : undefined;   // o Financeiro é só do administrador
   const goAddExpense = () => router.push('/(tabs)/expenses/create');
 
   return (
@@ -189,7 +192,7 @@ export default function MonthlyResultScreen() {
 }
 
 /** A resposta da tela: o lucro do mês, com de quê ele é. Não promete dinheiro em mão. */
-function Answer({ data, onFinance, isMonth }: { data: MonthlyResult; onFinance: () => void; isMonth: boolean }) {
+function Answer({ data, onFinance, isMonth }: { data: MonthlyResult; onFinance?: () => void; isMonth: boolean }) {
   const net = Number(data.net_profit);
   const positive = net >= 0;
   const tone = positive ? POS : NEG;
@@ -212,7 +215,7 @@ function Answer({ data, onFinance, isMonth }: { data: MonthlyResult; onFinance: 
           ? 'Vendas menos o custo das peças e os gastos. É o resultado das vendas, não o dinheiro que está na conta.'
           : 'Vendas menos o custo das peças e os gastos lançados nestas datas. É o resultado das vendas, não o dinheiro que está na conta.'}
       </Text>
-      <AppButton variant="ghost" size="sm" label="Ver o dinheiro das contas" icon="wallet-outline" onPress={onFinance} />
+      {!!onFinance && <AppButton variant="ghost" size="sm" label="Ver o dinheiro das contas" icon="wallet-outline" onPress={onFinance} />}
     </AppCard>
   );
 }

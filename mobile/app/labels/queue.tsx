@@ -22,6 +22,7 @@ import { useBrandingColors } from '@/store/brandingStore';
 import { listPrintJobs, statusColor, statusLabel } from '@/services/printService';
 import type { PrintJob } from '@/types/printer';
 import ScreenLoader from '@/components/ui/ScreenLoader';
+import { parseApiDate } from '@/utils/format';
 
 export default function PrintQueueScreen() {
   const router = useRouter();
@@ -83,7 +84,7 @@ export default function PrintQueueScreen() {
             {item.show_price && item.price ? ` · ${item.price}` : ''}
           </Text>
           <Text style={styles.footerRight}>
-            {new Date(item.created_at).toLocaleString('pt-BR', {
+            {parseApiDate(item.created_at).toLocaleString('pt-BR', {
               day: '2-digit',
               month: '2-digit',
               hour: '2-digit',

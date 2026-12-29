@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { newBatchId, type CountOp } from '@/utils/countOps';
+import { errorStatus } from '@/utils/friendlyError';
 
 /** Versão do que o servidor tem; quando muda, chegou contagem nova. */
 export type CountRevision = number | string;
@@ -31,7 +32,7 @@ export interface SharedCountSyncOptions<D> {
   pollMs?: number;
 }
 
-const statusOf = (e: any): number | undefined => e?.response?.status ?? e?.status;
+const statusOf = errorStatus;
 
 export function useSharedCountSync<D>(options: SharedCountSyncOptions<D>) {
   const opts = useRef(options);

@@ -543,7 +543,9 @@ class FinanceApprovalService:
 
     async def summary(self, tenant_id: int, user: User) -> Dict[str, Any]:
         r = await self.list(tenant_id, user, limit=30)
-        return {"pending": r["pending"], "waiting_for_me": r["waiting_for_me"]}
+        others = [a for a in await self._admins(tenant_id) if a.id != user.id]
+        # others = 0: a loja só tem este administrador para aprovar, então a mudança vale na hora (a tela não promete um pedido)
+        return {"pending": r["pending"], "waiting_for_me": r["waiting_for_me"], "others": len(others)}
 
     # ── apoio ───────────────────────────────────────────────────────────────────────────────────────────────────
     async def _audit(self, tenant_id: int, user: Optional[User], action: str, ap: FinanceApproval, detail: Dict[str, Any]) -> None:

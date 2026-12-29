@@ -1033,15 +1033,13 @@ async def get_sales_by_period(
         def _st(x):
             return str(getattr(x.status, "value", x.status)).lower()
 
-        valid = [s for s in sales if _st(s) in ("completed", "partially_refunded", "refunded")]
         cancelled = [s for s in sales if _st(s) == "cancelled"]
-
-        total_sales = sum(float(s.total_amount) for s in valid)            # bruto das vendas válidas
-        total_count = len(valid)
-        estorno_amount = round(sum(s.refunded_amount for s in valid), 2)   # o que de fato foi devolvido
-        estorno_count = sum(1 for s in valid if s.refunded_amount > 0)
         cancelled_amount = sum(float(s.total_amount) for s in cancelled)
-        net_sales = total_sales - estorno_amount
+
+        # Totais da fonte única (money_ledger): os mesmos do Início, de Vendas e do Resultado. Antes esta rota somava a lista e
+        # contava a venda de troca como venda nova (55 vendas aqui, 46 nas outras telas) e a devolução no mês da venda, não no dela.
+        from app.services import money_ledger
+        led = await money_ledger.period_totals(db, tenant_id, first_day, last_day)
 
         # Paginação sobre todas as vendas (para exibir lista completa)
         # (passa pelo schema para a lista trazer nome da cliente e quanto foi devolvido; o ORM puro só leva as colunas)
@@ -1051,14 +1049,15 @@ async def get_sales_by_period(
             "sales": paginated_sales,
             "summary": {
                 "period": f"{month:02d}/{year}",
-                "total_sales": total_sales,
-                "total_count": total_count,
-                "average_ticket": net_sales / total_count if total_count > 0 else 0.0,
-                "estorno_count": estorno_count,
-                "estorno_amount": estorno_amount,
+                "total_sales": float(led.gross_sales),
+                "total_count": led.sales_count,
+                "exchange_count": led.exchange_sales_count,
+                "average_ticket": led.average_ticket,
+                "estorno_count": led.returns_count,
+                "estorno_amount": float(led.refunds),
                 "cancelled_count": len(cancelled),
                 "cancelled_amount": cancelled_amount,
-                "net_sales": net_sales,
+                "net_sales": float(led.revenue),
             },
             "pagination": {
                 "skip": skip,

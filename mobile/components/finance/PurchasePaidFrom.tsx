@@ -9,7 +9,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { getFinanceOverview } from '@/services/financeService';
+import { useFinanceAccounts } from '@/hooks/useFinanceAccounts';
+import { useAuthStore } from '@/store/authStore';
+import { isAdminRole } from '@/utils/roles';
 import { formatCurrency } from '@/utils/format';
 import { Colors, theme } from '@/constants/Colors';
 import { splitPurchase } from '@/utils/purchaseSplit';
@@ -65,7 +67,17 @@ interface Props {
 }
 
 export default function PurchasePaidFrom({ value, onChange, amount, entryDate, title = 'De onde saiu o dinheiro', asCard, hideTitle }: Props) {
-  const { data: finance } = useQuery({ queryKey: ['finance'], queryFn: getFinanceOverview });
+  const { data: finance } = useFinanceAccounts();
+  const isAdmin = isAdminRole(useAuthStore((s) => s.user?.role));
+  // o gerente lança a compra, mas saldo de conta é só do administrador: diz o que acontece em vez de sumir com a pergunta
+  if (!isAdmin) {
+    return asCard ? (
+      <View style={styles.card} testID="purchase-paid-from-later">
+        <Text style={styles.cardTitle}>{title}</Text>
+        <Text style={styles.helpFlat}>Quem escolhe a conta é o administrador da loja. Se a loja usa o Financeiro, esta compra fica esperando por ele em “Compras sem conta”.</Text>
+      </View>
+    ) : null;
+  }
   if (!finance?.started) return null;
   const accounts = finance.accounts.filter((a) => a.kind !== 'card');
   if (accounts.length === 0) return null;
@@ -150,4 +162,5 @@ const styles = StyleSheet.create({
   choiceLabelBlock: { flex: 1 },
   choiceDetail: { fontWeight: theme.fontWeight.semibold, color: Colors.light.textSecondary, textAlign: 'right' },
   help: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary, marginTop: theme.spacing.sm },
+  helpFlat: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary, lineHeight: 20 },
 });

@@ -8,7 +8,7 @@ export const RELATORIOS: HelpEntry[] = [
     title: 'Relatório mensal',
     routes: ['/reports/monthly'],
     open: '/reports/monthly',
-    purpose: 'Conta como foi o mês da loja: quanto vendeu, quanto sobrou de lucro, como as clientes pagaram, o que mais vendeu, o dinheiro das contas e o que está a receber e a pagar hoje.',
+    purpose: 'Conta como foi o mês da loja: quanto vendeu, quanto sobrou de lucro, como as clientes pagaram, o que mais vendeu e o que está a receber hoje. O administrador vê também o dinheiro das contas e o que está a pagar.',
     steps: [
       'Escolha o mês nas setas do topo. O app abre no mês atual e, se ele não terminou, mostra em que dia está.',
       'O cartão do topo é a resposta: o lucro do mês e, em uma barra, quanto do faturamento foi para as peças, para as despesas e para o lucro, com a seta contra o mês anterior.',
@@ -78,8 +78,9 @@ export const RELATORIOS: HelpEntry[] = [
       'Toque numa venda para abrir o detalhe.',
     ],
     parts: [
-      { label: 'Receita Líquida', text: 'as vendas do mês menos as canceladas e devolvidas.' },
-      { label: 'Estornos', text: 'quantas vendas foram canceladas ou devolvidas, e o valor.' },
+      { label: 'Receita Líquida', text: 'as vendas do mês menos as devoluções feitas no mês. Venda cancelada não entra.' },
+      { label: 'Vendas', text: 'quantas vendas novas foram feitas. Troca aparece à parte: não é venda nova.' },
+      { label: 'Devoluções', text: 'quantas devoluções e trocas foram feitas no mês, e o valor das peças que voltaram.' },
     ],
     goodToKnow: [
       'Abre pelo menu Mais, na seção Relatórios (no notebook, pela barra lateral).',

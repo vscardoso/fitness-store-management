@@ -72,7 +72,8 @@ export function urgency(s: ShipmentLike, now: Date): Urgency {
   if (isFinal(s.status)) return 'done';
   if (s.status === 'PENDING') {
     const dep = parseUtc(s.departure_datetime);
-    return dep && dep.getTime() <= now.getTime() ? 'notsent' : 'pending';
+    // 30 minutos de folga: quem escolhe "agora" via "Não saiu na hora" no instante em que criava o envio
+    return dep && dep.getTime() + 30 * 60000 <= now.getTime() ? 'notsent' : 'pending';
   }
   if (isLate(s, now)) return 'late';
   const dl = parseUtc(s.deadline);

@@ -226,6 +226,7 @@ export default function CashScreen() {
         <Text style={styles.eyebrow}>DE ONDE VEM ESTE VALOR</Text>
         <Line label="Dinheiro ao abrir" value={session.opening_amount} />
         <Line label="Vendas em dinheiro" value={session.cash_sales} plus />
+        {(session.receivables_cash ?? 0) >= 0.005 && <Line label="Crediário recebido em dinheiro" value={session.receivables_cash ?? 0} plus />}
         <Line label="Devoluções pagas em dinheiro" value={session.cash_refunds} minus />
         <Line label="Dinheiro colocado" value={session.supplies} plus />
         <Line label="Dinheiro retirado" value={session.withdrawals} minus />
@@ -339,7 +340,7 @@ export default function CashScreen() {
                 <TextInput mode="outlined" label={`Motivo da diferença (mínimo ${openReasonMin} letras)`} value={openReason} onChangeText={setOpenReason} style={styles.input} />
                 <Text style={styles.small}>
                   {Math.abs(openDiff) > 10
-                    ? 'Diferença acima de R$ 10: o caixa abre com o que você contou e outro administrador precisa aprovar o acerto da gaveta no Financeiro.'
+                    ? 'Diferença acima de R$ 10: o caixa abre com o que você contou. Se a loja tem outro administrador, ele precisa aprovar o acerto da gaveta no Financeiro; se só há um, vale na hora.'
                     : 'O caixa abre com o que você contou e a gaveta no Financeiro é acertada na hora, com este motivo.'}
                 </Text>
               </>
@@ -421,6 +422,11 @@ export default function CashScreen() {
           </Text>
         )}
         <TextInput mode="outlined" label="Observação (opcional)" value={moveNote} onChangeText={setMoveNote} style={styles.input} />
+        {moveValue !== null && moveValue > 0 && !chosenDest && (
+          <Text style={styles.note} testID="cash-move-missing">
+            {moveKind === 'supply' ? 'Falta escolher de onde vem o dinheiro.' : 'Falta escolher para onde vai o dinheiro.'}
+          </Text>
+        )}
         {!!error && <Text style={styles.error}>{error}</Text>}
       </BottomSheet>
 
@@ -450,7 +456,7 @@ export default function CashScreen() {
           <>
             <Text style={[styles.small, { color: Colors.light.warningDark }]}>
               {Math.abs(closeDiff) > 10
-                ? 'Diferença acima de R$ 10: outro administrador precisa aprovar o acerto da gaveta.' : 'A gaveta é acertada na hora, com o motivo.'}
+                ? 'Diferença acima de R$ 10: se a loja tem outro administrador, ele precisa aprovar o acerto da gaveta; se só há um, vale na hora.' : 'A gaveta é acertada na hora, com o motivo.'}
             </Text>
             <TextInput mode="outlined" label={`Motivo da diferença (mínimo ${closeReasonMin} letras)`} value={closeReason} onChangeText={setCloseReason} style={styles.input} />
           </>

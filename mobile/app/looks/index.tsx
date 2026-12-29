@@ -18,12 +18,15 @@ import FAB from '@/components/FAB';
 import { listLooks } from '@/services/lookService';
 import { Colors, theme } from '@/constants/Colors';
 import { formatCurrency } from '@/utils/format';
+import { canOpen } from '@/utils/routeAccess';
+import { useAuthStore } from '@/store/authStore';
 import type { LookList } from '@/types/look';
 import FeatureGate from '@/components/FeatureGate';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 
 function LooksScreen() {
   const router = useRouter();
+  const canSeeWishlist = canOpen(useAuthStore((s) => s.user?.role), '/wishlist');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const {
@@ -125,17 +128,17 @@ function LooksScreen() {
       <PageHeader showBackButton hideBackOnDesktop backFallback="/(tabs)/more"
         title="Looks"
         subtitle={`${looks.length} ${looks.length === 1 ? 'look' : 'looks'}`}
-        rightActions={[
+        rightActions={canSeeWishlist ? [
           {
             icon: 'analytics-outline',
             onPress: () => router.push('/wishlist'),
           },
-        ]}
+        ] : undefined}
       />
 
       <View style={styles.actionsContainer}>
         <View style={styles.actionsRow}>
-          <Button
+          {canSeeWishlist && <Button
             mode="contained-tonal"
             onPress={() => router.push('/wishlist')}
             style={styles.actionButton}
@@ -146,7 +149,7 @@ function LooksScreen() {
               <Ionicons name="heart-outline" size={16} color={Colors.light.textSecondary} />
               <Text style={styles.buttonText}>Wishlist / Demanda</Text>
             </View>
-          </Button>
+          </Button>}
         </View>
       </View>
 

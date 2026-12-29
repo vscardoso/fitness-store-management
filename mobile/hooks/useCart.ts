@@ -87,6 +87,7 @@ export const useCart = (cartStore: UseBoundStore<StoreApi<CartState>> = useCartS
     removeGift: store.removeGift,
     addPayment: store.addPayment,
     removePayment: store.removePayment,
+    setPaymentInstallments: store.setPaymentInstallments,
     clearPayments: store.clearPayments,
     setDiscount: store.setDiscount,
     setCustomer: store.setCustomer,

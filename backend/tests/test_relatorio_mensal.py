@@ -80,7 +80,7 @@ def test_pontos_de_atencao_em_palavras():
         "stock": {"pieces": 100, "stagnant_units": 70, "other_out": 3},
     }
     textos = " | ".join(a["text"] for a in attention_points(base))
-    for esperado in ("prejuízo", "caiu 30%", "margem de lucro", "40% do faturamento", "crediário vencido", "2 conta(s) a pagar vencida(s)",
+    for esperado in ("prejuízo", "caiu 30%", "margem de lucro", "40% do faturamento", "crediário vencido", "2 contas a pagar vencidas",
                      "ainda não foi implantado", "Mais da metade do estoque", "sem venda"):
         assert esperado in textos, esperado
     vazio = dict(base, result={"current": {"sales_count": 0}, "previous": {"sales_count": 0}, "change": {}},
@@ -99,4 +99,9 @@ def test_frases_dos_avisos_tem_pontuacao_e_dinheiro_certos():
     frases = [a["text"] for a in attention_points(base)]
     assert "A loja fechou o mês no prejuízo: perdeu R$ 1.234,50." in frases
     assert "Há R$ 1.500,00 de crediário vencido para cobrar." in frases
-    assert "Há 1 conta(s) a pagar vencida(s), somando R$ 300,00." in frases
+    assert "Há 1 conta a pagar vencida, somando R$ 300,00." in frases
+    # mês em andamento não "fechou"; e o que pede ação (bad) vem antes do que é só para olhar
+    aberto = attention_points(dict(base, month_finished=False))
+    assert aberto[0]["text"] == "Até agora o mês está no prejuízo de R$ 1.234,50."
+    niveis = [a["level"] for a in aberto]
+    assert niveis == sorted(niveis, key=("bad", "warn", "good").index) and "warn" in niveis

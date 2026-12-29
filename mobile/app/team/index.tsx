@@ -20,6 +20,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '@/hooks/useAuth';
 import useBackToList from '@/hooks/useBackToList';
 import { Colors, theme } from '@/constants/Colors';
+import { phoneMask } from '@/utils/masks';
+import { canOpen } from '@/utils/routeAccess';
 import EmptyState from '@/components/ui/EmptyState';
 import FAB from '@/components/FAB';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -33,6 +35,7 @@ import {
 import { UserRole, type TeamMember } from '@/types';
 import { useBrandingColors } from '@/store/brandingStore';
 import { useListGrid, useDesktopContentStyle } from '@/hooks/useLayout';
+import { parseApiError } from '@/utils/apiError';
 
 type DialogState = {
   visible: boolean;
@@ -55,6 +58,7 @@ export default function TeamScreen() {
   const router = useRouter();
   const { goBack } = useBackToList('/(tabs)/more');
   const { user } = useAuth();
+  const canManage = canOpen(user?.role, '/team/1');   // gerente consulta a equipe; abrir, mudar e reativar é do administrador
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
   const [showInactive, setShowInactive] = useState(false);
@@ -80,7 +84,7 @@ export default function TeamScreen() {
       setDialog({ visible: true, type: 'success', title: 'Sucesso', message: 'Membro desativado com sucesso', confirmText: 'OK', onConfirm: () => setDialog(DIALOG_HIDDEN) });
     },
     onError: (error: any) => {
-      setDialog({ visible: true, type: 'danger', title: 'Erro', message: error.response?.data?.detail || 'Erro ao desativar membro', confirmText: 'OK', onConfirm: () => setDialog(DIALOG_HIDDEN) });
+      setDialog({ visible: true, type: 'danger', title: 'Erro', message: parseApiError(error), confirmText: 'OK', onConfirm: () => setDialog(DIALOG_HIDDEN) });
     },
   });
 
@@ -92,7 +96,7 @@ export default function TeamScreen() {
       setDialog({ visible: true, type: 'success', title: 'Sucesso', message: 'Membro reativado com sucesso', confirmText: 'OK', onConfirm: () => setDialog(DIALOG_HIDDEN) });
     },
     onError: (error: any) => {
-      setDialog({ visible: true, type: 'danger', title: 'Erro', message: error.response?.data?.detail || 'Erro ao reativar membro', confirmText: 'OK', onConfirm: () => setDialog(DIALOG_HIDDEN) });
+      setDialog({ visible: true, type: 'danger', title: 'Erro', message: parseApiError(error), confirmText: 'OK', onConfirm: () => setDialog(DIALOG_HIDDEN) });
     },
   });
 
@@ -149,6 +153,7 @@ export default function TeamScreen() {
     return (
       <TouchableOpacity
         onPress={() => router.push(`/team/${item.id}`)}
+        disabled={!canManage}
         activeOpacity={0.7}
         style={styles.cardWrapper}
       >
@@ -173,7 +178,7 @@ export default function TeamScreen() {
               </View>
               <Text style={styles.memberEmail}>{item.email}</Text>
               {item.phone && (
-                <Text style={styles.memberPhone}>{item.phone}</Text>
+                <Text style={styles.memberPhone}>{phoneMask(item.phone)}</Text>
               )}
 
               {/* Role badge */}
@@ -186,7 +191,7 @@ export default function TeamScreen() {
 
             {/* Status / Actions */}
             <View style={styles.memberActions}>
-              {!item.is_active ? (
+              {!canManage ? null : !item.is_active ? (
                 <TouchableOpacity
                   style={styles.activateButton}
                   onPress={() => handleActivate(item)}

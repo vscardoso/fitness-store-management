@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   visibleCells, visibleQuantities, quantitiesToFlat, zeroLeftovers, zeroNotice,
-  addGrade, buildPayload, paymentFields, cleanSize, colorTotal, discountTotal, emptyDraft, extraPerPiece, gradePresets, gridOfProduct, groupsBySupplier,
+  addGrade, buildPayload, paymentFields, cleanSize, colorTotal, discountTotal, emptyDraft, extraPerPiece, extraSentence, gradePresets, gridOfProduct, groupsBySupplier,
   itemPieces, linesToQuantities, defaultSizesFor, isPerfumeCategory, matchesName, quantitiesToLines, quantitiesTotal, removeItem, setQuantity, sheetProblem,
   similarByTypo, sortSizes, suggestCategory, totals, upsertItem, supplierKey, sizesOfProduct, sizesOfColor, NO_SIZE, type ReceiveItem,
 } from '../utils/receivePurchase.ts';
@@ -139,6 +139,13 @@ t('totais por produto, por fornecedor e custo real com frete e desconto', () => 
   assert.equal(discountTotal(d), 10);
   assert.ok(Math.abs(extraPerPiece(d) - 15.5 / 8) < 1e-9);
   assert.equal(extraPerPiece({ ...d, freight: 0, discounts: {} }), 0);
+  // entrada que já existe: o servidor divide a despesa entre todas as peças dela (5 que chegam aqui viram 8 + as que já estavam)
+  const f = { ...d, freight: 10, discounts: {} };
+  const brl = (n: number) => n.toFixed(2);
+  assert.equal(extraPerPiece(f, 2), 1);
+  assert.equal(extraSentence(f, brl, 2), 'O custo real de cada peça sobe 1.00 em média (dividido entre as 10 peças, contando as 2 que já estavam nesta entrada).');
+  assert.equal(extraSentence(f, brl, 1), 'O custo real de cada peça sobe 1.11 em média (dividido entre as 9 peças, contando a que já estava nesta entrada).');
+  assert.equal(extraSentence(f, brl), 'O custo real de cada peça sobe 1.25 em média (dividido entre as 8 peças).');
 });
 t('envio: produto cadastrado leva o id, produto novo leva os dados, fornecedor novo leva o nome e o telefone', () => {
   let d = emptyDraft(A, '2026-11-10');

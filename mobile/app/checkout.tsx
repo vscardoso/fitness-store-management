@@ -56,6 +56,8 @@ import DateTimeInput from '@/components/ui/DateTimeInput';
 import { dateToIso } from '@/utils/dateBr';
 import LoyaltyRedeemCard from '@/components/checkout/LoyaltyRedeemCard';
 import { FIADO_INTERVALS, type FiadoInterval, defaultFirstDue, dueDates, maxFiadoInstallments, splitAmount } from '@/utils/fiadoPlan';
+import { parseApiError } from '@/utils/apiError';
+import { errorStatus } from '@/utils/friendlyError';
 /**
  * Métodos de pagamento disponíveis
  */
@@ -438,7 +440,7 @@ export default function CheckoutScreen() {
       const data = await getCustomerById(cart.customer_id);
       setCustomer(data);
     } catch (error: any) {
-      const is404 = error?.response?.status === 404 || error?.status === 404;
+      const is404 = errorStatus(error) === 404;
       if (is404) {
         // Cliente não existe mais (DB recriado ou excluído) — limpa silenciosamente
         cart.setCustomer(undefined);
@@ -508,6 +510,17 @@ export default function CheckoutScreen() {
     }
 
     return afterPoints(cart.total);
+  };
+
+  // parte da venda no crediário, em "2 métodos" (uma só: a segunda soma na primeira, com o mesmo plano de parcelas)
+  const fiadoPart = cart.payments.find((p) => p.method === PaymentMethod.ON_ACCOUNT);
+  const addPart = (method: PaymentMethod, amount: number) => {
+    if (method !== PaymentMethod.ON_ACCOUNT) { cart.addPayment(method, amount, installments); return; }
+    const total = roundCents(amount + (fiadoPart?.amount ?? 0));
+    const times = fiadoPart ? Math.min(fiadoPart.installments || 1, maxFiadoInstallments(total)) : 1;
+    if (fiadoPart) cart.removePayment(cart.payments.indexOf(fiadoPart));
+    setFiadoInstallments(times);
+    cart.addPayment(method, total, times);
   };
 
   /**
@@ -584,7 +597,7 @@ export default function CheckoutScreen() {
         confirmText: 'Adicionar',
         cancelText: 'Cancelar',
         onConfirm: () => {
-          cart.addPayment(selectedMethod, totalRemaining, installments);
+          addPart(selectedMethod, totalRemaining);
           setPaymentAmount('');
           setCashReceived('');
           haptics.success();
@@ -595,7 +608,7 @@ export default function CheckoutScreen() {
     }
 
     // Adicionar pagamento
-    cart.addPayment(selectedMethod, amount, installments);
+    addPart(selectedMethod, amount);
     setPaymentAmount('');
     setCashReceived('');
     haptics.light();
@@ -629,6 +642,86 @@ export default function CheckoutScreen() {
   };
 
   /**
+   * Crediário: parcelas, intervalo e primeiro vencimento. O mesmo bloco vale para a venda toda no crediário e para a parte dele
+   * em "2 métodos" (antes, dividindo o pagamento, saía sempre 1 vez para daqui a um mês, sem perguntar).
+   */
+  const fiadoPlanBlock = (total: number, onInstallments: (n: number) => void, part = false) => {
+    const values = splitAmount(total, fiadoInstallments);
+    const dates = dueDates(fiadoFirstDue, fiadoInstallments, fiadoInterval);
+    return (
+      <View style={styles.installmentPicker}>
+        <View style={styles.installmentPickerHeader}>
+          <View style={styles.installmentPickerIconWrap}>
+            <Ionicons name="book-outline" size={14} color={brandingColors.primary} />
+          </View>
+          <View style={styles.installmentPickerHeaderText}>
+            <Text style={styles.installmentPickerLabel}>Crediário para {customer?.full_name || 'a cliente'}</Text>
+            <Text style={styles.installmentPickerHint}>{part ? `Em quantas vezes ela vai pagar os ${formatCurrency(total)}` : 'Em quantas vezes ela vai pagar'}</Text>
+          </View>
+        </View>
+        <View style={styles.installmentGrid}>
+            {installmentOptions.map((opt) => {
+              const tooMany = opt.value > maxFiadoInstallments(total);
+              return (
+              <TouchableOpacity
+                key={opt.value}
+                disabled={tooMany}
+                style={[styles.installmentChip, fiadoInstallments === opt.value && styles.installmentChipActive, tooMany && { opacity: 0.4 }]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: fiadoInstallments === opt.value, disabled: tooMany }}
+                onPress={() => {
+                  setFiadoInstallments(opt.value);
+                  onInstallments(opt.value);
+                  haptics.selection();
+                }}
+              >
+                <Text style={[styles.installmentChipText, fiadoInstallments === opt.value && styles.installmentChipTextActive]}>
+                  {opt.value === 1 ? '1 vez' : opt.label}
+                </Text>
+                {opt.value > 1 && (
+                  <Text style={[styles.installmentChipSub, fiadoInstallments === opt.value && styles.installmentChipSubActive]}>
+                    {/* a parcela de verdade (a sobra dos centavos vai na última, como o servidor grava) */}
+                    {formatCurrency(splitAmount(total, opt.value)[0])}
+                  </Text>
+                )}
+              </TouchableOpacity>
+              );
+            })}
+        </View>
+        {maxFiadoInstallments(total) < 12 && (
+          <Text style={styles.installmentPickerHint}>Parcela mínima R$ 1,00</Text>
+        )}
+        {fiadoInstallments > 1 && (
+          <View style={[styles.installmentChipsRow, { marginTop: 10 }]}>
+            {FIADO_INTERVALS.map((iv) => (
+              <TouchableOpacity
+                key={iv.value}
+                style={[styles.installmentChip, fiadoInterval === iv.value && styles.installmentChipActive]}
+                onPress={() => { setFiadoInterval(iv.value); setFiadoFirstDue(defaultFirstDue(iv.value)); haptics.selection(); }}
+              >
+                <Text style={[styles.installmentChipText, fiadoInterval === iv.value && styles.installmentChipTextActive]}>{iv.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+        <View style={{ marginTop: 10 }}>
+          <DateTimeInput
+            label={fiadoInstallments > 1 ? 'Primeiro vencimento' : 'Vencimento'}
+            mode="date"
+            value={fiadoFirstDue}
+            minimumDate={new Date()}
+            onChange={(d) => { if (d) setFiadoFirstDue(d); }}
+          />
+        </View>
+        <Text style={[styles.installmentPickerHint, { marginTop: 8 }]}>
+          {values.map((v, k) => `${dates[k].toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}: ${formatCurrency(v)}`).join('  ·  ')}
+        </Text>
+
+      </View>
+    );
+  };
+
+  /**
    * Preencher valor restante
    */
   const handleFillRemaining = () => {
@@ -659,7 +752,7 @@ export default function CheckoutScreen() {
       });
     } catch (error: any) {
       haptics.error();
-      const detail: string = error.response?.data?.detail || error.message || '';
+      const detail: string = parseApiError(error);
       setDialog({
         visible: true,
         type: 'danger',
@@ -705,7 +798,7 @@ export default function CheckoutScreen() {
       });
     } catch (err: any) {
       haptics.error();
-      const detail = err?.response?.data?.detail || err?.message || 'Erro ao enviar para maquininha.';
+      const detail = parseApiError(err);
       setDialog({
         visible: true,
         type: 'danger',
@@ -773,7 +866,7 @@ export default function CheckoutScreen() {
           try {
             latestProduct = await getProductById(item.product_id, skipLoading());
           } catch (error: any) {
-            const detail = error?.response?.data?.detail || error?.message || 'Falha ao consultar produto.';
+            const detail = parseApiError(error);
             throw new Error(`Não foi possível validar estoque de ${itemLabel}. ${detail}`);
           }
 
@@ -825,7 +918,7 @@ export default function CheckoutScreen() {
         payment_method: p.method,
         amount: p.amount,
         installments: p.installments || 1,
-        // crediário: vencimentos (no modo de 2 formas vale o padrão: 1 vez, daqui a um mês)
+        // crediário: vencimentos escolhidos na tela (na venda toda ou só na parte do crediário)
         ...(p.method === PaymentMethod.ON_ACCOUNT ? { first_due_date: dateToIso(fiadoFirstDue), interval_days: fiadoInterval } : {}),
       }));
 
@@ -915,7 +1008,7 @@ export default function CheckoutScreen() {
             },
             onError: (error: any) => {
               haptics.error();
-              const detail = error?.response?.data?.detail ?? error?.message;
+              const detail = parseApiError(error);
               const text = typeof detail === 'string' && detail ? detail : 'Erro ao concluir o envio.';
               // recusa do servidor (4xx): nada foi gravado. Rede caída ou erro 5xx: pode ter concluído e só a resposta se perdeu.
               // O interceptor do api.ts entrega `status` no erro, não `response`.
@@ -1022,7 +1115,7 @@ export default function CheckoutScreen() {
           haptics.error();
           console.error('Erro ao finalizar venda:', error);
 
-          const detail: string = error.response?.data?.detail || error.message || '';
+          const detail: string = parseApiError(error);
           const isStockError = detail.toLowerCase().includes('estoque insuficiente');
 
           const title = isStockError ? 'Estoque insuficiente' : 'Erro ao finalizar';
@@ -1369,80 +1462,7 @@ export default function CheckoutScreen() {
             {/* Crediário: parcelas, intervalo e primeiro vencimento (modo simples) */}
             {pendingFiado && !isMixedMode && (() => {
               const total = calculateTotalWithDiscount(PaymentMethod.ON_ACCOUNT);
-              const values = splitAmount(total, fiadoInstallments);
-              const dates = dueDates(fiadoFirstDue, fiadoInstallments, fiadoInterval);
-              return (
-                <View style={styles.installmentPicker}>
-                  <View style={styles.installmentPickerHeader}>
-                    <View style={styles.installmentPickerIconWrap}>
-                      <Ionicons name="book-outline" size={14} color={brandingColors.primary} />
-                    </View>
-                    <View style={styles.installmentPickerHeaderText}>
-                      <Text style={styles.installmentPickerLabel}>Crediário para {customer?.full_name || 'a cliente'}</Text>
-                      <Text style={styles.installmentPickerHint}>Em quantas vezes ela vai pagar</Text>
-                    </View>
-                  </View>
-                  <View style={styles.installmentGrid}>
-                      {installmentOptions.map((opt) => {
-                        const tooMany = opt.value > maxFiadoInstallments(total);
-                        return (
-                        <TouchableOpacity
-                          key={opt.value}
-                          disabled={tooMany}
-                          style={[styles.installmentChip, fiadoInstallments === opt.value && styles.installmentChipActive, tooMany && { opacity: 0.4 }]}
-                          accessibilityRole="radio"
-                          accessibilityState={{ selected: fiadoInstallments === opt.value, disabled: tooMany }}
-                          onPress={() => {
-                            setFiadoInstallments(opt.value);
-                            cart.clearPayments();
-                            cart.addPayment(PaymentMethod.ON_ACCOUNT, total, opt.value);
-                            haptics.selection();
-                          }}
-                        >
-                          <Text style={[styles.installmentChipText, fiadoInstallments === opt.value && styles.installmentChipTextActive]}>
-                            {opt.value === 1 ? '1 vez' : opt.label}
-                          </Text>
-                          {opt.value > 1 && (
-                            <Text style={[styles.installmentChipSub, fiadoInstallments === opt.value && styles.installmentChipSubActive]}>
-                              {/* a parcela de verdade (a sobra dos centavos vai na última, como o servidor grava) */}
-                              {formatCurrency(splitAmount(total, opt.value)[0])}
-                            </Text>
-                          )}
-                        </TouchableOpacity>
-                        );
-                      })}
-                  </View>
-                  {maxFiadoInstallments(total) < 12 && (
-                    <Text style={styles.installmentPickerHint}>Parcela mínima R$ 1,00</Text>
-                  )}
-                  {fiadoInstallments > 1 && (
-                    <View style={[styles.installmentChipsRow, { marginTop: 10 }]}>
-                      {FIADO_INTERVALS.map((iv) => (
-                        <TouchableOpacity
-                          key={iv.value}
-                          style={[styles.installmentChip, fiadoInterval === iv.value && styles.installmentChipActive]}
-                          onPress={() => { setFiadoInterval(iv.value); setFiadoFirstDue(defaultFirstDue(iv.value)); haptics.selection(); }}
-                        >
-                          <Text style={[styles.installmentChipText, fiadoInterval === iv.value && styles.installmentChipTextActive]}>{iv.label}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  )}
-                  <View style={{ marginTop: 10 }}>
-                    <DateTimeInput
-                      label={fiadoInstallments > 1 ? 'Primeiro vencimento' : 'Vencimento'}
-                      mode="date"
-                      value={fiadoFirstDue}
-                      minimumDate={new Date()}
-                      onChange={(d) => { if (d) setFiadoFirstDue(d); }}
-                    />
-                  </View>
-                  <Text style={[styles.installmentPickerHint, { marginTop: 8 }]}>
-                    {values.map((v, k) => `${dates[k].toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}: ${formatCurrency(v)}`).join('  ·  ')}
-                  </Text>
-
-                </View>
-              );
+              return fiadoPlanBlock(total, (n) => { cart.clearPayments(); cart.addPayment(PaymentMethod.ON_ACCOUNT, total, n); });
             })()}
 
             {/* Seletor de parcelas (crédito, modo simples) */}
@@ -1601,7 +1621,7 @@ export default function CheckoutScreen() {
                 <>
                   <View style={styles.mixedModeHeader}>
                     <Text style={styles.mixedModeHelp}>
-                      💡 No modo 2 Métodos, escolha a forma e digite o valor para cada pagamento.
+                      Escolha a forma e digite o valor de cada pagamento.
                     </Text>
                     <AppButton
                       variant="outlined"
@@ -1713,7 +1733,7 @@ export default function CheckoutScreen() {
                 </>
               )}
 
-            {/* Lista de pagamentos adicionados - APENAS para modo misto */}
+            {/* Lista de pagamentos adicionados - APENAS para modo misto; a parte do crediário pergunta parcelas e vencimento */}
             {isMixedMode && cart.payments.length > 0 && (
                 <View style={styles.paymentsListContainer}>
                   <Text style={styles.paymentsListTitle}>
@@ -1740,6 +1760,7 @@ export default function CheckoutScreen() {
                       </TouchableOpacity>
                     </View>
                   ))}
+                  {!!fiadoPart && fiadoPlanBlock(fiadoPart.amount, (n) => cart.setPaymentInstallments(PaymentMethod.ON_ACCOUNT, n), true)}
                 </View>
               )}
           </View>

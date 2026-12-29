@@ -19,13 +19,15 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import useBackToList from '@/hooks/useBackToList';
 import { useCreateCustomer } from '@/hooks';
 import { searchCep } from '@/services/cepService';
-import { phoneMask, cpfMask, cepMask, dateMask, isValidDate } from '@/utils/masks';
+import { phoneMask, cpfMask, cepMask, dateMask } from '@/utils/masks';
+import { isValidBirthDate, isValidCpf } from '@/utils/personData';
 import { Colors, theme, VALUE_COLORS } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import type { CustomerCreate } from '@/types';
 import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import FormGrid from '@/components/layout/FormGrid';
+import { parseApiError } from '@/utils/apiError';
 
 export default function AddCustomerScreen() {
   const desktopContent = useDesktopContentStyle();
@@ -118,11 +120,11 @@ export default function AddCustomerScreen() {
     if (email && !email.includes('@')) {
       newErrors.email = 'Email inválido';
     }
-    if (cpf && cpf.replace(/\D/g, '').length !== 11) {
-      newErrors.cpf = 'CPF inválido';
+    if (cpf && !isValidCpf(cpf)) {
+      newErrors.cpf = 'CPF inválido: confira os números';
     }
-    if (birthDate && !isValidDate(birthDate)) {
-      newErrors.birthDate = 'Data inválida (DD/MM/AAAA)';
+    if (birthDate && !isValidBirthDate(birthDate)) {
+      newErrors.birthDate = 'Data de nascimento inválida (DD/MM/AAAA)';
     }
     if (zipCode && zipCode.replace(/\D/g, '').length !== 8) {
       newErrors.zipCode = 'CEP inválido';
@@ -163,7 +165,7 @@ export default function AddCustomerScreen() {
     createMutation.mutate(customerData, {
       onSuccess: () => setShowSuccessDialog(true),
       onError: (error: any) => {
-        const message = error?.response?.data?.detail || error?.message || 'Erro ao cadastrar cliente';
+        const message = parseApiError(error);
         setErrorMessage(message);
         setShowErrorDialog(true);
       },

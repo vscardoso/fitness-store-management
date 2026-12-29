@@ -20,7 +20,8 @@ import ScreenLoader from '@/components/ui/ScreenLoader';
 import { ChoiceChip, FormFooter } from '@/components/expenses/FormParts';
 import { ExpenseRow } from '@/components/expenses/ExpenseParts';
 import { getExpenses, getExpensesSummary } from '@/services/expenseService';
-import { getFinanceOverview, listPayables } from '@/services/financeService';
+import { listPayables } from '@/services/financeService';
+import { useFinanceAccounts } from '@/hooks/useFinanceAccounts';
 import { formatCurrency } from '@/utils/format';
 import { plural } from '@/utils/plural';
 import { matchesQuery, withDayHeaders } from '@/utils/expenseLogic';
@@ -57,7 +58,7 @@ export default function ExpenseListScreen() {
   const today = fmt(new Date());
 
   // Financeiro: nome da conta de cada despesa e despesas a pagar (só com o Financeiro implantado)
-  const { data: finance } = useQuery({ queryKey: ['finance'], queryFn: getFinanceOverview });
+  const { data: finance } = useFinanceAccounts();
   const financeStarted = !!finance?.started;
   const accountNames = useMemo(() => new Map((finance?.accounts ?? []).map((a) => [a.id, a.name] as const)), [finance]);
   const { data: payables } = useQuery({
@@ -89,7 +90,8 @@ export default function ExpenseListScreen() {
   const entries = useMemo(() => withDayHeaders(shown, today), [shown, today]);
 
   // O número do topo: do servidor, inteiro ou da categoria escolhida
-  const cat = summary?.by_category.find((c) => c.category_id === categoryId) ?? null;
+  // sem categoria escolhida não procura: o grupo "Sem categoria" tem id nulo e tomava o lugar do total da loja
+  const cat = categoryId === null ? null : summary?.by_category.find((c) => c.category_id === categoryId) ?? null;
   const topLabel = scope === 'lot' ? 'Gasto de lotes' : cat ? `Gasto da loja em ${cat.name}` : 'Gasto da loja';
   const topValue = scope === 'lot' ? (summary?.lot_total ?? 0) : cat ? cat.total : (summary?.store_total ?? 0);
   const topCount = scope === 'lot' ? (summary?.lot_count ?? 0) : cat ? cat.count : (summary?.store_count ?? 0);

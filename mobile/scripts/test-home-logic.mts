@@ -39,12 +39,14 @@ t('dia com líquido zero ou negativo sem devolução (venda abaixo do custo): lu
 });
 
 t('atalhos: quem gerencia vê Entradas, Financeiro, Etiquetas e Consultar; quem vende não vê dinheiro nem entrada', () => {
-  assert.deepEqual(shortcutIds(true), ['products', 'entries', 'finance', 'consult']);
-  assert.deepEqual(shortcutIds(false), ['consult', 'products', 'customers', 'conditional']);
-  assert.ok(!shortcutIds(false).includes('finance' as any) && !shortcutIds(false).includes('entries' as any));
+  assert.deepEqual(shortcutIds('admin'), ['products', 'entries', 'finance', 'consult']);
+  assert.deepEqual(shortcutIds('manager'), ['products', 'entries', 'expenses', 'consult']);
+  assert.deepEqual(shortcutIds('seller'), ['consult', 'products', 'customers', 'conditional']);
+  assert.deepEqual(shortcutIds('cashier'), ['consult', 'products', 'customers', 'cash']);
+  assert.ok(!shortcutIds('seller').includes('finance' as any) && !shortcutIds('seller').includes('entries' as any));
 });
 t('são sempre quatro e sem repetir (cabem numa linha, sem rolar de lado)', () => {
-  for (const m of [true, false]) { const l = shortcutIds(m); assert.equal(l.length, 4); assert.equal(new Set(l).size, 4); }
+  for (const m of ['admin', 'manager', 'seller', 'cashier'] as const) { const l = shortcutIds(m); assert.equal(l.length, 4); assert.equal(new Set(l).size, 4); }
 });
 
 t('conta do mês: as linhas somam o "sobrou" (vendeu - custo - gastos - brindes)', () => {

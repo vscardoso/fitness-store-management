@@ -34,6 +34,7 @@ from app.models.supplier import Supplier
 from app.models.user import User
 from app.services import lot_cost_service
 from app.services.money_ledger import VALID_STATUS, br_day
+from app.services.refund_split import NOT_MONEY, paid_by_method, refund_parts
 
 logger = logging.getLogger(__name__)
 D0 = Decimal("0.00")
@@ -207,19 +208,6 @@ class FinanceService:
         )).all()
         return {getattr(m, "value", m): _q(a) for m, a in rows}
 
-    async def _payment_shares(self, sale_id: int) -> Dict[str, Decimal]:
-        rows = (await self.db.execute(
-            select(Payment.payment_method, func.coalesce(func.sum(Payment.amount), 0)).where(
-                Payment.sale_id == sale_id, Payment.status == "confirmed", Payment.is_active == True,  # noqa: E712
-            ).group_by(Payment.payment_method)
-        )).all()
-        # o crediário não é dinheiro: a devolução do crediário abate as parcelas (receivable_abated) e o resto sai pelas outras formas
-        rows = [(getattr(m, "value", m), a) for m, a in rows if getattr(m, "value", m) != PaymentMethod.ON_ACCOUNT.value]
-        total = sum((Decimal(str(a)) for _m, a in rows), D0)
-        if total <= 0:
-            return {PaymentMethod.CASH.value: Decimal("1")}   # venda toda no crediário já paga em parte: devolve em dinheiro
-        return {m: Decimal(str(a)) / total for m, a in rows}
-
     async def _refund_rows(self, tenant_id: int, start: datetime, end: Optional[datetime] = None) -> List[Dict[str, Any]]:
         """Dinheiro devolvido ao cliente, UMA linha por devolução e forma: {return_id, sale_id, method, amount, at}.
         É a fonte única: `_refunds_by_method` (o saldo) e o extrato (um por um) somam as mesmas linhas."""
@@ -228,28 +216,31 @@ class FinanceService:
         if end is not None:
             conds.append(SaleReturn.created_at < end)
         returns = (await self.db.execute(
-            select(SaleReturn, Sale.id).join(Sale, Sale.id == SaleReturn.sale_id).where(*conds).order_by(SaleReturn.id)
+            select(SaleReturn, Sale.id, Sale.total_amount).join(Sale, Sale.id == SaleReturn.sale_id).where(*conds).order_by(SaleReturn.id)
         )).all()
         rows: List[Dict[str, Any]] = []
 
         def put(r: SaleReturn, sale_id: int, method: str, amount: Decimal) -> None:
             rows.append({"return_id": r.id, "sale_id": sale_id, "method": method, "amount": amount, "at": r.created_at})
 
-        for r, sale_id in returns:
+        for r, sale_id, sale_total in returns:
             if r.exchange_sale_id:
                 net = _q(r.net_amount) if r.net_amount is not None else D0
                 if net < 0 and r.settlement_method:
                     put(r, sale_id, r.settlement_method, -net)
                 continue
             method = (r.refund_method or "original").lower()
-            money_back = _q(r.total_refund) - _q(getattr(r, "receivable_abated", 0))
-            if method == "store_credit" or money_back <= 0:
+            if method == "store_credit":
                 continue
+            # mesma conta da gaveta (refund_split): vale-compras e pontos nunca saem em dinheiro
+            parts = refund_parts(await paid_by_method(self.db, sale_id), sale_total, r.total_refund, getattr(r, "receivable_abated", 0))
             if method == "original":
-                for m, share in (await self._payment_shares(sale_id)).items():
-                    put(r, sale_id, m, money_back * share)
+                for m, amount in parts.items():
+                    put(r, sale_id, m, amount)
             else:
-                put(r, sale_id, method, money_back)
+                money = sum((a for m, a in parts.items() if m not in NOT_MONEY), D0)
+                if money > 0:
+                    put(r, sale_id, method, money)
         return rows
 
     async def _refunds_by_method(self, tenant_id: int, start: datetime, end: Optional[datetime] = None) -> Dict[str, Decimal]:
@@ -493,6 +484,8 @@ class FinanceService:
         def account_for(method: str) -> str:
             if method == PaymentMethod.ON_ACCOUNT.value:
                 return "A receber do cliente (crediário): não entrou dinheiro"
+            if method in NOT_MONEY:
+                return "não entra dinheiro"
             kind = METHOD_TO_KIND.get(method)
             for a in accounts:
                 if (kind == KIND_CASH and a.kind == KIND_CASH) or (kind == KIND_CARD and a.kind == KIND_CARD) \
@@ -639,7 +632,8 @@ class FinanceService:
             closing_latest = closing
             moved = any(any(v != 0 for v in comps[a.id].values()) for a in shown)
             det = await self._statement_details(tenant_id, d, accounts, cash_acc)
-            fiado = [r for r in det["sale_payments"] if r["method"] == PaymentMethod.ON_ACCOUNT.value]
+            # extrato de UMA conta mostra só o que é dela: o crediário e o resumo por forma de pagamento são da loja inteira
+            fiado = [r for r in det["sale_payments"] if r["method"] == PaymentMethod.ON_ACCOUNT.value] if acc is None else []
             if moved or fiado:
                 per_account = {a.id: self._statement_lines(a, comps[a.id], det, names) for a in shown}
                 if acc is not None:
@@ -658,7 +652,7 @@ class FinanceService:
                                      # vendas no crediário do dia, uma por uma: não entra dinheiro, vira dinheiro a receber do cliente
                                      "fiado_launched": [{"label": self._pay_label(r, det), "amount": float(r["amount"]), "ref": f"sale:{r['sale_id']}"} for r in fiado],
                                      # de tudo o que foi vendido no dia: quanto de cada forma de pagamento e em que conta ele entrou
-                                     "by_method": self._by_method(det, accounts)})
+                                     "by_method": self._by_method(det, accounts) if acc is None else []})
             d += timedelta(days=1)
         out_days.reverse()
         for dd in out_days:
@@ -1916,7 +1910,12 @@ class FinanceService:
                 await self.ensure_open_month(tenant_id, day)
                 t.occurred_on = day
             if "description" in data:
-                t.description = (str(data.get("description") or "").strip()[:200]) or t.description
+                text = str(data.get("description") or "").strip()[:200]
+                if not text:        # apagou a descrição: volta ao texto padrão, em vez de fingir que salvou e manter o antigo
+                    src = await self._account(tenant_id, t.from_account_id)
+                    dst = await self._account(tenant_id, t.to_account_id)
+                    text = f"{src.name} para {dst.name}"
+                t.description = text
             self.db.add(t)
             await self.db.flush()
             await self._refuse_negative_cash(tenant_id, {t.from_account_id, t.to_account_id})

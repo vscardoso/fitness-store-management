@@ -1,6 +1,9 @@
 // Conta da troca nas telas (node scripts/test-exchange-view.mts)
 import assert from 'node:assert/strict';
-import { exchangeAccount, exchangeCreditOnSale, legacyExchangeCredit, previewExchange } from '../utils/exchangeView.ts';
+import {
+  exchangeAccount, exchangeCreditOnSale, exchangeLeftSentences, legacyExchangeCredit, moneyParts, previewExchange, refundParts,
+  refundSentences, splitExchange,
+} from '../utils/exchangeView.ts';
 
 let passed = 0;
 function t(name: string, fn: () => void) { fn(); passed++; console.log('ok', name); }
@@ -28,6 +31,47 @@ t('prévia: centavos não sobram em ponto flutuante', () => {
 t('prévia: teto negativo ou inválido vale zero', () => {
   assert.equal(previewExchange(50, 80, -10).abate, 0);
   assert.equal(previewExchange(50, 80, Number.NaN).abate, 0);
+});
+
+const money = (n: number) => `R$ ${n.toFixed(2).replace('.', ',')}`;
+const P = (o: Record<string, number>) => Object.entries(o).map(([method, amount]) => ({ method, amount }));
+
+t('o que volta: vale e pontos na proporção, o resto na forma em que entrou, e a soma fecha', () => {
+  assert.deepEqual(refundParts(P({ cash: 50, voucher: 30, loyalty_points: 20 }), 100, 100), [
+    { method: 'voucher', amount: 30 }, { method: 'loyalty_points', amount: 20 }, { method: 'cash', amount: 50 }]);
+  assert.deepEqual(refundParts(P({ cash: 30, pix: 70 }), 100, 50), [{ method: 'cash', amount: 15 }, { method: 'pix', amount: 35 }]);
+  for (let i = 1; i < 400; i++) {
+    const paid = { cash: (i * 7) % 90 + 0.33, pix: (i * 13) % 50 + 0.19, voucher: i % 3 ? (i * 5) % 40 : 0, loyalty_points: i % 4 ? 0 : 3.47 };
+    const total = Object.values(paid).reduce((s, v) => s + v, 0);
+    const refund = Math.round(total * ((i % 10) + 1) * 10) / 100;
+    const sum = refundParts(P(paid), total, refund).reduce((s, p) => s + p.amount, 0);
+    assert.ok(Math.abs(sum - refund) < 0.006, `${i}: ${sum} x ${refund}`);
+  }
+});
+t('o que volta: o que abateu o crediário sai antes; venda toda no crediário já paga devolve em dinheiro', () => {
+  assert.deepEqual(refundParts([], 100, 100, 100), []);
+  assert.deepEqual(refundParts([], 200, 100, 40), [{ method: 'cash', amount: 60 }]);
+  assert.deepEqual(refundParts(undefined, undefined, 80), [{ method: 'cash', amount: 80 }]);
+});
+t('troca por peça mais barata: só sai em dinheiro o que entrou em dinheiro', () => {
+  assert.equal(splitExchange(refundParts(P({ pix: 100 }), 100, 100), 70).net, -30);
+  const vale = splitExchange(refundParts(P({ voucher: 100 }), 100, 100), 70);
+  assert.deepEqual([vale.net, vale.voucherUsed, vale.voucherLost], [0, 70, 30]);
+  const pontos = splitExchange(refundParts(P({ loyalty_points: 100 }), 100, 100), 60);
+  assert.deepEqual([pontos.net, pontos.pointsUsed, pontos.pointsBack], [0, 60, 40]);
+  assert.equal(splitExchange(refundParts(P({ voucher: 50, cash: 50 }), 100, 100), 70).net, -30);
+});
+t('troca por peça mais cara ou igual: a diferença é a de sempre', () => {
+  assert.equal(splitExchange(refundParts(P({ voucher: 60, cash: 40 }), 100, 100), 130).net, 30);
+  assert.equal(splitExchange(refundParts(P({ cash: 99.9 }), 99.9, 99.9), 99.9).net, 0);
+  assert.equal(moneyParts(refundParts(P({ voucher: 60, cash: 40 }), 100, 100)).length, 1);
+});
+t('frases da devolução dizem quanto sai em cada forma e o que não volta', () => {
+  assert.deepEqual(refundSentences(refundParts(P({ cash: 20, pix: 30, voucher: 40, loyalty_points: 10 }), 100, 100), 0, money), [
+    'Você devolve R$ 20,00 em dinheiro e R$ 30,00 no PIX.', 'R$ 10,00 voltam para a cliente em pontos.',
+    'R$ 40,00 eram de Vale-compras e não voltam em dinheiro.']);
+  assert.deepEqual(refundSentences([], 100, money), ['R$ 100,00 abatem as parcelas que a cliente ainda deve desta venda.']);
+  assert.deepEqual(exchangeLeftSentences({ pointsBack: 0, voucherLost: 0 }, money), []);
 });
 
 t('conta da troca nova fecha: peças novas, sem crédito que sobrou, igual ao resultado', () => {

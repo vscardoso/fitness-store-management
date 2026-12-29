@@ -113,3 +113,21 @@ async def test_divida_de_outra_cliente_nao_atrapalha(test_client, async_session,
     await _deve(test_client, h, devedora)
     assert (await test_client.delete(f"{C}/{livre}", headers=h)).status_code == 204
     assert await _ativa(async_session, devedora)
+
+
+async def test_vendedor_edita_a_ficha_mas_nao_tira_a_cliente_do_cadastro(test_client, async_session, test_user):
+    """O DELETE já era de gerente para cima; mandar `is_active` na edição fazia o mesmo com o papel de vendedor."""
+    from app.models.user import UserRole
+    from tests.test_short_codes import _user
+    t_id, h, *_ = await _cenario(async_session, test_user)
+    cid = await _cliente(async_session, t_id)
+    vendedor = await _user(async_session, t_id, UserRole.SELLER)
+    gerente = await _user(async_session, t_id, UserRole.MANAGER)
+
+    r = await test_client.put(f"{C}/{cid}", headers=vendedor, json={"city": "Araguari"})
+    assert r.status_code == 200, r.text
+    r = await test_client.put(f"{C}/{cid}", headers=vendedor, json={"is_active": False})
+    assert r.status_code == 403 and "gerente" in r.json()["detail"], r.text
+    assert await _ativa(async_session, cid)
+    r = await test_client.put(f"{C}/{cid}", headers=gerente, json={"is_active": False})
+    assert r.status_code == 200 and not await _ativa(async_session, cid), r.text

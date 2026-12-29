@@ -26,7 +26,8 @@ from app.schemas.customer import CustomerCreate, CustomerUpdate, CustomerRespons
 from app.services.customer_service import CustomerHasPending, CustomerService
 from app.repositories.customer_repository import CustomerRepository
 from app.api.deps import get_current_active_user, get_current_tenant_id
-from app.models.user import User
+from app.core.permissions import RANK, WHO_CAN
+from app.models.user import User, UserRole
 from app.core import rate_limit
 from app.services import customer_privacy_service as privacy
 
@@ -378,6 +379,10 @@ async def update_customer(
         - Email e CPF continuam devendo ser únicos
         - Campo updated_at é atualizado automaticamente
     """
+    # tirar do cadastro (ou trazer de volta) é o mesmo que excluir: só gerente para cima, como no DELETE
+    if customer_data.is_active is not None and RANK[UserRole(str(getattr(current_user.role, "value", current_user.role)).lower())] < RANK[UserRole.MANAGER]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Permissão negada. {WHO_CAN[UserRole.MANAGER]}")
+
     customer_service = CustomerService(db)
     
     try:

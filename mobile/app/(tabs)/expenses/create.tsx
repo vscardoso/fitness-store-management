@@ -25,10 +25,13 @@ import { useBrandingColors } from '@/store/brandingStore';
 import { maskCurrencyBR, unmaskCurrency } from '@/utils/priceFormatter';
 import type { ExpenseCategory, ExpenseCreate } from '@/types/expense';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
-import { createPayable, getFinanceOverview } from '@/services/financeService';
+import { createPayable } from '@/services/financeService';
+import { useFinanceAccounts } from '@/hooks/useFinanceAccounts';
 import FormGrid from '@/components/layout/FormGrid';
 import { parseApiError, showApiSuccess } from '@/utils/apiError';
 import { dateToIso } from '@/utils/dateBr';
+import { useAuthStore } from '@/store/authStore';
+import { isAdminRole } from '@/utils/roles';
 
 export default function CreateExpenseScreen() {
   const desktopContent = useDesktopContentStyle();
@@ -51,7 +54,8 @@ export default function CreateExpenseScreen() {
   const [payLater, setPayLater] = useState(false);
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
   const [moreOpen, setMoreOpen] = useState(false);
-  const { data: finance } = useQuery({ queryKey: ['finance'], queryFn: getFinanceOverview });
+  const role = useAuthStore((s) => s.user?.role);
+  const { data: finance } = useFinanceAccounts();
   const payAccounts = (finance?.accounts ?? []).filter((a) => a.kind !== 'card');
   const [selectedEntryId, setSelectedEntryId] = useState<number | null>(null);
 
@@ -154,10 +158,12 @@ export default function CreateExpenseScreen() {
   // O que vai ser gravado, por extenso (aparece no rodapé)
   const parsedNow = unmaskCurrency(amount);
   const accountName = payAccounts.find((a) => a.id === accountId)?.name;
+  // dia anterior ao começo da contagem do Financeiro: o saldo de partida já veio sem esse dinheiro, então a conta não muda
+  const beforeStart = !!finance?.start_date && dateToIso(expenseDate) < finance.start_date;
   const summary = [
     parsedNow > 0 ? formatCurrency(parsedNow) : null,
     description.trim() || null,
-    payLater ? (dueDate ? `a pagar em ${dueDate.toLocaleDateString('pt-BR')}` : 'a pagar depois') : accountName ? `sai de ${accountName}` : null,
+    payLater ? (dueDate ? `a pagar em ${dueDate.toLocaleDateString('pt-BR')}` : 'a pagar depois') : accountName ? (beforeStart ? `${accountName}, sem mexer no saldo` : `sai de ${accountName}`) : null,
   ].filter(Boolean).join(' · ');
   const moreFilled = [
     notes.trim() ? 'observação' : null,
@@ -207,7 +213,7 @@ export default function CreateExpenseScreen() {
                 />
               )}
               {/* retirada de sócio não é gasto da loja: avisa e leva para o lugar certo (não bloqueia) */}
-              <OwnerDrawNotice text={description} onOpenDraws={() => router.push('/finance/entries' as any)} />
+              <OwnerDrawNotice text={description} onOpenDraws={isAdminRole(role) ? () => router.push('/finance/entries' as any) : undefined} />
               <CategoryField categories={categories ?? []} value={selectedCategory} onChange={setSelectedCategory} />
             </FormSection>
 
@@ -240,8 +246,18 @@ export default function CreateExpenseScreen() {
                       ? 'Escolha de qual conta saiu o dinheiro. Sem escolher, o saldo das contas não muda.'
                       : 'Escolha a conta, ou “Vou pagar depois”. Sem escolher, o saldo das contas não muda.'}
                   </Text>
+                ) : beforeStart ? (
+                  <Text style={[styles.help, styles.helpWarn]} testID="expense-before-start">
+                    {`O Financeiro começou a contar em ${finance!.start_date!.split('-').reverse().join('/')}. Este gasto é de antes, então já está dentro do saldo de partida: entra no resultado do mês e não muda o saldo da conta.`}
+                  </Text>
                 ) : null}
               </FormSection>
+            )}
+
+            {!isAdminRole(role) && (
+              <Text style={styles.help} testID="expense-account-later">
+                Quem diz de qual conta saiu o dinheiro é o administrador da loja: se a loja usa o Financeiro, peça para ele editar esta despesa e escolher a conta.
+              </Text>
             )}
 
             {/* gasto de lote: o que ele faz no custo das peças (e no saldo da conta), antes de salvar */}
@@ -345,7 +361,7 @@ const styles = StyleSheet.create({
   input: { backgroundColor: Colors.light.white },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   fieldLabel: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, color: Colors.light.textSecondary, marginTop: theme.spacing.xs },
-  help: { fontSize: 13, lineHeight: 19, color: Colors.light.textSecondary },
+  help: { fontSize: 13, lineHeight: 19, color: Colors.light.textSecondary, marginBottom: theme.spacing.md },
   helpWarn: { color: Colors.light.warningDark, fontWeight: theme.fontWeight.semibold },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.sm },
   switchLabel: { fontSize: 15, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },

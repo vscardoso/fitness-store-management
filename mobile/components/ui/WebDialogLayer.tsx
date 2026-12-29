@@ -5,6 +5,7 @@
  */
 import React from 'react';
 import { Modal as RNModal, Pressable, StyleSheet } from 'react-native';
+import { useMountedWhileOpen } from '@/hooks/useMountedWhileOpen';
 
 interface Props {
   visible: boolean;
@@ -15,6 +16,8 @@ interface Props {
 }
 
 export default function WebDialogLayer({ visible, onDismiss, children, maxWidth = 460 }: Props) {
+  const mounted = useMountedWhileOpen(visible);   // montada só enquanto aberta: senão a da raiz do app nascia atrás das folhas
+  if (!mounted) return null;
   return (
     <RNModal visible={visible} transparent animationType="fade" onRequestClose={onDismiss}>
       <Pressable style={styles.backdrop} onPress={onDismiss}>

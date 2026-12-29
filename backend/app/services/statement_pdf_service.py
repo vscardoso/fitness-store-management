@@ -14,6 +14,8 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app.core.plural import plural
+
 GREEN = colors.HexColor("#15803D")
 RED = colors.HexColor("#B91C1C")
 GRAY = colors.HexColor("#6B7280")
@@ -122,7 +124,7 @@ def build_statement_pdf(data: Dict[str, Any], store_name: str = "", generated_at
         # extrato de período, como o de um banco: saldo do começo, créditos (entrou), débitos (saiu) e saldo do fim
         psum = [
             ["Saldo no começo do período", brl(period["opening"])],
-            [f"Créditos (entrou) em {period['days_with_movement']} dia(s) com movimento", brl(period["entrou"], sign=True)],
+            [f"Créditos (entrou) em {plural(period['days_with_movement'], 'dia', 'dias')} com movimento", brl(period["entrou"], sign=True)],
             ["Débitos (saiu)", brl(-period["saiu"]) if period["saiu"] else brl(0)],
             ["Saldo no fim do período", brl(period["closing"])],
         ]

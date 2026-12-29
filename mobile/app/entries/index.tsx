@@ -873,7 +873,7 @@ export default function StockEntriesScreen() {
               <EmptyState
                 icon="cube-outline"
                 title="Nenhuma entrada ativa"
-                description="Todas as entradas foram totalmente vendidas"
+                description={stats.totalEntries > 0 ? 'Todas as peças das suas entradas já saíram do estoque' : 'Registre a primeira compra para começar'}
               />
             ) : (
               <EmptyState
@@ -1147,11 +1147,15 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   cardHeaderLeft: {
+    flex: 1,
+    minWidth: 0,
+    marginRight: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
   cardCode: {
+    flexShrink: 1,
     fontSize: 16,
     fontWeight: '700',
     color: Colors.light.text,

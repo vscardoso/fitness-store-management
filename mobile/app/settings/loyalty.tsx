@@ -14,14 +14,12 @@ import { Colors } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import { parseApiError } from '@/utils/apiError';
+import { parseNumberBr } from '@/utils/cashMoney';
 import { describeLoyalty } from '@/utils/loyaltyText';
 import { getLoyaltySettings, updateLoyaltySettings } from '@/services/loyaltyService';
 import ScreenLoader from '@/components/ui/ScreenLoader';
 
-const num = (t: string) => {
-  const n = parseFloat(String(t).replace(',', '.'));
-  return Number.isFinite(n) ? n : NaN;
-};
+const num = (t: string) => parseNumberBr(t);
 
 export default function LoyaltySettingsScreen() {
   const router = useRouter();
@@ -45,7 +43,7 @@ export default function LoyaltySettingsScreen() {
         setEnabled(s.enabled);
         setSpend(String(s.spend_per_point).replace('.', ','));
         setValue(String(s.point_value).replace('.', ','));
-        setMinRedeem(String(s.min_redeem));
+        setMinRedeem(String(s.min_redeem).replace('.', ','));
         setExpires(!!s.expiry_days);
         if (s.expiry_days) setDays(String(s.expiry_days));
       })

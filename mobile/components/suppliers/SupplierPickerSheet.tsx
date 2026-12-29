@@ -8,7 +8,7 @@
  * - Mini-form inline para cadastrar novo fornecedor sem sair da tela
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -37,6 +37,8 @@ interface Props {
   allowNone?: boolean;
   /** Texto da opção que limpa a seleção (padrão: "Sem fornecedor") */
   noneLabel?: string;
+  /** Abre direto no cadastro, sem a lista (botão "Novo fornecedor") */
+  createOnly?: boolean;
 }
 
 export default function SupplierPickerSheet({
@@ -48,6 +50,7 @@ export default function SupplierPickerSheet({
   selectedSupplierId,
   allowNone = true,
   noneLabel = 'Sem fornecedor',
+  createOnly = false,
 }: Props) {
   const brandingColors = useBrandingColors();
   const [search, setSearch] = useState('');
@@ -56,9 +59,10 @@ export default function SupplierPickerSheet({
   const [miniCnpj, setMiniCnpj] = useState('');
   const [miniPhone, setMiniPhone] = useState('');
   const [miniNameError, setMiniNameError] = useState('');
+  useEffect(() => { if (visible && createOnly) setShowMiniForm(true); }, [visible, createOnly]);
 
-  const { data: allSuppliers = [], isLoading, error, refetch } = useSuppliers();
-  const { data: productSuppliers = [] } = useProductSuppliers(productId ?? 0);
+  const { data: allSuppliers = [], isLoading, error, refetch } = useSuppliers(visible);
+  const { data: productSuppliers = [] } = useProductSuppliers(productId ?? 0, visible);
   const createMutation = useCreateSupplier();
 
   const suggestedIds = useMemo(
@@ -94,6 +98,12 @@ export default function SupplierPickerSheet({
   const handleSaveMini = async () => {
     if (!miniName.trim()) {
       setMiniNameError('Nome do fornecedor é obrigatório');
+      return;
+    }
+    // nome repetido criava dois cadastros iguais e a compra ficava dividida entre eles
+    const plainName = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (allSuppliers.some((s) => plainName(s.name) === plainName(miniName))) {
+      setMiniNameError('Já existe um fornecedor com esse nome');
       return;
     }
     setMiniNameError('');
@@ -145,12 +155,12 @@ export default function SupplierPickerSheet({
     <BottomSheet
       visible={visible}
       onDismiss={onClose}
-      title="Selecionar Fornecedor"
+      title={createOnly ? 'Novo fornecedor' : 'Selecionar fornecedor'}
       subtitle={productName ? `Produto: ${productName}` : undefined}
       icon="business-outline"
     >
       {/* Search bar */}
-      <View style={styles.searchBar}>
+      {!createOnly && <View style={styles.searchBar}>
         <Ionicons name="search-outline" size={16} color={Colors.light.textTertiary} />
         <TextInput
           style={styles.searchInput}
@@ -165,7 +175,7 @@ export default function SupplierPickerSheet({
             <Ionicons name="close-circle" size={16} color={Colors.light.textTertiary} />
           </TouchableOpacity>
         )}
-      </View>
+      </View>}
 
       {isLoading ? (
         <ActivityIndicator
@@ -184,7 +194,7 @@ export default function SupplierPickerSheet({
       ) : (
         <>
           {/* Sugeridos */}
-          {suggested.length > 0 && !search && (
+          {!createOnly && suggested.length > 0 && !search && (
             <View style={styles.section}>
               <Text style={styles.sectionLabel}>SUGERIDOS PARA ESTE PRODUTO</Text>
               {suggested.map((s) => renderSupplierRow(s, s.id === selectedSupplierId))}
@@ -192,7 +202,7 @@ export default function SupplierPickerSheet({
           )}
 
           {/* Todos os fornecedores */}
-          {filtered.length > 0 ? (
+          {createOnly ? null : filtered.length > 0 ? (
             <View style={styles.section}>
               {!search && <Text style={styles.sectionLabel}>TODOS OS FORNECEDORES</Text>}
               {filtered
@@ -213,7 +223,7 @@ export default function SupplierPickerSheet({
           ) : null}
 
           {/* Sem fornecedor / usar o da entrada */}
-          {allowNone && <TouchableOpacity
+          {allowNone && !createOnly && <TouchableOpacity
             style={[
               styles.supplierRow,
               selectedSupplierId === null && { backgroundColor: brandingColors.primary + '20' },
@@ -230,7 +240,7 @@ export default function SupplierPickerSheet({
           </TouchableOpacity>}
 
           {/* Botão cadastrar novo */}
-          <TouchableOpacity
+          {!createOnly && <TouchableOpacity
             style={styles.addBtn}
             onPress={() => setShowMiniForm(!showMiniForm)}
             activeOpacity={0.75}
@@ -239,7 +249,7 @@ export default function SupplierPickerSheet({
             <Text style={[styles.addBtnText, { color: brandingColors.primary }]}>
               {showMiniForm ? 'Cancelar' : '+ Cadastrar novo fornecedor'}
             </Text>
-          </TouchableOpacity>
+          </TouchableOpacity>}
 
           {/* Mini-form inline */}
           {showMiniForm && (
@@ -294,6 +304,7 @@ export default function SupplierPickerSheet({
                     setMiniCnpj('');
                     setMiniPhone('');
                     setMiniNameError('');
+                    if (createOnly) onClose();
                   }}
                   activeOpacity={0.75}
                 >

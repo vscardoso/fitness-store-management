@@ -30,6 +30,8 @@ import { checkEmailAvailability } from '@/services/authService';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import FormGrid from '@/components/layout/FormGrid';
 import { goBackOr } from '@/utils/navBack';
+import { parseApiError } from '@/utils/apiError';
+import { errorStatus } from '@/utils/friendlyError';
 
 type DialogState = {
   visible: boolean;
@@ -70,14 +72,14 @@ export default function AddTeamMemberScreen() {
         visible: true,
         type: 'success',
         title: 'Sucesso',
-        message: `${data.full_name} foi adicionado(a) à equipe!`,
+        message: `${data.full_name} agora faz parte da equipe.`,
         confirmText: 'OK',
         onConfirm: () => { setDialog(DIALOG_HIDDEN); router.back(); },
       });
     },
     onError: (error: any) => {
-      const detail: string = error.response?.data?.detail || '';
-      if (error.response?.status === 400 && /e-?mail/i.test(detail)) {
+      const detail: string = parseApiError(error);
+      if (errorStatus(error) === 400 && /e-?mail/i.test(detail)) {
         setEmailError(detail);  // erro no próprio campo, sem pop-up
         return;
       }

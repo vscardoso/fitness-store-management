@@ -19,7 +19,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useUpdateCustomer } from '@/hooks';
 import { getCustomerById } from '@/services/customerService';
 import { searchCep } from '@/services/cepService';
-import { phoneMask, cpfMask, cepMask, dateMask, isValidDate } from '@/utils/masks';
+import { phoneMask, cpfMask, cepMask, dateMask } from '@/utils/masks';
+import { isValidBirthDate, isValidCpf } from '@/utils/personData';
 import { parseApiError } from '@/utils/apiError';
 import { customerChanges, type CustomerForm } from '@/utils/customerForm';
 import type { Customer } from '@/types';
@@ -134,8 +135,10 @@ export default function EditCustomerScreen() {
     if (!phone.trim())                                 newErrors.phone     = 'Telefone é obrigatório';
     else if (phone.replace(/\D/g, '').length < 10)    newErrors.phone     = 'Telefone inválido';
     if (email && !email.includes('@'))                 newErrors.email     = 'Email inválido';
-    if (cpf && cpf.replace(/\D/g, '').length !== 11)  newErrors.cpf       = 'CPF inválido';
-    if (birthDate && !isValidDate(birthDate))          newErrors.birthDate = 'Data inválida (DD/MM/AAAA)';
+    // só o que a pessoa mexeu: cadastro antigo com CPF errado não pode travar a troca do telefone
+    const before = customer ? customerToForm(customer) : null;
+    if (cpf && cpf !== before?.cpf && !isValidCpf(cpf)) newErrors.cpf = 'CPF inválido: confira os números';
+    if (birthDate && birthDate !== before?.birthDate && !isValidBirthDate(birthDate)) newErrors.birthDate = 'Data de nascimento inválida (DD/MM/AAAA)';
     if (zipCode && zipCode.replace(/\D/g, '').length !== 8) newErrors.zipCode = 'CEP inválido';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;

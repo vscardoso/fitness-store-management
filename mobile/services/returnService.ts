@@ -66,6 +66,9 @@ export interface ReturnEligibility {
   allow_money_refund?: boolean;
   /** Quanto ainda falta receber desta venda no crediário: o valor devolvido abate isso primeiro (teto do abatimento) */
   receivable_outstanding?: number;
+  /** Como a venda foi paga (sem o crediário) e o total dela: separa o que volta em dinheiro do que era vale ou pontos */
+  paid_parts?: { method: string; amount: number }[];
+  sale_total?: number;
   items: ReturnableItem[];
 }
 

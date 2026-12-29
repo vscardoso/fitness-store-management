@@ -1,6 +1,7 @@
 /** Resolvedor único de código lido (QR do adesivo ou SKU): uma chamada traz a peça, o preço, o estoque e as outras variações. */
 import api from './api';
 import { normalizeScan } from '@/utils/scanLogic';
+import { errorStatus } from '@/utils/friendlyError';
 
 export interface LookupVariant {
   id: number;
@@ -40,7 +41,7 @@ export async function lookupCode(code: string): Promise<LookupResult | null> {
     });
     return data;
   } catch (e: any) {
-    if (e?.response?.status === 404 || /não encontrado/i.test(e?.message || '')) return null;
+    if (errorStatus(e) === 404 || /não encontrado/i.test(e?.message || '')) return null;
     throw e;
   }
 }

@@ -33,6 +33,7 @@ from app.models.sale import Payment, PaymentMethod, Sale
 from app.models.sale_return import SaleReturn
 from app.models.user import User
 from app.services.money_ledger import VALID_STATUS
+from app.services.refund_split import NOT_MONEY, paid_by_method, refund_parts
 
 D0 = Decimal("0.00")
 MAX_AMOUNT = Decimal("1000000")
@@ -139,38 +140,28 @@ class CashRegisterService:
 
     async def _cash_refunds(self, tenant_id: int, start: datetime, end: datetime) -> Decimal:
         returns = (await self.db.execute(
-            select(SaleReturn, Sale.id).join(Sale, Sale.id == SaleReturn.sale_id).where(
+            select(SaleReturn, Sale.id, Sale.total_amount).join(Sale, Sale.id == SaleReturn.sale_id).where(
                 SaleReturn.tenant_id == tenant_id, SaleReturn.status == "completed", SaleReturn.is_active == True,  # noqa: E712
                 SaleReturn.created_at >= start, SaleReturn.created_at <= end, Sale.status.in_(VALID_STATUS),
             )
         )).all()
         total = D0
-        for r, sale_id in returns:
+        for r, sale_id, sale_total in returns:
             if r.exchange_sale_id:
                 net = _num(r.net_amount) if r.net_amount is not None else D0
                 if net < 0 and r.settlement_method == PaymentMethod.CASH.value:
                     total += -net
                 continue
             method = (r.refund_method or "original").lower()
-            money_back = _num(r.total_refund) - _num(getattr(r, "receivable_abated", 0))   # o abatido no crediário não sai da gaveta
-            if money_back <= 0:
+            if method not in ("cash", "original"):
                 continue
+            # o abatido no crediário, o vale-compras e os pontos não saem da gaveta
+            parts = refund_parts(await paid_by_method(self.db, sale_id), sale_total, r.total_refund, getattr(r, "receivable_abated", 0))
             if method == "cash":
-                total += money_back
-            elif method == "original":
-                total += money_back * await self._cash_share(sale_id)
+                total += sum((a for m, a in parts.items() if m not in NOT_MONEY), D0)
+            else:
+                total += parts.get(PaymentMethod.CASH.value, D0)
         return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-    async def _cash_share(self, sale_id: int) -> Decimal:
-        rows = (await self.db.execute(
-            select(Payment.payment_method, func.coalesce(func.sum(Payment.amount), 0)).where(
-                Payment.sale_id == sale_id, Payment.status == "confirmed", Payment.is_active == True,  # noqa: E712
-            ).group_by(Payment.payment_method)
-        )).all()
-        rows = [(getattr(m, "value", m), a) for m, a in rows if getattr(m, "value", m) != PaymentMethod.ON_ACCOUNT.value]
-        total = sum((Decimal(str(a)) for _m, a in rows), D0)
-        cash = sum((Decimal(str(a)) for m, a in rows if m == PaymentMethod.CASH.value), D0)
-        return (cash / total) if total > 0 else Decimal("1")   # toda no crediário (já paga em parte): devolve em dinheiro
 
     def _public(self, s: CashSession, totals: Dict[str, Any], movs: List[CashMovement]) -> Dict[str, Any]:
         return {
@@ -197,6 +188,10 @@ class CashRegisterService:
                 "withdrawals": float(s.withdrawals_total or 0), "expected_amount": float(s.expected_amount or 0),
                 "sales_count": int(s.sales_count or 0), "other_methods": json.loads(s.other_methods or "{}"),
             }
+            # Crediário recebido em dinheiro no turno: já estava dentro do esperado gravado; sai por diferença para a conta fechar na tela
+            totals["receivables_cash"] = float(_num(
+                _num(s.expected_amount) - _num(s.opening_amount) - _num(s.cash_sales) + _num(s.cash_refunds)
+                - _num(s.supplies_total) + _num(s.withdrawals_total)))
         else:
             totals = await self._live_totals(s, tenant_id, datetime.utcnow())
         return self._public(s, totals, movs)

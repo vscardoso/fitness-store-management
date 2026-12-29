@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.plural import plural
 from app.core.timezone import br_day_end_utc, br_day_start_utc, today_brazil
 from app.models.customer import Customer
 from app.models.receivable import Receivable
@@ -79,7 +80,9 @@ def attention_points(data: Dict[str, Any]) -> List[Dict[str, str]]:
         out.append({"level": "warn", "text": "Nenhuma venda registrada neste mês."})
     else:
         if cur["net_profit"] < 0:
-            out.append({"level": "bad", "text": f"A loja fechou o mês no prejuízo: perdeu {brl(abs(cur['net_profit']))}."})
+            lost = brl(abs(cur["net_profit"]))
+            out.append({"level": "bad", "text": f"A loja fechou o mês no prejuízo: perdeu {lost}." if data.get("month_finished", True)
+                        else f"Até agora o mês está no prejuízo de {lost}."})
         elif cur["net_profit"] > 0:
             out.append({"level": "good", "text": "A loja teve lucro depois de pagar o custo das peças e as despesas."})
         if ch["revenue"] is not None and ch["revenue"] <= -20 and prev["sales_count"]:
@@ -96,16 +99,18 @@ def attention_points(data: Dict[str, Any]) -> List[Dict[str, str]]:
         out.append({"level": "bad", "text": f"Há {brl(rec['fiado_overdue'])} de crediário vencido para cobrar."})
     pay = data["to_pay"]
     if pay["overdue_count"] > 0:
-        out.append({"level": "bad", "text": f"Há {pay['overdue_count']} conta(s) a pagar vencida(s), somando {brl(pay['overdue_total'])}."})
-    if fin.get("started"):
+        out.append({"level": "bad", "text": f"Há {plural(pay['overdue_count'], 'conta a pagar vencida', 'contas a pagar vencidas')}, somando {brl(pay['overdue_total'])}."})
+    if fin.get("admin_only"):
+        pass                                         # gerente não vê o dinheiro das contas nem é quem implanta o Financeiro
+    elif fin.get("started"):
         diff = fin.get("closed", {}).get("difference") if fin.get("closed") else None
         if diff is not None and abs(diff) >= 50:
             out.append({"level": "warn", "text": f"No fechamento do mês o dinheiro contado diferiu {brl(abs(diff))} do esperado."})
         if not fin["check_ok"]:
             out.append({"level": "bad", "text": "A conta do dinheiro das contas não bate: revise os lançamentos do mês."})
         if fin["expenses_without_account"]["count"]:
-            out.append({"level": "warn", "text": f"{fin['expenses_without_account']['count']} despesa(s) sem conta de pagamento "
-                        "não entraram no dinheiro das contas."})
+            out.append({"level": "warn", "text": plural(fin['expenses_without_account']['count'], 'despesa sem conta de pagamento não entrou',
+                                                          'despesas sem conta de pagamento não entraram') + " no dinheiro das contas."})
     else:
         out.append({"level": "warn", "text": "O Financeiro (contas e saldos) ainda não foi implantado: o dinheiro das contas não aparece aqui."})
 
@@ -113,10 +118,10 @@ def attention_points(data: Dict[str, Any]) -> List[Dict[str, str]]:
     if st.get("stagnant_units", 0) > 0 and st["pieces"] > 0 and st["stagnant_units"] / st["pieces"] > 0.5:
         out.append({"level": "warn", "text": f"Mais da metade do estoque ({st['stagnant_units']} peças) está parada há mais de 30 dias."})
     if st.get("other_out", 0) > 0:
-        out.append({"level": "warn", "text": f"{st['other_out']} peça(s) saíram do estoque sem venda (baixa, perda ou ajuste)."})
+        out.append({"level": "warn", "text": f"{plural(st['other_out'], 'peça saiu', 'peças saíram')} do estoque sem venda (baixa, perda ou ajuste)."})
     if not out:
         out.append({"level": "good", "text": "Nada fora do normal neste mês."})
-    return out
+    return sorted(out, key=lambda a: ("bad", "warn", "good").index(a["level"]))   # o que pede ação vem primeiro
 
 
 class MonthlyReportService:
@@ -145,7 +150,8 @@ class MonthlyReportService:
         cur = _result_dict(await exp._build_period_result(first, end, tenant_id, month_label(year, month)))
         prv = _result_dict(await exp._build_period_result(pfirst, plast, tenant_id, month_label(py, pm)))
         from app.services.gift_service import is_admin_user
-        if not is_admin_user(user):                  # quem não é admin não vê brinde: o custo entra nas despesas
+        sees_accounts = is_admin_user(user)          # Financeiro (saldo das contas, extrato, contas a pagar) é só do administrador
+        if not sees_accounts:                        # quem não é admin não vê brinde: o custo entra nas despesas
             for r in (cur, prv):
                 r["expenses"] = round(r["expenses"] + r["gifts"] + r["vouchers"], 2)
                 r["gifts"] = 0.0
@@ -176,14 +182,20 @@ class MonthlyReportService:
             "received_in_month": float(sum(received.values(), Decimal(0))),
         }
         fin_svc = FinanceService(self.db)
-        pays = await fin_svc.list_payables(tenant_id)
-        to_pay = {"open_total": pays["open_total"], "overdue_total": pays["overdue_total"], "overdue_count": pays["overdue_count"]}
+        if sees_accounts:
+            pays = await fin_svc.list_payables(tenant_id)
+            to_pay: Dict[str, Any] = {"open_total": pays["open_total"], "overdue_total": pays["overdue_total"], "overdue_count": pays["overdue_count"]}
+        else:                                        # mesma forma, sem os valores: o app e o PDF escondem as linhas por `admin_only`
+            to_pay = {"open_total": 0.0, "overdue_total": 0.0, "overdue_count": 0, "admin_only": True}
 
         # financeiro: dinheiro nas contas (só depois da implantação)
         store = await self.db.get(Store, tenant_id)
         started = bool(store and store.finance_start_date)
         finance: Dict[str, Any] = {"started": started}
-        if started:
+        if not sees_accounts:
+            finance.update({"admin_only": True, "unavailable": "O dinheiro das contas é só do administrador da loja.", "check_ok": True,
+                            "expenses_without_account": {"count": 0, "amount": 0.0}})
+        elif started:
             try:
                 comp = await MonthClosingService(self.db).get(tenant_id, year, month)
                 finance.update({
@@ -198,7 +210,7 @@ class MonthlyReportService:
                                 "expenses_without_account": {"count": 0, "amount": 0.0}})
 
         projection = None
-        if started:
+        if started and sees_accounts:
             projection = await fin_svc.projection(tenant_id)
 
         # estoque de hoje e giro (mesma conta do cartão Saúde do Estoque do início)
@@ -208,7 +220,7 @@ class MonthlyReportService:
         st = health.get("sell_through", {}) if isinstance(health, dict) else {}
         stock.update({
             "sold_net": st.get("total_sold", 0), "received": st.get("total_received", 0), "turnover_pct": st.get("rate", 0),
-            "other_out": st.get("other_out", 0),
+            "other_out": st.get("other_out", 0), "with_customer": st.get("with_customer", 0),
             "avg_margin": (health.get("roi", {}) or {}).get("avg_margin", 0),
             "stagnant_units": (health.get("stagnant", {}) or {}).get("units", 0),
         })

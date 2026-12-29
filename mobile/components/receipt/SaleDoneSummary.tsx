@@ -65,9 +65,9 @@ export default function SaleDoneSummary({ sale, gifts = [] }: Props) {
       </View>
 
       <Pressable style={styles.toggle} onPress={() => setOpen((v) => !v)} accessibilityRole="button"
-        accessibilityLabel={open ? 'Esconder os itens' : `Ver os ${sale.items.length} itens`}>
+        accessibilityLabel={open ? 'Esconder os itens' : sale.items.length === 1 ? 'Ver o item' : `Ver os ${sale.items.length} itens`}>
         <Text style={[styles.toggleText, { color: brand.primary }]}>
-          {open ? 'Esconder os itens' : `Ver os ${sale.items.length} ${sale.items.length === 1 ? 'item' : 'itens'}`}
+          {open ? 'Esconder os itens' : sale.items.length === 1 ? 'Ver o item' : `Ver os ${sale.items.length} itens`}
         </Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={brand.primary} />
       </Pressable>

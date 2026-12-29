@@ -4,6 +4,7 @@
  */
 
 import { api } from './api';
+import { errorStatus } from '@/utils/friendlyError';
 
 export interface PaymentDiscount {
   id: number;
@@ -42,7 +43,7 @@ export const getDiscountByMethod = async (paymentMethod: string): Promise<Paymen
     const response = await api.get(`/payment-discounts/method/${paymentMethod}`);
     return response.data;
   } catch (error: any) {
-    if (error.response?.status === 404) {
+    if (errorStatus(error) === 404) {
       return null; // Sem desconto configurado
     }
     throw error;
@@ -71,7 +72,7 @@ export const calculateDiscount = async (
 export const createPaymentDiscount = async (data: {
   payment_method: string;
   discount_percentage: number;
-  description?: string;
+  description?: string | null;
   is_active?: boolean;
 }): Promise<PaymentDiscount> => {
   const response = await api.post('/payment-discounts/', data);

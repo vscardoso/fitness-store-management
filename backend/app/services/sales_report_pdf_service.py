@@ -32,6 +32,7 @@ PAYMENTS = {
     "on_account": "Crediário",
     "loyalty_points": "Pontos",
     "voucher": "Vale-compras",
+    "exchange_credit": "Peça devolvida na troca",
 }
 
 
@@ -132,7 +133,7 @@ def build_sales_report_pdf(report: Any) -> bytes:
         total = p["total"] if isinstance(p, dict) else p.total
         count = p["count"] if isinstance(p, dict) else p.count
         pct = p["percentage"] if isinstance(p, dict) else p.percentage
-        pay.append([PAYMENTS.get(m, m), str(count), brl(total), f"{float(pct or 0):.1f}%"])
+        pay.append([PAYMENTS.get(m, m), str(count) if count else "", brl(total), f"{float(pct or 0):.1f}%"])
     if len(pay) == 1:
         pay.append(["Nenhuma venda no período", "", "", ""])
     story += [grid(pay, [70 * mm, 25 * mm, 40 * mm, 20 * mm], [1, 2, 3]), Spacer(1, 8 * mm), Paragraph("Produtos mais vendidos", h2)]

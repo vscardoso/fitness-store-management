@@ -28,7 +28,7 @@ import { createCategory } from '@/services/categoryService';
 import { addStoreSize, getStoreSizes } from '@/services/sizeService';
 import { getPurchaseChoices, getStockEntryById } from '@/services/stockEntryService';
 import ScreenLoader from '@/components/ui/ScreenLoader';
-import { getFinanceOverview } from '@/services/financeService';
+import { useFinanceAccounts } from '@/hooks/useFinanceAccounts';
 import { uploadProductImageWithFallback } from '@/services/uploadService';
 import { SCAN_PHASE_TEXT, scanPercent, type ScanPhase } from '@/utils/scanProgress';
 import { shrinkImageForScan } from '@/utils/shrinkImage';
@@ -55,10 +55,11 @@ import { plural } from '@/utils/plural';
 import { splitPurchase } from '@/utils/purchaseSplit';
 import { clearReceiveDraft, loadReceiveDraft, saveReceiveDraft } from '@/utils/receiveDraftStore';
 import {
-  buildPayload, paymentFields, discountTotal, emptyDraft, extraPerPiece, groupsBySupplier, itemPieces, matchesName, norm, removeItem, similarByTypo,
+  buildPayload, paymentFields, discountTotal, emptyDraft, extraSentence, groupsBySupplier, itemPieces, matchesName, norm, removeItem, similarByTypo,
   supplierKey, totals, upsertItem, type ReceiveDraft, type ReceiveItem, type SupplierRef,
 } from '@/utils/receivePurchase';
 import type { ProductGrouped, StockEntry, SupplierProduct } from '@/types';
+import { errorStatus } from '@/utils/friendlyError';
 
 type Step = 'home' | 'review' | 'done';
 type Picker = { target: 'purchase' | 'piece'; after?: (s: SupplierRef) => void } | null;
@@ -185,7 +186,7 @@ function ReceberCompra() {
     setTarget((todays.find((c) => c.same) ?? todays[0]).e);                  // a de hoje do mesmo fornecedor; sem ela, a mais recente de hoje
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, entryChoices, draft?.date]);
-  const { data: finance } = useQuery({ queryKey: ['finance'], queryFn: getFinanceOverview });
+  const { data: finance } = useFinanceAccounts();
   const targetAcc = target?.paid_account_id ? finance?.accounts.find((a) => a.id === target.paid_account_id) : undefined;
   const gavetaAcc = finance?.accounts.find((a) => a.kind === 'cash');
   const canCashFirst = !!target && targetAcc?.kind === 'bank' && !!gavetaAcc;
@@ -223,7 +224,7 @@ function ReceberCompra() {
       queryClient.invalidateQueries({ queryKey: ['categories'] });
       return { id: created.id, name: created.name };
     } catch (e: any) {
-      const status = e?.status ?? e?.response?.status;
+      const status = errorStatus(e);
       throw new Error(status === 403 ? 'Só administrador ou gerente cria categoria nova. Escolha uma da lista ou peça a quem administra.' : (parseApiError(e) || 'Não consegui criar a categoria. Tente de novo.'));
     }
   };
@@ -578,7 +579,6 @@ function ReceberCompra() {
   // ════════════════════════════ revisão ════════════════════════════
   if (step === 'review') {
     const groups = groupsBySupplier(draft);
-    const extra = extraPerPiece(draft);
     return (
       <View style={styles.container}>
         <PageHeader title="Concluir compra" subtitle={`${groups.length} fornecedor${groups.length === 1 ? '' : 'es'}`} showBackButton onBack={() => setStep('home')} backFallback="/(tabs)/more" />
@@ -658,7 +658,7 @@ function ReceberCompra() {
               onChangeText={(v) => { const m = moneyInput(v); setFreightText(m); setDraft((d) => (d ? { ...d, freight: parseMoneyBr(m) ?? 0 } : d)); }} />
             <Text style={styles.muted}>
               {draft.freight > 0 || discountTotal(draft) > 0
-                ? `O custo real de cada peça ${extra >= 0 ? 'sobe' : 'cai'} ${formatCurrency(Math.abs(extra))} (rateado ${t.pieces === 1 ? 'na 1 peça' : `nas ${t.pieces} peças`}).`
+                ? extraSentence(draft, formatCurrency, target?.total_quantity ?? 0)
                 : 'Passagem, alimentação, frete, embalagem: entram no custo de cada peça. Sem despesas nem desconto, o custo fica como digitado.'}
             </Text>
           </View>

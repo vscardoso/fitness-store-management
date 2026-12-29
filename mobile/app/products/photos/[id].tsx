@@ -51,6 +51,7 @@ import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 import { DESKTOP_CONTENT_MAX } from '@/hooks/useLayout';
 import LoadedImage from '@/components/ui/LoadedImage';
 import ScreenLoader from '@/components/ui/ScreenLoader';
+import { parseApiError } from '@/utils/apiError';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -262,6 +263,13 @@ export default function VariantPhotosScreen() {
   const [uploadingProduct, setUploadingProduct] = useState(false);
   // undefined = usa dado do servidor; string = URI local otimista; null = excluída localmente
 
+  // "Toque para trocar" troca: a foto que estava à vista sai depois que a nova já é a capa. Antes ela ficava escondida e
+  // voltava quando a nova era excluída. Se a exclusão falhar, a troca vale do mesmo jeito.
+  const removeReplaced = useCallback(async (old: ProductMedia | null | undefined, fresh: ProductMedia) => {
+    if (!old || old.id === fresh.id) return;
+    try { await deleteProductMedia(productId, old.id); } catch { /* a foto nova já é a capa */ }
+  }, [productId]);
+
   const pickAndUploadProduct = useCallback(async () => {
     setOpeningPicker('product');
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -282,20 +290,22 @@ export default function VariantPhotosScreen() {
     setLocalProductPhotoOverride(uri);
     setUploadingProduct(true);
     try {
+      const old = productCoverMedia;
       const newMedia = await uploadProductMediaWithFallback(productId, uri);
       // Se não é a primeira foto, promover como capa para atualizar product.image_url no servidor
       if (!newMedia.is_cover) {
         await setProductMediaAsCover(productId, newMedia.id);
       }
+      await removeReplaced(old, newMedia);
       await invalidateProductQueries();
     } catch (err: any) {
       setLocalProductPhotoOverride(undefined);
-      setUploadErrorDialog({ visible: true, message: err?.response?.data?.detail ?? 'Não foi possível salvar a foto.' });
+      setUploadErrorDialog({ visible: true, message: parseApiError(err) });
     } finally {
       setLocalProductPhotoOverride(undefined);
       setUploadingProduct(false);
     }
-  }, [productId, invalidateProductQueries]);
+  }, [productId, invalidateProductQueries, removeReplaced, productCoverMedia]);
 
   const deleteProductLevelPhoto = useCallback(async () => {
     if (!productCoverMedia) return;
@@ -339,20 +349,22 @@ export default function VariantPhotosScreen() {
       setUploading((prev) => ({ ...prev, [variant.id]: true }));
 
       try {
+        const old = variantCoverMap.get(variant.id);
         const newMedia = await uploadProductMediaWithFallback(productId, uri, variant.id);
         if (!newMedia.is_cover) {
           await setProductMediaAsCover(productId, newMedia.id);
         }
+        await removeReplaced(old, newMedia);
         setLocalPhotos((prev) => { const n = { ...prev }; delete n[variant.id]; return n; });
         await invalidateProductQueries();
       } catch (err: any) {
-        setUploadErrorDialog({ visible: true, message: err?.response?.data?.detail ?? 'Não foi possível salvar a foto.' });
+        setUploadErrorDialog({ visible: true, message: parseApiError(err) });
         setLocalPhotos((prev) => { const n = { ...prev }; delete n[variant.id]; return n; });
       } finally {
         setUploading((prev) => ({ ...prev, [variant.id]: false }));
       }
     },
-    [productId, invalidateProductQueries]
+    [productId, invalidateProductQueries, removeReplaced, variantCoverMap]
   );
 
   const photoForVariant = (v: ProductVariant): string | null => {
@@ -377,7 +389,7 @@ export default function VariantPhotosScreen() {
       await assignMainPhotoToVariant(productId, variant.id);
       await invalidateProductQueries();
     } catch (err: any) {
-      setUploadErrorDialog({ visible: true, message: err?.response?.data?.detail ?? 'Não foi possível passar a foto para esta cor.' });
+      setUploadErrorDialog({ visible: true, message: parseApiError(err) });
     } finally {
       setAssigning(null);
     }
@@ -515,8 +527,8 @@ export default function VariantPhotosScreen() {
                 <Text style={styles.productStatLabel}>foto</Text>
               </View>
               <View style={styles.productStatChip}>
-                <Text style={styles.productStatValue}>—</Text>
-                <Text style={styles.productStatLabel}>variações</Text>
+                <Text style={styles.productStatValue}>{activeVariants.length}</Text>
+                <Text style={styles.productStatLabel}>{activeVariants.length === 1 ? 'variação' : 'variações'}</Text>
               </View>
             </View>
           )}

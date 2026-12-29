@@ -29,6 +29,8 @@ export interface CashSession {
   opening_amount: number;
   cash_sales: number;
   cash_refunds: number;
+  /** Crediário recebido em dinheiro no turno: já está dentro do esperado */
+  receivables_cash?: number;
   supplies: number;
   withdrawals: number;
   expected_amount: number;

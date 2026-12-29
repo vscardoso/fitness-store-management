@@ -20,6 +20,7 @@ import { Colors, theme } from '@/constants/Colors';
 import { useBrandingColors } from '@/store/brandingStore';
 import { createPrinter } from '@/services/printService';
 import type { ConnectionType, LabelPrinterCreate } from '@/types/printer';
+import { parseApiError } from '@/utils/apiError';
 
 const CONNECTION_OPTIONS: { value: ConnectionType; label: string; description: string }[] = [
   { value: 'ethernet', label: 'Ethernet (TCP/IP)', description: 'Conexão via rede — porta 9100' },
@@ -84,7 +85,7 @@ export default function NewPrinterScreen() {
       Alert.alert('Impressora cadastrada', 'Use o botão Testar para verificar a conexão.');
       router.back();
     },
-    onError: (e: any) => Alert.alert('Erro', e.response?.data?.detail ?? e.message),
+    onError: (e: any) => Alert.alert('Erro', parseApiError(e)),
   });
 
   const handleSave = () => {

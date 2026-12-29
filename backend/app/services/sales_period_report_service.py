@@ -37,7 +37,8 @@ async def period_report(db: AsyncSession, tenant_id: int, start_date: date, end_
         "period_days": days,
         "total_sales": revenue,
         "sales_count": len(sales),
-        "active_sales_count": totals.sales_count + totals.exchange_sales_count,
+        "active_sales_count": totals.sales_count,            # troca não é venda nova (mesma regra do Início e de Vendas)
+        "exchange_sales_count": totals.exchange_sales_count,
         "cancelled_sales_count": cancelled,
         "average_ticket": totals.average_ticket,
         "daily_average": revenue / days if days > 0 else 0.0,

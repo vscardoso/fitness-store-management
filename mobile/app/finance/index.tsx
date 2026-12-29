@@ -35,6 +35,7 @@ import ScreenLoader from '@/components/ui/ScreenLoader';
 import { FitText } from '@/components/ui/PriceDisplay';
 import { ACCOUNT_GAP, accountColumns, accountTileWidth } from '@/utils/accountGrid';
 import { accountHint as accountHintText, hintForSpeech } from '@/utils/accountHint';
+import { plural, pluralWord } from '@/utils/plural';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -162,12 +163,12 @@ export default function FinanceHomeScreen() {
         </View>
       )}
       {approvalsForMe > 0 && (
-        <TodoRow title="Pedido para mexer no saldo do banco" note={`${approvalsForMe} pedido(s) esperando o seu voto`}
+        <TodoRow title="Pedido para mexer no saldo do banco" note={`${plural(approvalsForMe, 'pedido', 'pedidos')} esperando o seu voto`}
           action="Ver pedidos" onPress={() => go('/finance/approvals')} />
       )}
       {!!pending && pending.count > 0 && (
         <>
-          <TodoRow title="Compras sem conta" note={`${pending.count} compra(s), ${formatCurrency(pending.total)}, ainda não saíram de nenhuma conta`}
+          <TodoRow title="Compras sem conta" note={`${plural(pending.count, 'compra', 'compras')}, ${formatCurrency(pending.total)}, ainda não ${pluralWord(pending.count, 'saiu', 'saíram')} de nenhuma conta`}
             action="Descontar" open={openTodo === 'purchases'} onPress={() => setOpenTodo(openTodo === 'purchases' ? null : 'purchases')} />
           {openTodo === 'purchases' && <PendingPurchasesCard pending={pending} />}
         </>
@@ -183,7 +184,7 @@ export default function FinanceHomeScreen() {
         <TodoRow title="Crediário vencido" note={`${formatCurrency(p.fiado_overdue)} de clientes que já passaram do prazo`} action="Receber" onPress={() => go('/finance/receivables')} />
       )}
       {payOverdue && payables && (
-        <TodoRow title="Despesa vencida" note={`${payables.overdue_count} conta(s), ${formatCurrency(payables.overdue_total)}`} action="Pagar" onPress={() => go('/finance/payables')} />
+        <TodoRow title="Despesa vencida" note={`${plural(payables.overdue_count, 'conta', 'contas')}, ${formatCurrency(payables.overdue_total)}`} action="Pagar" onPress={() => go('/finance/payables')} />
       )}
     </View>
   );
@@ -199,7 +200,7 @@ export default function FinanceHomeScreen() {
             note={fiadoOverdue ? `a receber · ${formatCurrency(p!.fiado_overdue)} vencido` : 'a receber'} warn={fiadoOverdue} />
           <Tile icon="receipt-outline" color={Colors.light.error} title="Despesas" onPress={() => go('/(tabs)/expenses')}
             value={payables ? formatCurrency(payables.open_total) : undefined}
-            note={payOverdue ? `a pagar · ${payables!.overdue_count} vencida(s)` : 'a pagar'} warn={payOverdue} />
+            note={payOverdue ? `a pagar · ${plural(payables!.overdue_count, 'vencida', 'vencidas')}` : 'a pagar'} warn={payOverdue} />
           <Tile icon="swap-vertical-outline" color={Colors.light.info} title="Retiradas e empréstimos" note="sócia, empréstimo, fatura do cartão" onPress={() => go('/finance/entries')} />
           <Tile icon="warning-outline" color={Colors.light.errorDark} title="Prejuízos" note="perdas de estoque" onPress={() => go('/(tabs)/stock-losses')} />
           <Tile icon="shield-checkmark-outline" color={Colors.light.warningDark} title="Pedidos de aprovação"

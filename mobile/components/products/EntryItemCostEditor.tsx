@@ -126,7 +126,7 @@ export default function EntryItemCostEditor({
       quantity_received: qty,
       unit_cost: unitCost,
       sell_price: sellPrice,
-      notes: showNotes ? (notes.trim() || undefined) : undefined,
+      notes: showNotes ? notes.trim() : undefined,
     });
   };
 
