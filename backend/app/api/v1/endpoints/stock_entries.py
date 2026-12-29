@@ -1091,7 +1091,7 @@ async def check_entry_has_sales(
 async def list_removals(
     start_date: Optional[date] = Query(None, description="Dia inicial (fuso do Brasil)"),
     end_date: Optional[date] = Query(None, description="Dia final (fuso do Brasil)"),
-    reason: Optional[str] = Query(None, description="baixa_conferencia, variacao_excluida, produto_excluido, entrada_excluida, ajuste_estoque, baixa_sem_registro"),
+    reason: Optional[str] = Query(None, description="baixa_conferencia, perda, variacao_excluida, produto_excluido, entrada_excluida, ajuste_estoque, baixa_sem_registro"),
     entry_id: Optional[int] = Query(None),
     limit: int = Query(50, ge=1, le=200),
     skip: int = Query(0, ge=0),

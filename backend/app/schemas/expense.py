@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Optional, List
 
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # ─────────────────────────────────────────────
@@ -71,6 +71,17 @@ class ExpenseCreate(ExpenseBase):
     pass
 
 
+class StockLossCreate(BaseModel):
+    """Peça perdida ou estragada: vira gasto da loja e sai do estoque (`take_from_stock=False` quando ela já tinha saído)."""
+    product_id: int
+    variant_id: Optional[int] = None        # obrigatória quando a peça tem mais de uma cor ou tamanho
+    quantity: int = Field(ge=1, le=9999)
+    unit_cost: Decimal = Field(gt=0, le=Decimal("999999.99"))
+    expense_date: date
+    notes: Optional[str] = Field(None, max_length=1000)
+    take_from_stock: bool = True
+
+
 class ExpenseUpdate(BaseModel):
     amount: Optional[Decimal] = None
     description: Optional[str] = None
@@ -101,6 +112,8 @@ class ExpenseResponse(ExpenseBase):
     pending_approval: Optional[ExpensePendingApproval] = None
     # código do lote (entrada) a que a despesa pertence, para a lista dizer "Lote BRÁS-12/12" em vez de só "de um lote"
     stock_entry_code: Optional[str] = None
+    # prejuízo: quantas peças voltam ao estoque se o lançamento for desfeito (só no GET de uma despesa; nulo nas outras)
+    stock_pieces_out: Optional[int] = None
 
     model_config = {"from_attributes": True}
 

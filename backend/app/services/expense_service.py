@@ -129,6 +129,21 @@ class ExpenseService:
             limit=limit,
         )
 
+    async def stock_loss_category_id(self, tenant_id: Optional[int]) -> Optional[int]:
+        """Categoria "Perdas de Estoque" que vale para a loja (a dela, se tiver; senão a padrão)."""
+        await self.ensure_default_categories(tenant_id)
+        stmt = (
+            select(ExpenseCategory.id)
+            .where(ExpenseCategory.is_active == True, ExpenseCategory.name == self.STOCK_LOSS_CATEGORY_NAME)  # noqa: E712
+            .order_by(ExpenseCategory.tenant_id.is_not(None).desc(), ExpenseCategory.id)
+            .limit(1)
+        )
+        if tenant_id is not None:
+            stmt = stmt.where((ExpenseCategory.tenant_id == tenant_id) | (ExpenseCategory.tenant_id.is_(None)))
+        else:
+            stmt = stmt.where(ExpenseCategory.tenant_id.is_(None))
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
     async def list_stock_losses(
         self,
         *,
@@ -138,25 +153,7 @@ class ExpenseService:
         skip: int = 0,
         limit: int = 100,
     ) -> List[Expense]:
-        await self.ensure_default_categories(tenant_id)
-
-        category_stmt = (
-            select(ExpenseCategory.id)
-            .where(
-                ExpenseCategory.is_active == True,
-                ExpenseCategory.name == self.STOCK_LOSS_CATEGORY_NAME,
-            )
-            .order_by(ExpenseCategory.tenant_id.is_not(None).desc())
-        )
-        if tenant_id is not None:
-            category_stmt = category_stmt.where(
-                (ExpenseCategory.tenant_id == tenant_id) | (ExpenseCategory.tenant_id.is_(None))
-            )
-        else:
-            category_stmt = category_stmt.where(ExpenseCategory.tenant_id.is_(None))
-
-        category_result = await self.db.execute(category_stmt)
-        category_id = category_result.scalar_one_or_none()
+        category_id = await self.stock_loss_category_id(tenant_id)
         if category_id is None:
             return []
 
@@ -388,7 +385,10 @@ class ExpenseService:
         self,
         expense_id: int,
         tenant_id: Optional[int] = None,
+        user_id: Optional[int] = None,
     ) -> bool:
+        """Apaga a despesa. Se era prejuízo de peça, a peça volta ao estoque na mesma gravação."""
+        from app.services.stock_loss_service import StockLossService
         exp = await _exp_repo.get(self.db, expense_id, tenant_id=tenant_id)
         if not exp:
             return False
@@ -396,6 +396,7 @@ class ExpenseService:
             raise ValueError("Esta despesa veio de uma conta paga: desfaça o pagamento em Despesas a pagar.")
         if exp.account_id:
             await self._ensure_open(tenant_id, exp.expense_date)
+        await StockLossService(self.db).give_back(exp, user_id=user_id)
         exp.is_active = False
         await self.db.flush()
         await self._reallocate({exp.stock_entry_id}, tenant_id)

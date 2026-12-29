@@ -27,9 +27,23 @@ export interface Expense {
   /** Quem lançou (nome na hora do lançamento; vazio nas antigas). */
   created_by_name?: string | null;
   /** Pedido de apagar ou mudar esperando aprovação dos administradores (despesa paga por banco). */
+  /** Prejuízo: peças que voltam ao estoque se ele for desfeito (só ao abrir um lançamento). */
+  stock_pieces_out?: number | null;
   pending_approval?: {
     id: number; kind: 'delete' | 'update'; requested_by_name?: string | null; approved_count: number; required_count: number;
   } | null;
+}
+
+/** Prejuízo de peça (POST /expenses/stock-losses). */
+export interface StockLossCreate {
+  product_id: number;
+  variant_id?: number | null;
+  quantity: number;
+  unit_cost: number;
+  expense_date: string;
+  notes?: string | null;
+  /** false = a peça já tinha saído do estoque (ex.: baixa na Conferência): lança só o gasto. */
+  take_from_stock: boolean;
 }
 
 /** Resumo do período calculado no servidor (GET /expenses/summary): a tela não soma a lista. */

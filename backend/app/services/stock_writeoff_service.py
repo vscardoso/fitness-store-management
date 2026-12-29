@@ -84,9 +84,10 @@ class StockWriteoffService:
                     d["variation_deleted"] = True
 
     async def write_off(self, *, tenant_id: int, user_id: int | None, reason: str, note: str | None,
-                        merged: Dict[int, int], label: str, ledger_reason: str = "baixa_conferencia") -> List[Dict[str, Any]]:
+                        merged: Dict[int, int], label: str, ledger_reason: str = "baixa_conferencia",
+                        ref: str | None = None) -> List[Dict[str, Any]]:
         """Baixa FIFO (da entrada mais antiga) com movimento de estoque e motivo. Não faz commit: quem chama decide.
-        Usada pela conferência e pela exclusão de variação com peças (motivo 'ajuste')."""
+        Usada pela conferência, pela exclusão de variação com peças (motivo 'ajuste') e pelo prejuízo (`ref` = a despesa)."""
         moves: Dict[int, int] = {}  # product_id -> total baixado
         done: List[Dict[str, Any]] = []
         for variant_id, qty in merged.items():
@@ -104,7 +105,7 @@ class StockWriteoffService:
                 if left <= 0:
                     break
                 take = min(item.quantity_remaining, left)
-                with stock_reason(ledger_reason, user_id=user_id, ref=f"variant:{variant_id}",
+                with stock_reason(ledger_reason, user_id=user_id, ref=ref or f"variant:{variant_id}",
                                   note=f"{reason}" + (f": {note.strip()}" if note and note.strip() else "")):
                     ok = await self.items.decrease_quantity(self.db, item.id, take)
                 if not ok:
@@ -125,7 +126,7 @@ class StockWriteoffService:
             inv.quantity = after
             mv = InventoryMovement(
                 movement_type=REASONS[reason], quantity_before=before, quantity_change=after - before,
-                quantity_after=after, reference_id=f"conferencia:{user_id}" if user_id else "conferencia", notes=text, inventory_id=inv.id,
+                quantity_after=after, reference_id=ref or (f"conferencia:{user_id}" if user_id else "conferencia"), notes=text, inventory_id=inv.id,
             )
             mv.tenant_id = tenant_id
             self.db.add(mv)

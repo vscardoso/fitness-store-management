@@ -1,15 +1,19 @@
 /**
  * Detalhe do prejuízo. No alto, o que se perdeu e quanto custou; abaixo, só os dados que o lançamento realmente tem
  * (peças, custo de cada uma, cliente e item do envio, SKU) e a observação de quem lançou, sem os códigos técnicos.
+ * No fim, desfazer (só administrador): a peça apareceu, então o gasto some e ela volta ao estoque.
  */
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { View, StyleSheet, ScrollView, Text } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import PageHeader from '@/components/layout/PageHeader';
 import EmptyState from '@/components/ui/EmptyState';
-import { getExpense } from '@/services/expenseService';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import AppButton from '@/components/ui/AppButton';
+import { useAuth } from '@/hooks/useAuth';
+import { deleteExpense, getExpense } from '@/services/expenseService';
 import { Colors, theme, VALUE_COLORS } from '@/constants/Colors';
 import { formatCurrency } from '@/utils/format';
 import { Money } from '@/components/ui/PriceDisplay';
@@ -17,11 +21,18 @@ import ScreenLoader from '@/components/ui/ScreenLoader';
 import { goBackOr } from '@/utils/navBack';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import { lossProductName, parseStockLoss } from '@/utils/stockLossNotes';
+import { undoLossEffect } from '@/utils/stockLossForm';
+import { isAdminRole } from '@/utils/roles';
+import { plural } from '@/utils/plural';
 
 export default function StockLossDetailScreen() {
   const router = useRouter();
   const desktopContent = useDesktopContentStyle();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const [confirmUndo, setConfirmUndo] = useState(false);
+  const [undoError, setUndoError] = useState('');
 
   const expenseId = id ? Number(id) : NaN;
   const isValidId = !Number.isNaN(expenseId) && expenseId > 0;
@@ -35,6 +46,20 @@ export default function StockLossDetailScreen() {
   const handleBack = useCallback(() => {
     goBackOr(router, '/(tabs)/stock-losses');
   }, [router]);
+
+  const undo = useMutation({
+    mutationFn: () => deleteExpense(expenseId),
+    onSuccess: () => {
+      setConfirmUndo(false);
+      // tudo (despesas, estoque, resultado), menos este lançamento: ele já não existe e a tela ainda aberta pediria de novo (404)
+      queryClient.invalidateQueries({ predicate: (q) => !(q.queryKey[0] === 'stock-loss-detail' && q.queryKey[1] === expenseId) });
+      handleBack();
+    },
+    onError: (e: unknown) => {
+      setConfirmUndo(false);
+      setUndoError(e instanceof Error ? e.message : 'Não foi possível desfazer este prejuízo.');
+    },
+  });
 
   if (isLoading) {
     return (
@@ -57,13 +82,16 @@ export default function StockLossDetailScreen() {
 
   const info = parseStockLoss(data.notes);
   const unitCost = typeof info.unitCost === 'number' ? formatCurrency(info.unitCost) : info.unitCost;
+  const piecesOut = Number(data.stock_pieces_out ?? 0);
   // só as linhas que o lançamento tem (nada de "-" no lugar do que não existe)
   const facts: { label: string; value: string }[] = [
     info.quantity ? { label: 'Peças perdidas', value: info.quantity } : null,
     unitCost ? { label: 'Custo de cada peça', value: unitCost } : null,
     info.customer ? { label: 'Cliente', value: info.customer } : null,
     info.shipmentItem ? { label: 'Item do envio', value: info.shipmentItem } : null,
+    info.variant ? { label: 'Cor e tamanho', value: info.variant } : null,
     info.sku ? { label: 'SKU', value: info.sku } : null,
+    piecesOut > 0 ? { label: 'Saiu do estoque', value: plural(piecesOut, 'peça', 'peças') } : null,
   ].filter((x): x is { label: string; value: string } => !!x);
 
   return (
@@ -103,7 +131,42 @@ export default function StockLossDetailScreen() {
             <Text style={styles.observationText}>{info.observation}</Text>
           </View>
         )}
+
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>A peça apareceu ou foi engano?</Text>
+          {isAdminRole(user?.role) ? (
+            <>
+              <Text style={[styles.observationText, styles.undoText]}>{undoLossEffect(piecesOut, formatCurrency(Number(data.amount)))}</Text>
+              <AppButton variant="outlined" size="md" icon="arrow-undo-outline" label="Desfazer prejuízo" onPress={() => setConfirmUndo(true)} loading={undo.isPending} />
+            </>
+          ) : (
+            <Text style={styles.observationText}>Peça ao administrador da loja para desfazer este prejuízo.</Text>
+          )}
+        </View>
       </ScrollView>
+
+      <ConfirmDialog
+        visible={confirmUndo}
+        type="warning"
+        icon="arrow-undo-outline"
+        title="Desfazer prejuízo"
+        message={undoLossEffect(piecesOut, formatCurrency(Number(data.amount)))}
+        confirmText="Desfazer"
+        cancelText="Cancelar"
+        loading={undo.isPending}
+        onConfirm={() => undo.mutate()}
+        onCancel={() => setConfirmUndo(false)}
+      />
+      <ConfirmDialog
+        visible={!!undoError}
+        type="danger"
+        title="Atenção"
+        message={undoError}
+        confirmText="OK"
+        cancelText=""
+        onConfirm={() => setUndoError('')}
+        onCancel={() => setUndoError('')}
+      />
     </View>
   );
 }
@@ -136,5 +199,6 @@ const styles = StyleSheet.create({
   },
   kvLabel: { fontSize: theme.fontSize.md, color: Colors.light.textSecondary },
   kvValue: { fontSize: theme.fontSize.md, color: Colors.light.text, fontWeight: theme.fontWeight.bold, maxWidth: '56%', textAlign: 'right' },
+  undoText: { marginBottom: theme.spacing.sm },
   observationText: { fontSize: theme.fontSize.md, color: Colors.light.text, lineHeight: 20 },
 });

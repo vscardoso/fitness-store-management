@@ -207,10 +207,10 @@ async def removals(
     db: AsyncSession, tenant_id: int, *, start_date=None, end_date=None, reason: str | None = None,
     entry_id: int | None = None, limit: int = 50, skip: int = 0,
 ) -> Dict[str, Any]:
-    """Tudo que saiu do estoque SEM ser venda (baixa, exclusão, ajuste), de todas as entradas da loja, vindo do livro
+    """Tudo que saiu do estoque SEM ser venda (baixa, prejuízo, exclusão, ajuste), de todas as entradas da loja, vindo do livro
     `entry_item_events` (delta < 0, motivos de REMOVAL_REASONS). Totais valem para o filtro inteiro, não só para a página.
     Custo = custo posto (mercadoria + rateio) x peças. `baixa_sem_registro` volta sem data (a do backfill engana)."""
-    from sqlalchemy import case, func
+    from sqlalchemy import case, func, or_
     from sqlalchemy.orm import selectinload
     from app.core.timezone import br_day_end_utc, br_day_start_utc
     from app.models.product_variant import ProductVariant
@@ -219,6 +219,9 @@ async def removals(
 
     E = EntryItemEvent
     conds = [E.tenant_id == tenant_id, E.reason.in_(REMOVAL_REASONS), E.delta < 0, EntryItem.tenant_id == tenant_id]
+    # prejuízo desfeito: a peça voltou ao estoque, então não é mais uma saída
+    undone = select(E.ref).where(E.tenant_id == tenant_id, E.reason == "perda_volta", E.ref.is_not(None))
+    conds.append(or_(E.reason != "perda", E.ref.not_in(undone)))
     if reason:
         conds.append(E.reason == reason)
     if entry_id is not None:

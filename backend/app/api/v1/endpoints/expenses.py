@@ -21,9 +21,11 @@ from app.schemas.expense import (
     ExpenseUpdate,
     LotEffectResponse,
     MonthlyResultResponse,
+    StockLossCreate,
 )
 from app.services.finance_service import FinanceConflict, FinanceError, FinanceNotFound
 from app.services.expense_service import ExpenseService
+from app.services.stock_loss_service import StockLossService
 from app.core.timezone import today_brazil
 
 async def _gate_bank(db, tenant_id, user, op, key, data, reason):
@@ -252,6 +254,29 @@ async def list_stock_losses(
     )
 
 
+@router.post("/stock-losses", response_model=ExpenseResponse, status_code=status.HTTP_201_CREATED,
+             summary="Registrar prejuízo de peça (gasto da loja e saída do estoque juntos)")
+async def create_stock_loss(
+    data: StockLossCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    tenant_id: int = Depends(get_current_tenant_id),
+):
+    svc = StockLossService(db)
+    try:
+        created = await svc.register(tenant_id, data, user_id=current_user.id,
+                                     user_name=getattr(current_user, "full_name", None) or getattr(current_user, "email", None))
+    except ValueError as e:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        await db.rollback()
+        raise
+    exp = await ExpenseService(db).get_expense(created.id, tenant_id)
+    exp.stock_pieces_out = await svc.pieces_out(exp)
+    return exp
+
+
 @router.post("", response_model=ExpenseResponse, status_code=status.HTTP_201_CREATED)
 async def create_expense(
     data: ExpenseCreate,
@@ -285,6 +310,7 @@ async def get_expense(
         raise HTTPException(status_code=404, detail="Despesa não encontrada")
     await svc.attach_pending_approvals([exp], tenant_id)
     await svc.attach_entry_codes([exp])
+    exp.stock_pieces_out = await StockLossService(db).pieces_out(exp)
     return exp
 
 
@@ -333,7 +359,7 @@ async def delete_expense(
         held = await _gate_bank(db, tenant_id, current_user, "expense_delete", expense_id, {}, reason)
         if held is not None:
             return held
-        ok = await svc.delete_expense(expense_id, tenant_id)
+        ok = await svc.delete_expense(expense_id, tenant_id, user_id=current_user.id)
     except FinanceNotFound as e:
         await db.rollback()
         raise HTTPException(status_code=404, detail=str(e))
@@ -344,6 +370,7 @@ async def delete_expense(
         await db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
     except ValueError as e:
+        await db.rollback()
         raise HTTPException(status_code=409, detail=str(e))
     if not ok:
         raise HTTPException(status_code=404, detail="Despesa não encontrada")

@@ -148,7 +148,7 @@ export async function getEntryTracking(id: number): Promise<EntryTracking> {
 }
 
 export type RemovalReason =
-  | 'baixa_conferencia' | 'variacao_excluida' | 'produto_excluido' | 'entrada_excluida' | 'ajuste_estoque' | 'baixa_sem_registro';
+  | 'baixa_conferencia' | 'perda' | 'variacao_excluida' | 'produto_excluido' | 'entrada_excluida' | 'ajuste_estoque' | 'baixa_sem_registro';
 
 export interface StockRemoval {
   id: number;

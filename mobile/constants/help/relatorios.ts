@@ -46,6 +46,7 @@ export const RELATORIOS: HelpEntry[] = [
       'Toque no período e escolha, por exemplo, “Hoje”, “Últimos 7 dias” ou “Este Mês”. Para outra data, escolha “Escolher datas” e toque em “Ver relatório”.',
       'Leia os quatro números do alto e role para ver os detalhes.',
       'Para guardar ou enviar, toque no ícone de baixar no alto: sai um PDF.',
+      'Para conferir venda por venda no Excel, toque em “Baixar planilha”: vem uma linha por venda, as devoluções e o resumo do período escolhido.',
     ],
     parts: [
       { label: 'Receita', text: 'o que entrou com as vendas, já sem as devoluções do período.' },

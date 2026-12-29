@@ -2,10 +2,8 @@
  * Importação de estoque por planilha: modelo, conferência (sem gravar) e importação (tudo ou nada).
  * No navegador o arquivo (Excel ou CSV) vai como está; no celular o texto copiado da planilha vai colado.
  */
-import { Platform } from 'react-native';
-import * as Sharing from 'expo-sharing';
-import * as LegacyFileSystem from 'expo-file-system/legacy';
 import api from './api';
+import { downloadServerFile } from './fileDownload';
 
 export type ImportRowStatus = 'novo_produto' | 'nova_variacao' | 'soma' | 'ignorada' | 'erro';
 
@@ -90,28 +88,7 @@ export async function commitStockImport(source: ImportSource, entryDate?: string
   return data;
 }
 
-/** Baixa o modelo (CSV com `;`, que o Excel em português abre certo). */
+/** Baixa o modelo em Excel. */
 export async function downloadImportTemplate(): Promise<void> {
-  const name = 'modelo-estoque-provador.xlsx';
-  const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  if (Platform.OS === 'web') {
-    const res = await api.get('/stock-import/template', { responseType: 'blob' });
-    const href = URL.createObjectURL(new Blob([res.data], { type: mime }));
-    const a = document.createElement('a');
-    a.href = href;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(href), 60_000);
-    return;
-  }
-  const res = await api.get<ArrayBuffer>('/stock-import/template', { responseType: 'arraybuffer' });
-  const bytes = new Uint8Array(res.data);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  const path = `${LegacyFileSystem.cacheDirectory}${name}`;
-  await LegacyFileSystem.writeAsStringAsync(path, btoa(bin), { encoding: 'base64' as any });
-  if (!(await Sharing.isAvailableAsync())) throw new Error('Compartilhamento não disponível neste aparelho.');
-  await Sharing.shareAsync(path, { mimeType: mime, dialogTitle: 'Modelo de estoque' });
+  await downloadServerFile('/stock-import/template', { filename: 'modelo-estoque-provador.xlsx', title: 'Modelo de estoque' });
 }

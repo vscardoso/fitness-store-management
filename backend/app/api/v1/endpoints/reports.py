@@ -205,6 +205,33 @@ async def get_sales_report_pdf(
     return pdf_response(build_sales_report_pdf(report), name, link=link, tenant_id=tenant_id, no_store=True)
 
 
+@router.get(
+    "/sales/xlsx",
+    summary="Relatório de vendas em planilha (Excel)",
+    description="Uma linha por venda, as devoluções do período e o resumo. Mesmos números do relatório de vendas na tela.",
+)
+async def get_sales_report_xlsx(
+    period: str = Query("this_month", description="Mesmo período do relatório de vendas"),
+    seller_id: int | None = Query(None, description="Filtrar por vendedor (opcional)"),
+    start_date: str | None = Query(None, description="Período escolhido: data inicial AAAA-MM-DD (use junto com end_date)"),
+    end_date: str | None = Query(None, description="Período escolhido: data final AAAA-MM-DD"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    tenant_id: int = Depends(get_current_tenant_id),
+):
+    from fastapi import Response
+    from app.services.sales_report_xlsx_service import MIME, build_sales_report_xlsx, sales_report_rows
+
+    if current_user.role.value == "SELLER":
+        seller_id = current_user.id
+    custom = _custom_range(start_date, end_date)
+    d0, d1 = custom or tuple(d.date() for d in ReportService._get_period_dates(period))
+    data = await sales_report_rows(db, tenant_id, d0, d1, seller_id=seller_id)
+    name = f"vendas-{d0.isoformat()}.xlsx" if d0 == d1 else f"vendas-{d0.isoformat()}-a-{d1.isoformat()}.xlsx"
+    return Response(content=build_sales_report_xlsx(data), media_type=MIME, headers={
+        "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+
 async def _monthly_data(db: AsyncSession, tenant_id: int, user: User, year: int | None, month: int | None):
     from app.core.timezone import today_brazil
     from app.services.monthly_report_service import MonthlyReportError, MonthlyReportService

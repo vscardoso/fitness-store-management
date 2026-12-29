@@ -1,5 +1,5 @@
 /**
- * Saídas sem venda: peças que saíram do estoque sem ser vendidas (baixa, exclusão, ajuste), com motivo, quem fez e custo.
+ * Saídas sem venda: peças que saíram do estoque sem ser vendidas (baixa, prejuízo, exclusão, ajuste), com motivo, quem fez e custo.
  * Só gerente e admin. Dados: GET /stock-entries/removals.
  */
 import React, { useMemo, useState } from 'react';
@@ -26,6 +26,7 @@ const PAGE = 50;
 const REASONS: { key: string; label: string }[] = [
   { key: '', label: 'Todas' },
   { key: 'baixa_conferencia', label: 'Baixa na Conferência' },
+  { key: 'perda', label: 'Prejuízo registrado' },
   { key: 'variacao_excluida', label: 'Variação excluída' },
   { key: 'ajuste_estoque', label: 'Ajuste' },
   { key: 'baixa_sem_registro', label: 'Sem registro na hora' },

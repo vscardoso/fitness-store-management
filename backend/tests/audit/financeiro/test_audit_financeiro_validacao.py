@@ -80,9 +80,9 @@ async def test_despesa_recorrente_lote_e_conta_paga_em_mes_fechado(test_client, 
                                            "is_recurring": True, "recurrence_day": 10})
     assert r.status_code == 409, r.text
     assert (await c.put(f"{EXP}/{rec.json()['id']}", headers=h, json={"amount": "21"})).status_code == 409
-    ex = (await async_session.execute(select(Expense).where(Expense.payable_id == pid, Expense.is_active == True))).scalars().one()  # noqa: E712
-    assert (await c.delete(f"{EXP}/{ex.id}", headers=h)).status_code in (400, 409)
-    assert (await c.put(f"{EXP}/{ex.id}", headers=h, json={"expense_date": HOJE.isoformat()})).status_code in (400, 409)
+    ex_id = (await async_session.execute(select(Expense.id).where(Expense.payable_id == pid, Expense.is_active == True))).scalars().one()  # noqa: E712
+    assert (await c.delete(f"{EXP}/{ex_id}", headers=h)).status_code in (400, 409)
+    assert (await c.put(f"{EXP}/{ex_id}", headers=h, json={"expense_date": HOJE.isoformat()})).status_code in (400, 409)
     assert (await c.post(f"{API}/payables/{pid}/unpay", headers=h, params={"reason": MOTIVO_BANCO})).status_code == 409
     r = await c.post(EXP, headers=h, json={"amount": "5", "description": "Lote", "expense_date": DIA, "account_id": g, "stock_entry_id": 999999})
     assert r.status_code in (400, 404, 409), r.text

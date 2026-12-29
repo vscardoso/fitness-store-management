@@ -1,10 +1,12 @@
 ﻿/**
  * Registrar prejuízo. Dois caminhos na mesma tela, cada um com o mínimo de campos:
- *  - Avulso (sem envio): 1. Qual peça? (busca e escolha)  2. O que se perdeu (peças, custo de cada uma, dia)  3. Observação (recolhida).
+ *  - Avulso (sem envio): 1. Qual peça? (busca, cor e tamanho)  2. O que se perdeu (peças, custo de cada uma, dia)  3. Observação (recolhida).
+ *    O gasto e a saída do estoque são gravados juntos no servidor; a chave "Tirar do estoque" só se desliga se a peça já tinha saído.
  *  - Dentro de um envio condicional: resumo do item (enviadas, compradas, devolvidas) e as quantidades danificadas e perdidas.
  * O rodapé fixo mostra o valor da perda enquanto se digita, o que ainda falta para confirmar e o botão principal.
  */
 import { useMemo, useState } from 'react';
+import { Switch } from 'react-native-paper';
 import { View, StyleSheet, ScrollView, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,11 +14,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import PageHeader from '@/components/layout/PageHeader';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import DateTimeInput from '@/components/ui/DateTimeInput';
-import { FormFooter, FormSection, MoreOptions } from '@/components/expenses/FormParts';
+import { ChoiceChip, FormFooter, FormSection, MoreOptions } from '@/components/expenses/FormParts';
 import { Colors, theme } from '@/constants/Colors';
 import { formatCurrency } from '@/utils/format';
 import { plural } from '@/utils/plural';
-import { getExpenseCategories, createExpense } from '@/services/expenseService';
+import { registerStockLoss } from '@/services/expenseService';
+import { formatVariantLabel, getProductVariants } from '@/services/productVariantService';
 import { searchProducts } from '@/services/productService';
 import { useConditionalProcessingStore } from '@/store/conditionalProcessingStore';
 import { useBrandingColors } from '@/store/brandingStore';
@@ -25,6 +28,8 @@ import { ActivityIndicator } from '@/components/ui/MagnifierLoader';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
 import { moneyInput, parseMoneyBr } from '@/utils/cashMoney';
 import { dateToIso, isoToDate } from '@/utils/dateBr';
+import { toBRNumber } from '@/utils/priceFormatter';
+import { lossEffect, lossMissing, lossReady, overStockText, type LossForm } from '@/utils/stockLossForm';
 
 export default function StockLossRegisterScreen() {
   const desktopContent = useDesktopContentStyle();
@@ -58,6 +63,8 @@ export default function StockLossRegisterScreen() {
 
   const [productQuery, setProductQuery] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [variantId, setVariantId] = useState<number | null>(null);
+  const [takeFromStock, setTakeFromStock] = useState(true);
   const [expenseDate, setExpenseDate] = useState(() => dateToIso(new Date()));
   const [unitCostInput, setUnitCostInput] = useState('');
 
@@ -86,22 +93,29 @@ export default function StockLossRegisterScreen() {
   const isValid = shipmentId > 0 && itemId > 0 && totalAllocated <= quantitySent;
   const isValidExpenseDate = /^\d{4}-\d{2}-\d{2}$/.test(expenseDate);
 
+  const { data: allVariants, isFetching: loadingVariants } = useQuery({
+    queryKey: ['stock-loss-variants', selectedProduct?.id],
+    queryFn: () => getProductVariants(selectedProduct!.id),
+    enabled: isStandaloneMode && !!selectedProduct,
+  });
+  const variants = useMemo(() => (allVariants ?? []).filter((v) => v.is_active !== false), [allVariants]);
+  const chosenVariant = variants.length === 1 ? variants[0] : variants.find((v) => v.id === variantId);
+
   // no envio condicional a peça danificada também não volta ao estoque: o custo dela vira despesa, como a perdida
   const lostExpenseAmount = (parsedDamaged + parsedLost) * unitCost;
   const standaloneUnitCost = unitCostInput ? parseMoneyBr(unitCostInput) ?? 0 : Number(selectedProduct?.cost_price || 0);
   const standaloneAmount = parsedLost * standaloneUnitCost;
-  // 999 peças com 5 em estoque passava sem uma palavra e virava um gasto enorme no resultado do mês
-  const stockNow = Number(selectedProduct?.current_stock ?? 0);
-  const overStock = selectedProduct?.current_stock != null && parsedLost > stockNow;
-  const standaloneReady = Boolean(selectedProduct) && parsedLost > 0 && standaloneUnitCost > 0 && isValidExpenseDate;
-
-  // o que ainda falta para confirmar (avulso)
-  const missing = [
-    !selectedProduct ? 'a peça' : null,
-    parsedLost <= 0 ? 'quantas peças se perderam' : null,
-    standaloneUnitCost <= 0 ? 'o custo de cada peça' : null,
-    !isValidExpenseDate ? 'o dia' : null,
-  ].filter(Boolean) as string[];
+  const loss: LossForm = {
+    hasProduct: !!selectedProduct,
+    needsVariant: variants.length > 1 && !chosenVariant,
+    quantity: parsedLost,
+    unitCost: standaloneUnitCost,
+    validDate: isValidExpenseDate,
+    takeFromStock,
+    inStock: chosenVariant ? Number(chosenVariant.current_stock ?? 0) : null,
+  };
+  const missing = lossMissing(loss);
+  const overStockWarning = overStockText(loss);
 
   const summaryRows = useMemo(
     () => [
@@ -111,17 +125,6 @@ export default function StockLossRegisterScreen() {
       { label: 'Podem virar prejuízo', value: `${remainingToAllocate} un` },
     ],
     [quantityKept, quantityReturned, quantitySent, remainingToAllocate]
-  );
-
-  const { data: categories = [] } = useQuery({
-    queryKey: ['expense-categories'],
-    queryFn: getExpenseCategories,
-    enabled: isStandaloneMode,
-  });
-
-  const stockLossCategory = useMemo(
-    () => categories.find((category) => category.name === 'Perdas de Estoque'),
-    [categories]
   );
 
   const { data: searchResults = [], isFetching: isSearchingProducts } = useQuery({
@@ -136,69 +139,32 @@ export default function StockLossRegisterScreen() {
   );
 
   const createStandaloneLossMutation = useMutation({
-    mutationFn: async () => {
-      if (!selectedProduct) throw new Error('Selecione um produto para registrar o prejuízo.');
-      if (!stockLossCategory?.id) throw new Error('Categoria de prejuízo indisponível. Tente novamente.');
-      if (parsedLost <= 0) throw new Error('Informe a quantidade perdida.');
-      if (standaloneUnitCost <= 0) throw new Error('Informe um custo unitário maior que zero.');
-
-      const details = [
-        notes?.trim(),
-        `Produto ID: ${selectedProduct.id}`,
-        selectedProduct.sku ? `SKU: ${selectedProduct.sku}` : null,
-        `Quantidade perdida: ${parsedLost}`,
-        `Custo unitário: ${formatCurrency(standaloneUnitCost)}`,
-      ].filter(Boolean);
-
-      return createExpense({
-        amount: standaloneAmount,
-        description: `Prejuízo - ${selectedProduct.name}`,
-        expense_date: expenseDate,
-        notes: details.join(' | '),
-        category_id: stockLossCategory.id,
-        is_recurring: false,
-      });
-    },
-    onSuccess: () => {
+    mutationFn: () => registerStockLoss({
+      product_id: selectedProduct!.id,
+      variant_id: chosenVariant?.id ?? null,
+      quantity: parsedLost,
+      unit_cost: standaloneUnitCost,
+      expense_date: expenseDate,
+      notes: notes.trim() || null,
+      take_from_stock: takeFromStock,
+    }),
+    onSuccess: (saved) => {
       queryClient.invalidateQueries();   // tudo: despesas, saldos do Financeiro, lote e estoque
-      setSuccessMessage('Novo prejuízo cadastrado com sucesso.');
+      const out = Number(saved.stock_pieces_out ?? 0);
+      setSuccessMessage(out > 0
+        ? `${plural(out, 'peça saiu', 'peças saíram')} do estoque e o gasto entrou no mês. Se a peça aparecer, abra este lançamento em Prejuízos para desfazer.`
+        : 'O gasto entrou no mês. O estoque não mudou.');
       setSuccessDialog(true);
     },
     onError: (error: unknown) => {
-      const message = error instanceof Error ? error.message : 'Falha ao cadastrar o prejuízo.';
-      setErrorMessage(message);
+      setErrorMessage(error instanceof Error ? error.message : 'Falha ao cadastrar o prejuízo.');
       setErrorDialog(true);
     },
   });
 
   const handleSave = () => {
     if (isStandaloneMode) {
-      if (!selectedProduct) {
-        setErrorMessage('Selecione um produto para registrar o novo prejuízo.');
-        setErrorDialog(true);
-        return;
-      }
-      if (parsedLost <= 0) {
-        setErrorMessage('Informe uma quantidade perdida maior que zero.');
-        setErrorDialog(true);
-        return;
-      }
-      if (standaloneUnitCost <= 0) {
-        setErrorMessage('Informe um custo unitário maior que zero para confirmar o prejuízo.');
-        setErrorDialog(true);
-        return;
-      }
-      if (!isValidExpenseDate) {
-        setErrorMessage('Informe a data no formato YYYY-MM-DD.');
-        setErrorDialog(true);
-        return;
-      }
-      if (!stockLossCategory?.id) {
-        setErrorMessage('Categoria de prejuízo indisponível. Aguarde e tente novamente.');
-        setErrorDialog(true);
-        return;
-      }
-      setShowConfirmCreate(true);
+      if (lossReady(loss) && !loadingVariants) setShowConfirmCreate(true);   // o que falta já está escrito em cima do botão
       return;
     }
 
@@ -238,7 +204,7 @@ export default function StockLossRegisterScreen() {
 
   const footerSummary = hasDraftContext
     ? `Despesa prevista: ${formatCurrency(lostExpenseAmount)} (danificadas e perdidas). Aparece em Prejuízos quando o envio for finalizado.`
-    : `Perda de ${formatCurrency(standaloneAmount)}${selectedProduct ? ` · ${selectedProduct.name}` : ''}`;
+    : lossReady(loss) ? lossEffect(loss, formatCurrency(standaloneAmount)) : `Perda de ${formatCurrency(standaloneAmount)}${selectedProduct ? ` · ${selectedProduct.name}` : ''}`;
 
   return (
     <View style={styles.container}>
@@ -276,8 +242,9 @@ export default function StockLossRegisterScreen() {
                         style={[styles.productResultItem, selectedProduct?.id === product.id && styles.productResultItemSelected]}
                         onPress={() => {
                           setSelectedProduct(product);
+                          setVariantId(null);
                           setProductQuery(product.name);
-                          setUnitCostInput(String(product.cost_price ?? ''));
+                          setUnitCostInput(Number(product.cost_price) > 0 ? toBRNumber(Number(product.cost_price)) : '');
                         }}
                         activeOpacity={0.75}
                       >
@@ -300,7 +267,25 @@ export default function StockLossRegisterScreen() {
                 {selectedProduct && (
                   <View style={styles.selectedProductPill}>
                     <Ionicons name="cube-outline" size={16} color={brandingColors.primary} />
-                    <Text style={styles.selectedProductText} numberOfLines={1}>Peça escolhida: {selectedProduct.name}</Text>
+                    <Text style={styles.selectedProductText} numberOfLines={2}>Peça escolhida: {selectedProduct.name}</Text>
+                  </View>
+                )}
+                {!!selectedProduct && variants.length > 1 && (
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.fieldLabel}>Cor e tamanho, com as peças que há no estoque</Text>
+                    <View style={styles.chips} testID="loss-variants">
+                      {variants.map((v) => (
+                        <ChoiceChip
+                          key={v.id}
+                          label={`${v.variant_label || formatVariantLabel(v) || v.sku}: ${plural(Number(v.current_stock ?? 0), 'peça', 'peças')}`}
+                          selected={chosenVariant?.id === v.id}
+                          onPress={() => {
+                            setVariantId(v.id);
+                            if (Number(v.cost_price) > 0) setUnitCostInput(toBRNumber(Number(v.cost_price)));
+                          }}
+                        />
+                      ))}
+                    </View>
                   </View>
                 )}
               </FormSection>
@@ -316,12 +301,7 @@ export default function StockLossRegisterScreen() {
                     placeholder="0"
                     placeholderTextColor={Colors.light.textTertiary}
                   />
-                  {/* aviso, não trava: a peça pode já ter saído do estoque por outro caminho */}
-                  {overStock && (
-                    <Text style={styles.warnText} testID="loss-over-stock">
-                      {`O app mostra ${plural(stockNow, 'peça', 'peças')} desta em estoque. Confira a quantidade antes de confirmar.`}
-                    </Text>
-                  )}
+                  {!!overStockWarning && <Text style={styles.warnText} testID="loss-over-stock">{overStockWarning}</Text>}
                 </View>
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Custo de cada peça</Text>
@@ -344,6 +324,15 @@ export default function StockLossRegisterScreen() {
                   mode="date"
                   maximumDate={new Date()}
                 />
+                <View style={styles.switchRow}>
+                  <View style={styles.switchCopy}>
+                    <Text style={styles.switchLabel}>Tirar do estoque</Text>
+                    <Text style={styles.switchHelp}>
+                      {takeFromStock ? 'As peças saem do estoque junto com o gasto.' : 'Só o gasto é lançado: use quando a peça já tinha saído, por exemplo na Conferência.'}
+                    </Text>
+                  </View>
+                  <Switch value={takeFromStock} onValueChange={setTakeFromStock} color={brandingColors.primary} accessibilityLabel="Tirar do estoque" />
+                </View>
               </FormSection>
 
               <MoreOptions
@@ -410,11 +399,11 @@ export default function StockLossRegisterScreen() {
 
         <FormFooter
           summary={footerSummary}
-          hint={isStandaloneMode && missing.length > 0 ? `Falta informar: ${missing.join(', ')}.` : undefined}
+          hint={!isStandaloneMode ? undefined : missing.length > 0 ? `Falta informar: ${missing.join(', ')}.` : overStockWarning ? 'A quantidade passa do que há no estoque.' : undefined}
           primaryLabel={isStandaloneMode ? 'Confirmar Prejuízo' : 'Salvar Registro'}
           primaryIcon="save-outline"
           onPrimary={handleSave}
-          disabled={isStandaloneMode && !standaloneReady}
+          disabled={isStandaloneMode && (!lossReady(loss) || loadingVariants)}
           loading={createStandaloneLossMutation.isPending}
           onSecondary={() => leave()}
         />
@@ -424,7 +413,7 @@ export default function StockLossRegisterScreen() {
         visible={showConfirmCreate}
         type="warning"
         title="Confirmar prejuízo"
-        message={`Será criado um novo lançamento de ${formatCurrency(standaloneAmount)} para ${selectedProduct?.name || 'produto selecionado'}.`}
+        message={`${selectedProduct?.name ?? ''}${variants.length > 1 && chosenVariant ? ` (${chosenVariant.variant_label || formatVariantLabel(chosenVariant)})` : ''}. ${lossEffect(loss, formatCurrency(standaloneAmount))}`}
         confirmText="Confirmar"
         cancelText="Cancelar"
         loading={createStandaloneLossMutation.isPending}
@@ -490,6 +479,11 @@ const createStyles = (brand: string) => StyleSheet.create({
   moneyPrefix: { fontSize: theme.fontSize.base, color: Colors.light.textSecondary, fontWeight: theme.fontWeight.semibold },
   moneyInput: { flex: 1, fontSize: theme.fontSize.base, color: Colors.light.text, minHeight: 50 },
   warnText: { fontSize: theme.fontSize.sm, color: Colors.light.error, fontWeight: theme.fontWeight.semibold },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.xs },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  switchCopy: { flex: 1, minWidth: 0, gap: 2 },
+  switchLabel: { fontSize: theme.fontSize.base, fontWeight: theme.fontWeight.semibold, color: Colors.light.text },
+  switchHelp: { fontSize: theme.fontSize.sm, color: Colors.light.textSecondary },
   searchLoadingRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs },
   searchLoadingText: { fontSize: theme.fontSize.xs, color: Colors.light.textSecondary },
   productResultsList: {

@@ -11,6 +11,11 @@ assert.equal(a.sku, 'LEG-PT-P');
 assert.equal(a.productId, '12');
 console.log('ok avulso: observação separada dos dados técnicos');
 
+// lançamento feito pelo servidor: a cor e o tamanho não viram observação
+const a2 = parseStockLoss('Mofou / na caixa | Produto ID: 12 | SKU: LEG | Cor e tamanho: Preto · M | Quantidade perdida: 2 | Custo unitário: R$ 45,00');
+assert.equal(a2.variant, 'Preto · M');
+assert.equal(a2.observation, 'Mofou / na caixa');
+
 // sem texto livre: não inventa observação
 const b = parseStockLoss('Produto ID: 3 | Quantidade perdida: 1 | Custo unitário: R$ 10,00');
 assert.equal(b.observation, null);
@@ -26,7 +31,7 @@ console.log('ok envio condicional');
 
 // vazio
 const d = parseStockLoss(null);
-assert.deepEqual(d, { customer: null, shipmentItem: null, quantity: null, unitCost: null, productId: null, sku: null, observation: null });
+assert.deepEqual(d, { customer: null, shipmentItem: null, quantity: null, unitCost: null, productId: null, sku: null, variant: null, observation: null });
 console.log('ok vazio');
 
 assert.equal(lossProductName('Prejuízo - Legging Preta'), 'Legging Preta');

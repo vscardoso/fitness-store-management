@@ -22,6 +22,7 @@ import { ApprovalNotice, CategoryDot, CategoryField, OwnerDrawNotice } from '@/c
 import LotEffectCard from '@/components/expenses/LotEffectCard';
 import { Money } from '@/components/ui/PriceDisplay';
 import { accountLine } from '@/utils/expenseLogic';
+import { undoLossEffect } from '@/utils/stockLossForm';
 import { accountEffectLine, lotEffectMessage } from '@/utils/lotEffect';
 import { useLotEffect } from '@/hooks/useLotEffect';
 import { formatDateOnly } from '@/utils/dateOnly';
@@ -98,7 +99,9 @@ export default function EditExpenseScreen() {
   const lotEffect = useLotEffect(expense?.stock_entry_id, lotAmount, !!expense?.stock_entry_id);
   const deleteMessage = lotEffect.data && expense?.stock_entry_id
     ? `${lotEffectMessage(lotEffect.data, 'remove', formatCurrency, accountEffectLine('remove', paidWith ?? null, lotAmount, formatCurrency, !!finance?.started, paidByBank))} Tem certeza que deseja excluir? Esta ação não pode ser desfeita.`
-    : 'Tem certeza que deseja excluir esta despesa? Esta ação não pode ser desfeita.';
+    : Number(expense?.stock_pieces_out) > 0
+      ? `Este gasto é um prejuízo de estoque. ${undoLossEffect(Number(expense?.stock_pieces_out), formatCurrency(Number(expense?.amount)))} Tem certeza?`
+      : 'Tem certeza que deseja excluir esta despesa? Esta ação não pode ser desfeita.';
   // gasto de lote não aparece em "Da loja": depois de salvar ou apagar, a lista abre já em "De lotes"
   const goBackToList = () => {
     if (expense?.stock_entry_id) router.replace({ pathname: '/(tabs)/expenses', params: { scope: 'lot' } });

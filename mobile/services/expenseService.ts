@@ -9,6 +9,7 @@ import type {
   ExpenseUpdate,
   LotEffect,
   MonthlyResult,
+  StockLossCreate,
 } from '@/types/expense';
 
 // ─── Categorias ───────────────────────────────────────────────
@@ -61,6 +62,12 @@ export async function getLotEffect(stockEntryId: number, amount: number): Promis
 
 export async function getStockLosses(params?: Omit<ListExpensesParams, 'category_id'>): Promise<Expense[]> {
   const { data } = await api.get('/expenses/stock-losses', { params });
+  return data;
+}
+
+/** Peça perdida ou estragada: vira gasto da loja e sai do estoque na mesma gravação. Apagar o lançamento desfaz as duas coisas. */
+export async function registerStockLoss(payload: StockLossCreate): Promise<Expense> {
+  const { data } = await api.post('/expenses/stock-losses', payload);
   return data;
 }
 

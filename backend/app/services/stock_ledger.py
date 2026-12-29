@@ -36,6 +36,8 @@ REASONS: Dict[str, str] = {
     "condicional_envio": "Enviada em condicional",
     "condicional_volta": "Voltou do condicional",
     "baixa_conferencia": "Baixa pela Conferência",
+    "perda": "Perdida ou estragada (prejuízo)",
+    "perda_volta": "Prejuízo desfeito (voltou ao estoque)",
     "variacao_excluida": "Baixa ao excluir a variação",
     "produto_excluido": "Baixa ao excluir o produto",
     "entrada_excluida": "Baixa ao excluir a entrada",
@@ -51,7 +53,7 @@ REASONS: Dict[str, str] = {
     "sem_motivo": "SEM MOTIVO (falha de programa)",
 }
 # o que conta como "saiu sem ser venda" na conta fechada do lote
-REMOVAL_REASONS = {"baixa_conferencia", "variacao_excluida", "produto_excluido", "entrada_excluida", "ajuste_estoque",
+REMOVAL_REASONS = {"baixa_conferencia", "perda", "variacao_excluida", "produto_excluido", "entrada_excluida", "ajuste_estoque",
                    "baixa_sem_registro", "edicao_item", "fornecedor_envio"}   # peça enviada de volta ao fornecedor também saiu sem venda
 
 _ctx: ContextVar[Optional[Dict[str, Any]]] = ContextVar("stock_reason_ctx", default=None)

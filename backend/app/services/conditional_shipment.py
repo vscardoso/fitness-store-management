@@ -21,6 +21,8 @@ from app.models.product_variant import ProductVariant
 from app.models.sale import Sale, SaleItem, SaleStatus, PaymentMethod
 from app.services.fifo_service import FIFOService
 from app.services.stock_lock import lock_stock
+from app.services.stock_loss_service import DAMAGED_KIND
+from app.core.timezone import today_brazil
 from app.schemas.conditional_shipment import (
     ConditionalShipmentCreate,
     ConditionalShipmentUpdate,
@@ -331,7 +333,7 @@ class ConditionalShipmentService:
                     db_item=db_item,
                     quantity_lost=item_update.quantity_damaged,
                     notes=item_update.notes,
-                    kind="Peça danificada",
+                    kind=DAMAGED_KIND,
                     sources=self._slice_sources(db_item, tail + item_update.quantity_lost, item_update.quantity_damaged),
                 )
         
@@ -434,7 +436,7 @@ class ConditionalShipmentService:
             tenant_id=tenant_id,
             amount=expense_amount,
             description=description,
-            expense_date=datetime.utcnow().date(),
+            expense_date=today_brazil(),   # em UTC, a perda fechada depois das 21h caía no dia seguinte (e no mês seguinte)
             notes=" | ".join(expense_notes_parts),
             is_recurring=False,
             recurrence_day=None,

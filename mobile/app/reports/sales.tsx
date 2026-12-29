@@ -20,12 +20,12 @@ import * as FileSystem from 'expo-file-system/legacy';
 
 import useBackToList from '@/hooks/useBackToList';
 import {
+  downloadSalesReportSheet,
   getSalesReport,
   openSalesReportPdfWeb,
   PeriodFilter as PeriodFilterType,
   type TopProduct,
 } from '@/services/reportService';
-import { getSales } from '@/services/saleService';
 import { getSalesCategoryItems } from '@/services/reportService';
 import type { CategoryItemSales } from '@/services/reportService';
 import { formatCurrency, formatPercent } from '@/utils/format';
@@ -39,13 +39,12 @@ import { FIADO_REPORT_NOTE, fiadoSituationText } from '@/utils/fiadoLabel';
 import type { PeriodFilterValue } from '@/components/PeriodFilter';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import PageHeader from '@/components/layout/PageHeader';
+import AppButton from '@/components/ui/AppButton';
 import { useBrandingColors, useBrandingStore } from '@/store/brandingStore';
 
 import { Money } from '@/components/ui/PriceDisplay';
 import { useDesktopContentStyle } from '@/hooks/useLayout';
-import { dateToIso } from '@/utils/dateBr';
 import ScreenLoader from '@/components/ui/ScreenLoader';
-import { parseApiDate } from '@/utils/format';
 /** Texto do usuário dentro do HTML do PDF. */
 const escapeHtml = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -463,137 +462,15 @@ export default function SalesReportScreen() {
     `;
   };
 
-  /**
-   * Converte o period selecionado em um range de datas (YYYY-MM-DD)
-   */
-  const getDateRangeForPeriod = (p: PeriodFilterType): { start_date: string; end_date: string } => {
-    const toISODate = dateToIso;
-    const today = new Date();
-    const end_date = toISODate(today);
-    const start = new Date(today);
-
-    switch (p) {
-      case 'custom':
-        if (customRange) return { start_date: customRange.start, end_date: customRange.end };
-        break;
-      case 'today':
-        break;
-      case 'yesterday':
-        start.setDate(start.getDate() - 1);
-        return { start_date: toISODate(start), end_date: toISODate(start) };
-      case 'last_7_days':
-        start.setDate(start.getDate() - 6);
-        break;
-      case 'last_15_days':
-        start.setDate(start.getDate() - 14);
-        break;
-      case 'this_month':
-        start.setDate(1);
-        break;
-      case 'last_30_days':
-        start.setDate(start.getDate() - 30);
-        break;
-      case 'last_2_months':
-        start.setMonth(start.getMonth() - 2);
-        break;
-      case 'last_3_months':
-        start.setMonth(start.getMonth() - 3);
-        break;
-      case 'last_6_months':
-        start.setMonth(start.getMonth() - 6);
-        break;
-      case 'this_year':
-        start.setMonth(0, 1);
-        break;
-    }
-
-    return { start_date: toISODate(start), end_date };
-  };
-
-  /**
-   * Escapa um campo para CSV (delimitador ";" — padrão do Excel PT-BR)
-   */
-  const csvField = (value: string | number): string => {
-    const str = String(value);
-    return /[;"\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
-  };
-
-  /**
-   * Exportar relatório em CSV (lista detalhada de vendas do período)
-   */
-  const handleExportCSV = async () => {
-    if (!report) {
-      setErrorMessage('Nenhum relatório disponível para exportar');
-      setShowErrorDialog(true);
-      return;
-    }
-
+  /** Planilha do período (uma linha por venda), montada no servidor com os mesmos números da tela. */
+  const handleExportSheet = async () => {
     try {
       setIsExporting(true);
-
-      const { start_date, end_date } = getDateRangeForPeriod(period);
-      const sales = await getSales({ start_date, end_date, limit: 1000 });
-
-      const header = ['Data', 'Nº Venda', 'Cliente', 'Vendedor', 'Forma de Pagamento', 'Subtotal', 'Desconto', 'Total', 'Status']
-        .map(csvField)
-        .join(';');
-
-      const rows = sales.map((sale) => {
-        const date = parseApiDate(sale.created_at).toLocaleString('pt-BR');
-        return [
-          date,
-          sale.sale_number,
-          sale.customer_name || 'Consumidor final',
-          sale.seller_name || '',
-          paymentLabels[sale.payment_method] || sale.payment_method,
-          sale.subtotal.toFixed(2).replace('.', ','),
-          sale.discount_amount.toFixed(2).replace('.', ','),
-          sale.total_amount.toFixed(2).replace('.', ','),
-          sale.status,
-        ].map(csvField).join(';');
-      });
-
-      const summary = [
-        '',
-        `Período: ${periodLabels[period]} (${start_date} a ${end_date})`,
-        `Total de vendas: ${report.total_sales}`,
-        `Receita total: ${report.total_revenue.toFixed(2).replace('.', ',')}`,
-        `Lucro total: ${report.total_profit.toFixed(2).replace('.', ',')}`,
-        `Ticket médio: ${report.average_ticket.toFixed(2).replace('.', ',')}`,
-      ].join('\n');
-
-      const csvContent = '﻿' + [header, ...rows].join('\n') + '\n' + summary;
-
-      const fileName = `relatorio-vendas-${period}-${Date.now()}.csv`;
-      if (Platform.OS === 'web') {
-        // No navegador/PWA não há sistema de arquivos do app: baixa o CSV direto
-        const url = URL.createObjectURL(new Blob([csvContent], { type: 'text/csv;charset=utf-8' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = fileName;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        setShowSuccessDialog(true);
-        return;
-      }
-      const filePath = `${FileSystem.documentDirectory}${fileName}`;
-
-      await FileSystem.writeAsStringAsync(filePath, csvContent, {
-        encoding: 'utf8',
-      });
-
-      await shareAsync(filePath, {
-        mimeType: 'text/csv',
-        dialogTitle: 'Exportar Relatório de Vendas (CSV)',
-        UTI: 'public.comma-separated-values-text',
-      });
-
-      setShowSuccessDialog(true);
+      const result = await downloadSalesReportSheet(period, activeRange);
+      if (result === 'done') setShowSuccessDialog(true);
     } catch (error) {
-      console.error('Erro ao exportar CSV:', error);
-      setErrorMessage('Não foi possível exportar o relatório');
+      console.error('Erro ao baixar a planilha de vendas:', error);
+      setErrorMessage('Não foi possível montar a planilha. Tente de novo.');
       setShowErrorDialog(true);
     } finally {
       setIsExporting(false);
@@ -667,6 +544,7 @@ export default function SalesReportScreen() {
             {
               icon: isExporting ? 'hourglass-outline' : 'download-outline',
               onPress: handleExportPDF,
+              label: 'Baixar em PDF',
             },
           ]}
         />
@@ -705,6 +583,13 @@ export default function SalesReportScreen() {
 
           {isLoading && !(period === 'custom' && !customRange) && (
             <ScreenLoader message="Carregando relatório..." />
+          )}
+
+          {!!report && (
+            <AppButton
+              variant="secondary" size="md" icon="grid-outline" label="Baixar planilha (Excel)" onPress={handleExportSheet}
+              disabled={isExporting} style={styles.sheetButton}
+            />
           )}
 
           {!isLoading && !report && !(period === 'custom' && !customRange) && (
@@ -796,7 +681,7 @@ export default function SalesReportScreen() {
                   ['Peças por venda', report.total_sales > 0 ? ((report.pieces_sold ?? 0) / report.total_sales).toFixed(1).replace('.', ',') : '0'],
                   ['Descontos dados', formatCurrency(report.discount_total ?? 0)],
                   ['Vendas com cliente cadastrado', `${report.sales_with_customer ?? 0} de ${report.total_sales}`],
-                  ['Devoluções e trocas (já descontadas da receita)', `${report.returns_count ?? 0} (${formatCurrency(report.returns_total ?? 0)})`],
+                  ['Devoluções e trocas (já descontadas da receita)', `${report.returns_count ?? 0}\u00a0(${formatCurrency(report.returns_total ?? 0)})`],
                   ['Vendas canceladas (não contam acima)', `${report.cancelled_count ?? 0} (${formatCurrency(report.cancelled_total ?? 0)})`],
                 ].map(([label, value]) => (
                   <View key={label} style={styles.kvRow}>
@@ -1105,7 +990,7 @@ const styles = StyleSheet.create({
   compareText: { flex: 1, fontSize: theme.fontSize.sm, color: Colors.light.textSecondary, lineHeight: 19 },
   kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 7, gap: 12 },
   kvLabel: { flexShrink: 1, fontSize: theme.fontSize.sm, color: Colors.light.textSecondary },
-  kvValue: { fontSize: theme.fontSize.sm, fontWeight: '700', color: Colors.light.text },
+  kvValue: { fontSize: theme.fontSize.sm, fontWeight: '700', color: Colors.light.text, textAlign: 'right' },
   barsArea: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 96, marginTop: 4 },
   barCol: { flex: 1, justifyContent: 'flex-end' },
   bar: { width: '100%', borderRadius: 2 },
@@ -1127,6 +1012,7 @@ const styles = StyleSheet.create({
   catMeta: { fontSize: 12, color: Colors.light.textSecondary },
   codeBadge: { backgroundColor: Colors.light.backgroundSecondary, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
   codeBadgeText: { fontSize: 12, fontWeight: '700', color: Colors.light.text },
+  sheetButton: { alignSelf: 'flex-start', marginBottom: theme.spacing.md },
   periodContainer: {
     alignItems: 'flex-start',
   },

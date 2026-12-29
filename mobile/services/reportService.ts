@@ -3,6 +3,7 @@
  */
 import api from './api';
 import { getServerPdf, openServerPdf } from './pdfDelivery';
+import { downloadServerFile, type FileDelivery } from './fileDownload';
 
 export interface PaymentBreakdown {
   method: string;
@@ -281,6 +282,15 @@ export const getHistory = async (
 /** Relatório de vendas em PDF (web, inclusive o app instalado no iPhone): o servidor gera e o app abre o link https. */
 export async function openSalesReportPdfWeb(period: string, range?: { start: string; end: string } | null): Promise<void> {
   await openServerPdf('/reports/sales/pdf', { params: range ? { start_date: range.start, end_date: range.end } : { period }, title: 'Relatório de Vendas' });
+}
+
+/** Relatório de vendas em planilha: uma linha por venda, as devoluções e o resumo, com os mesmos números da tela. */
+export async function downloadSalesReportSheet(period: string, range?: { start: string; end: string } | null): Promise<FileDelivery> {
+  const name = range ? (range.start === range.end ? range.start : `${range.start}-a-${range.end}`) : period.replace(/_/g, '-');
+  return downloadServerFile('/reports/sales/xlsx', {
+    filename: `vendas-${name}.xlsx`, message: 'Montando a planilha...', title: 'Vendas em planilha',
+    params: range ? { start_date: range.start, end_date: range.end } : { period },
+  });
 }
 
 /** Estoque atual em PDF (entrada, fornecedor e produto), gerado no servidor (objeto para o <PdfActions />). */
